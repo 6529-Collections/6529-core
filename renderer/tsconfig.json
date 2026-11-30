@@ -60,6 +60,8 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    "**/*.mts",
+    "**/*.cts",
     ".next/dev/types/**/*.ts",
     ".next/types/**/*.ts",
     "out/types/**/*.ts",
