@@ -598,7 +598,7 @@ export const createEslintConfig = ({
 
     // TypeScript-specific rules with type-checking
     {
-      files: ["**/*.{ts,tsx}"],
+      files: ["**/*.{ts,tsx,mts,cts}"],
       ignores: [...typeCheckedFileIgnores],
       languageOptions: {
         parser: tseslint.parser,
