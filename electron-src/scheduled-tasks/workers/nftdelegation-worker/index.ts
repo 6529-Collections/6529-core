@@ -222,7 +222,10 @@ class NFTDelegationWorker extends CoreWorker {
     sendStatusUpdate(parentPort, {
       update: {
         status: ScheduledWorkerStatus.COMPLETED,
-        message: `Completed at ${Time.now().toLocaleDateTimeString()} - Latest Block: ${result.block}`,
+        message:
+          result.block === NFT_DELEGATION_FREEZE_BLOCK
+            ? `Frozen at block ${result.block.toLocaleString("en-US")}`
+            : `Completed at ${Time.now().toLocaleDateTimeString()} - Latest Block: ${result.block}`,
         statusPercentage: 100,
       },
     });
