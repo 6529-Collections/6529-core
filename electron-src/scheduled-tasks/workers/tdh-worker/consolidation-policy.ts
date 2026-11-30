@@ -84,7 +84,7 @@ export async function loadConsolidationPolicy(
       throw new Error(`Backend settings request failed (${response.status})`);
     const policy = parseConsolidationPolicy(await response.json(), request.url);
     if (!request.chain) return policy;
-    const chain = await loadChainWalletGroups(request.chain);
+    const chain = await loadChainWalletGroups(request.chain, policy.maxWallets);
     return {
       ...policy,
       key: `${policy.key}:6529-chain:${request.chain.network}:${chain.height}:${chain.root}`,

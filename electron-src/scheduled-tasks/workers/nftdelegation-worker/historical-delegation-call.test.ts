@@ -32,7 +32,7 @@ test("archive retries stay pinned to the selected node's block hash", async () =
       if (archiveCalls === 2)
         return new Response(null, {
           status: 503,
-          headers: { "retry-after": "0" },
+          headers: { "retry-after": "Thu, 01 Jan 1970 00:00:00 GMT" },
         });
       return Response.json({ result: "0x1234" });
     },

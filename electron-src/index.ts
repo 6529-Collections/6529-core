@@ -1837,6 +1837,7 @@ async function createScheduledTasks() {
       url: `${getApiEndpoint(config)}/api/settings`,
       headers: getStagingApiHeaders(config),
     };
+    // Preserve the backend request so the worker can report chain config errors.
     try {
       consolidationSettingsRequest = {
         ...backendRequest,

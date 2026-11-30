@@ -42,6 +42,7 @@ export function getChainTdhSource(
 /** A calculation uses one finalized state for all wallet membership lookups. */
 export async function loadChainWalletGroups(
   source: ChainTdhSource,
+  maxWallets: number,
   fetchPage = fetch,
 ) {
   const read = async (path: string) => {
@@ -118,6 +119,10 @@ export async function loadChainWalletGroups(
       principals.add(principal);
       if (identity.mergedInto || identity.status.toLowerCase() !== "active")
         continue;
+      if (identity.wallets.length > maxWallets)
+        throw new Error(
+          "6529 chain wallet group exceeds the backend consolidation limit",
+        );
       const wallets: string[] = identity.wallets.map((wallet: unknown) =>
         typeof wallet === "string" ? wallet.toLowerCase() : "",
       );

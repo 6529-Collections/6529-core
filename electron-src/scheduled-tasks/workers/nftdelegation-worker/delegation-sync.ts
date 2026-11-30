@@ -110,6 +110,7 @@ async function syncNativeDelegationsOnce(
   freeze: DelegationSyncOptions["freeze"],
 ): Promise<{ block: number; upgrade: boolean }> {
   if (freeze) {
+    // A verified live cutoff with no staged work is already fully published.
     const live = await db
       .getRepository(NFTDelegationBlock)
       .findOneBy({ id: 1 });

@@ -81,7 +81,7 @@ test("all identity pages use the same finalized height and produce sorted wallet
           next: null,
         });
   };
-  const snapshot = await loadChainWalletGroups(source, fetchPage);
+  const snapshot = await loadChainWalletGroups(source, 4, fetchPage);
   assert.equal(snapshot.height, 500);
   assert.equal(signals.size, 3);
   assert.deepEqual(requests, ["", "page2"]);
@@ -91,6 +91,10 @@ test("all identity pages use the same finalized height and produce sorted wallet
     snapshot.walletGroups.get(b),
   );
   assert.deepEqual(snapshot.walletGroups.get(c), [c]);
+  await assert.rejects(
+    loadChainWalletGroups(source, 1, fetchPage),
+    /backend consolidation limit/,
+  );
 });
 
 test("an invalid merge target cannot silently drop an active wallet group", async () => {
@@ -110,7 +114,7 @@ test("an invalid merge target cannot silently drop an active wallet group", asyn
           next: null,
         });
   await assert.rejects(
-    loadChainWalletGroups(source, fetchPage),
+    loadChainWalletGroups(source, 4, fetchPage),
     /Invalid or duplicate identity/,
   );
 });
@@ -125,7 +129,7 @@ test("a page from a different state root cannot produce a partial wallet snapsho
           next: null,
         });
   await assert.rejects(
-    loadChainWalletGroups(source, fetchPage),
+    loadChainWalletGroups(source, 4, fetchPage),
     /finalized snapshot/,
   );
 });

@@ -387,6 +387,7 @@ async function replayAffectedPairs(
             const wallets = batch
               .filter((repair) => repair.emptyAt < to)
               .flatMap((repair) => repair.pair);
+            if (!wallets.length) return [];
             const topics = [...new Set(wallets)].map((wallet) =>
               ethers.zeroPadValue(wallet, 32),
             );
@@ -398,6 +399,8 @@ async function replayAffectedPairs(
             });
           }),
       );
+      // The mapper orders all returned logs by block number and log index.
+      // Promise.all preserves the range order even when requests finish out of order.
       const { consolidations: events } = await mapDelegationLogs(
         windows.flat(),
         blockTimestamp,
