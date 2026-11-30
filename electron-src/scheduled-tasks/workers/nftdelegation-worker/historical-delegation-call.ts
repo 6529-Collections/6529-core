@@ -79,10 +79,10 @@ export function createHistoricalDelegationCall(
   provider: Pick<ethers.JsonRpcProvider, "send" | "getBlock">,
   fetchArchive = fetch,
 ): ContractCall {
-  let primaryPruned = false;
+  const prunedBlocks = new Set<number>();
   return async (to, data, block) => {
     const call = { to, data };
-    if (!primaryPruned) {
+    if (!prunedBlocks.has(block)) {
       try {
         return await provider.send("eth_call", [
           call,
@@ -101,7 +101,7 @@ export function createHistoricalDelegationCall(
           )
         )
           throw error;
-        primaryPruned = true;
+        prunedBlocks.add(block);
       }
     }
     // Only public NFTDelegation calls go to the fallback. Use the selected

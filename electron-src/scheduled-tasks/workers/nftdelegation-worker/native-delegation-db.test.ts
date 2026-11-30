@@ -247,8 +247,14 @@ describe("native delegation persistence and resumable atomic replay", () => {
       event("RevokeDelegation", freeze + 3, a, a, 997),
     ];
     const ranges: [number, number][] = [];
+    let currentTipHash = hash(tip);
     const provider = {
       getBlockNumber: async () => tip + 5_000,
+      send: async (method: string, params: unknown[]) => {
+        assert.equal(method, "eth_getBlockByNumber");
+        const block = Number(params[0]);
+        return { hash: block === tip ? currentTipHash : hash(block) };
+      },
       getBlock: async (block: number) =>
         ({
           number: block,
@@ -260,7 +266,16 @@ describe("native delegation persistence and resumable atomic replay", () => {
         const to = Number(filter.toBlock);
         ranges.push([from, to]);
         return logs.filter(
-          (log) => from <= log.blockNumber && log.blockNumber <= to,
+          (log) =>
+            from <= log.blockNumber &&
+            log.blockNumber <= to &&
+            (filter.topics ?? []).every(
+              (topic, i) =>
+                topic === null ||
+                (Array.isArray(topic)
+                  ? topic.includes(log.topics[i])
+                  : topic === log.topics[i]),
+            ),
         );
       },
     };
@@ -324,6 +339,13 @@ describe("native delegation persistence and resumable atomic replay", () => {
       await db.getRepository(Consolidation).countBy({ wallet1: a, wallet2: b }),
       1,
     );
+    currentTipHash = "reorganized";
+    await assert.rejects(
+      sync(reader),
+      /Ethereum changed during delegation freeze repair/,
+    );
+    assert.equal(await getLatestNFTDBlock(db), tip);
+    currentTipHash = hash(tip);
     ranges.length = 0;
     assert.deepEqual(await sync(reader), { block: freeze, upgrade: false });
     assert.deepEqual(ranges, [

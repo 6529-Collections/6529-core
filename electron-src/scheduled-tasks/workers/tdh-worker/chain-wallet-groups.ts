@@ -11,27 +11,32 @@ export function getChainTdhSource(
 ): ChainTdhSource | undefined {
   const enabled = config.CORE_TDH_6529_CHAIN_ENABLED;
   if (enabled === "false" || enabled === undefined) return undefined;
+  if (enabled !== "true")
+    throw new Error("CORE_TDH_6529_CHAIN_ENABLED must be true or false");
   if (
-    enabled !== "true" ||
     typeof config.CORE_TDH_6529_CHAIN_URL !== "string" ||
-    !URL.canParse(config.CORE_TDH_6529_CHAIN_URL) ||
-    typeof config.CORE_TDH_6529_CHAIN_NETWORK !== "string"
+    !URL.canParse(config.CORE_TDH_6529_CHAIN_URL)
   )
-    throw new Error("Invalid 6529 chain TDH settings");
+    throw new Error(
+      "CORE_TDH_6529_CHAIN_URL must be a valid HTTPS gateway URL",
+    );
   const url = new URL(config.CORE_TDH_6529_CHAIN_URL);
-  const network = config.CORE_TDH_6529_CHAIN_NETWORK.toLowerCase();
   if (
     url.protocol !== "https:" ||
     url.username ||
     url.password ||
     url.hash ||
-    url.search ||
-    !HEX_HASH.test(network)
+    url.search
   )
     throw new Error(
-      "6529 chain TDH requires a public HTTPS gateway and the expected network id",
+      "CORE_TDH_6529_CHAIN_URL must be a public HTTPS gateway URL",
     );
-  return { url: url.href.replace(/\/+$/, ""), network };
+  const network = config.CORE_TDH_6529_CHAIN_NETWORK;
+  if (typeof network !== "string" || !HEX_HASH.test(network.toLowerCase()))
+    throw new Error(
+      "CORE_TDH_6529_CHAIN_NETWORK must be the expected 32-byte network id",
+    );
+  return { url: url.href.replace(/\/+$/, ""), network: network.toLowerCase() };
 }
 
 /** A calculation uses one finalized state for all wallet membership lookups. */

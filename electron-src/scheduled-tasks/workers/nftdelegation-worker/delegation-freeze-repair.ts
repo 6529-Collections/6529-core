@@ -33,7 +33,7 @@ import {
   type DatabaseWaitUpdate,
 } from "./replay-transaction";
 
-type Provider = Pick<ethers.JsonRpcProvider, "getBlock" | "getLogs">;
+type Provider = Pick<ethers.JsonRpcProvider, "getBlock" | "getLogs" | "send">;
 type Key = Pick<
   NativeDelegationRegistration,
   "from_address" | "to_address" | "collection" | "use_case"
@@ -42,6 +42,7 @@ type Registration = Omit<NativeDelegationRegistration, "expiry"> & {
   expiry: number;
 };
 type Pair = [string, string];
+type PairRepair = { pair: Pair; emptyAt: number; row: Consolidation | null };
 const CONSOLIDATION_COLLECTIONS = [MEMES_CONTRACT, DELEGATION_ALL_ADDRESS];
 const EVENT_TOPICS = [
   "RegisterDelegation",
@@ -227,8 +228,8 @@ export async function repairStagedDelegationsAtFreeze(
 
   const registrations = new Map<Key, Registration[]>();
   for (const key of keys.values()) registrations.set(key, await restore(key));
-  const consolidations = new Map<Pair, Consolidation | null>();
-  for (const pair of pairs.values()) {
+  const consolidations = new Map<string, PairRepair>();
+  for (const [key, pair] of pairs) {
     const [a, b] = pair;
     // The two collections share one Classic pair row. Replaying only the
     // slots still active at the freeze would miss a revoke on the other scope.
@@ -271,38 +272,22 @@ export async function repairStagedDelegationsAtFreeze(
         throw new Error("Invalid historical consolidation timestamp");
       emptyAt = firstBlock - 1;
     }
-    let row: Consolidation | null = null;
-    const walletTopics = pair.map((wallet) => ethers.zeroPadValue(wallet, 32));
-    const collectionTopics = CONSOLIDATION_COLLECTIONS.map((collection) =>
-      ethers.zeroPadValue(collection, 32),
-    );
-    for (let from = emptyAt + 1; from <= freeze; from += blockRange) {
-      const logs = await provider.getLogs({
-        address: DELEGATION_CONTRACT.contract,
-        fromBlock: from,
-        toBlock: Math.min(from + blockRange - 1, freeze),
-        topics: [EVENT_TOPICS, walletTopics, collectionTopics, walletTopics],
-      });
-      const { consolidations: events } = await mapDelegationLogs(
-        logs,
-        async (height) => (await readBlock(height)).timestamp,
-        () => {},
-      );
-      for (const event of events) {
-        const plan = planConsolidationEvent(
-          event,
-          row?.wallet1 === event.wallet1 ? row : null,
-          row?.wallet2 === event.wallet1 ? row : null,
-        );
-        row = plan.save[0] ?? (plan.remove.length ? null : row);
-      }
-    }
-    consolidations.set(pair, row);
+    consolidations.set(key, { pair, emptyAt, row: null });
   }
-  if (
-    (await readBlock(freeze)).hash !== anchor.hash ||
-    (await readBlock(start.block)).hash !== tip.hash
-  )
+  await replayAffectedPairs(
+    provider,
+    [...consolidations.values()],
+    freeze,
+    blockRange,
+    async (height) => (await readBlock(height)).timestamp,
+  );
+  // eth_getBlockByNumber through send bypasses ethers' getBlock cache.
+  const [currentAnchor, currentTip] = await Promise.all(
+    [freeze, start.block].map((height) =>
+      provider.send("eth_getBlockByNumber", [ethers.toQuantity(height), false]),
+    ),
+  );
+  if (currentAnchor?.hash !== anchor.hash || currentTip?.hash !== tip.hash)
     throw new Error("Ethereum changed during delegation freeze repair");
 
   await retryReplayTransaction(db, onDatabaseWait, async (manager) => {
@@ -340,7 +325,10 @@ export async function repairStagedDelegationsAtFreeze(
       );
     }
     const pairsRepo = manager.getRepository(ReplayConsolidation);
-    for (const [[a, b], row] of consolidations) {
+    for (const {
+      pair: [a, b],
+      row,
+    } of consolidations.values()) {
       await pairsRepo.delete([
         { wallet1: a, wallet2: b },
         { wallet1: b, wallet2: a },
@@ -361,4 +349,73 @@ export async function repairStagedDelegationsAtFreeze(
       .getRepository(NFTDelegationRecoveryPoint)
       .delete({ block: MoreThan(freeze) });
   });
+}
+
+/** Share historical windows across affected pairs, retaining event order per pair. */
+async function replayAffectedPairs(
+  provider: Provider,
+  repairs: PairRepair[],
+  freeze: number,
+  blockRange: number,
+  blockTimestamp: (height: number) => Promise<number>,
+) {
+  const ordered = repairs
+    .filter((repair) => repair.emptyAt < freeze)
+    .sort((a, b) => a.emptyAt - b.emptyAt);
+  const collectionTopics = CONSOLIDATION_COLLECTIONS.map((collection) =>
+    ethers.zeroPadValue(collection, 32),
+  );
+  // Bound the address filter size. Pairs with nearby anchors share a scan.
+  for (let offset = 0; offset < ordered.length; offset += 16) {
+    const batch = ordered.slice(offset, offset + 16);
+    const pairByKey = new Map(
+      batch.map((repair) => [repair.pair.join(":"), repair]),
+    );
+    const ranges = [];
+    for (let from = batch[0].emptyAt + 1; from <= freeze; from += blockRange)
+      ranges.push({ from, to: Math.min(from + blockRange - 1, freeze) });
+    // Fetch up to four windows concurrently and apply each set in chain order.
+    for (
+      let windowOffset = 0;
+      windowOffset < ranges.length;
+      windowOffset += 4
+    ) {
+      const windows = await Promise.all(
+        ranges
+          .slice(windowOffset, windowOffset + 4)
+          .map(async ({ from, to }) => {
+            const wallets = batch
+              .filter((repair) => repair.emptyAt < to)
+              .flatMap((repair) => repair.pair);
+            const topics = [...new Set(wallets)].map((wallet) =>
+              ethers.zeroPadValue(wallet, 32),
+            );
+            return provider.getLogs({
+              address: DELEGATION_CONTRACT.contract,
+              fromBlock: from,
+              toBlock: to,
+              topics: [EVENT_TOPICS, topics, collectionTopics, topics],
+            });
+          }),
+      );
+      const { consolidations: events } = await mapDelegationLogs(
+        windows.flat(),
+        blockTimestamp,
+        () => {},
+      );
+      for (const event of events) {
+        const repair = pairByKey.get(
+          [event.wallet1, event.wallet2].sort().join(":"),
+        );
+        if (!repair || event.block <= repair.emptyAt) continue;
+        const row = repair.row;
+        const plan = planConsolidationEvent(
+          event,
+          row?.wallet1 === event.wallet1 ? row : null,
+          row?.wallet2 === event.wallet1 ? row : null,
+        );
+        repair.row = plan.save[0] ?? (plan.remove.length ? null : row);
+      }
+    }
+  }
 }

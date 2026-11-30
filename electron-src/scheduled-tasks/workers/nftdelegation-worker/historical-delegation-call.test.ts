@@ -10,8 +10,9 @@ test("archive retries stay pinned to the selected node's block hash", async () =
   let archiveCalls = 0;
   const call = createHistoricalDelegationCall(
     {
-      send: async () => {
+      send: async (_method, args) => {
         primaryCalls++;
+        if (Number((args as unknown[])[1]) === block + 1) return "0x9876";
         throw Object.assign(new Error("missing revert data"), {
           info: { error: { code: 4444 } },
         });
@@ -37,8 +38,9 @@ test("archive retries stay pinned to the selected node's block hash", async () =
     },
   );
   assert.equal(await call("0xabc", "0xdef", block), "0x1234");
+  assert.equal(await call("0xabc", "0xdef", block + 1), "0x9876");
   assert.equal(await call("0xabc", "0xdef", block), "0x1234");
-  assert.equal(primaryCalls, 1);
+  assert.equal(primaryCalls, 2);
   assert.equal(archiveCalls, 4);
 });
 

@@ -81,6 +81,7 @@ import { runCoreMigrations } from "./db/db.migrations";
 import { RPCProvider } from "./db/entities/IRpcProvider";
 import { TransactionBlock } from "./db/entities/ITransaction";
 import { getChainTdhSource } from "./scheduled-tasks/workers/tdh-worker/chain-wallet-groups";
+import type { ConsolidationSettingsRequest } from "./scheduled-tasks/workers/tdh-worker/consolidation-policy";
 import {
   getTdhRunIncomplete,
   getTransactionReconciliationState,
@@ -1829,14 +1830,26 @@ async function createScheduledTasks() {
       getTransactionReconciliationState(getDb().manager),
       getTdhRunIncomplete(getDb().manager),
     ]);
-  let consolidationSettingsRequest;
+  let consolidationSettingsRequest: ConsolidationSettingsRequest | undefined;
   try {
     const config = getPublicRuntimeConfig();
-    consolidationSettingsRequest = {
+    const backendRequest = {
       url: `${getApiEndpoint(config)}/api/settings`,
       headers: getStagingApiHeaders(config),
-      chain: getChainTdhSource(config),
     };
+    try {
+      consolidationSettingsRequest = {
+        ...backendRequest,
+        chain: getChainTdhSource(config),
+      };
+    } catch (error) {
+      const chainConfigurationError =
+        error instanceof Error
+          ? error.message
+          : "Invalid 6529 chain TDH settings";
+      Logger.error(`TDH chain configuration: ${chainConfigurationError}`);
+      consolidationSettingsRequest = { ...backendRequest, chainConfigurationError };
+    }
   } catch {
     Logger.error(
       "Consolidation settings request is unavailable; TDH will wait for backend configuration",

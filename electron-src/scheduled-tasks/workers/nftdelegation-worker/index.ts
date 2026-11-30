@@ -203,7 +203,11 @@ class NFTDelegationWorker extends CoreWorker {
       return;
     }
     const pending = await getPendingTdhConsolidations(this.getDb().manager);
-    if (pending && !data.consolidationSettingsRequest?.chain)
+    if (
+      pending &&
+      !data.consolidationSettingsRequest?.chain &&
+      !data.consolidationSettingsRequest?.chainConfigurationError
+    )
       await this.reconsolidateWallets(pending);
     sendStatusUpdate(parentPort, {
       update: {

@@ -7,6 +7,7 @@ export interface ConsolidationSettingsRequest {
   readonly url: string;
   readonly headers: Record<string, string>;
   readonly chain?: ChainTdhSource;
+  readonly chainConfigurationError?: string;
 }
 export interface ConsolidationPolicy {
   readonly activationTimestamp: number;
@@ -70,6 +71,8 @@ export async function loadConsolidationPolicy(
 ): Promise<ConsolidationPolicy> {
   if (!request)
     throw new Error("Selected backend settings request is not configured");
+  if (request.chainConfigurationError)
+    throw new Error(request.chainConfigurationError);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {

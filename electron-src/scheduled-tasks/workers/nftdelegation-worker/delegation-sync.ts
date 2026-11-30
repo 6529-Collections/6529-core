@@ -117,7 +117,8 @@ async function syncNativeDelegationsOnce(
       live?.block === freeze.block &&
       live.block_hash &&
       live.index_version === NATIVE_DELEGATION_INDEX_VERSION &&
-      !(await db.getRepository(NFTDelegationReplayBlock).existsBy({ id: 1 }))
+      !(await db.getRepository(NFTDelegationReplayBlock).existsBy({ id: 1 })) &&
+      (await provider.getBlock(live.block))?.hash === live.block_hash
     )
       return { block: live.block, upgrade: false };
   }

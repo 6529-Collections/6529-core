@@ -21,7 +21,7 @@ test("the 6529 chain source defaults off and requires an explicit gateway and ne
   );
   assert.throws(
     () => getChainTdhSource({ CORE_TDH_6529_CHAIN_ENABLED: "true" }),
-    /invalid/i,
+    /CORE_TDH_6529_CHAIN_URL/,
   );
   assert.throws(
     () =>
@@ -30,7 +30,15 @@ test("the 6529 chain source defaults off and requires an explicit gateway and ne
         CORE_TDH_6529_CHAIN_NETWORK: network,
         CORE_TDH_6529_CHAIN_URL: "invalid URL",
       }),
-    /Invalid 6529 chain TDH settings/,
+    /CORE_TDH_6529_CHAIN_URL/,
+  );
+  assert.throws(
+    () =>
+      getChainTdhSource({
+        CORE_TDH_6529_CHAIN_ENABLED: "true",
+        CORE_TDH_6529_CHAIN_URL: source.url,
+      }),
+    /CORE_TDH_6529_CHAIN_NETWORK/,
   );
   assert.deepEqual(
     getChainTdhSource({

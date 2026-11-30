@@ -82,6 +82,12 @@ class TDHWorker extends CoreWorker {
   }
 
   async work() {
+    const chainConfigurationError =
+      data.consolidationSettingsRequest?.chainConfigurationError;
+    if (chainConfigurationError) {
+      deferWorkerStart(parentPort, chainConfigurationError);
+      return;
+    }
     let policy: ConsolidationPolicy;
     try {
       policy = await loadConsolidationPolicy(data.consolidationSettingsRequest);
