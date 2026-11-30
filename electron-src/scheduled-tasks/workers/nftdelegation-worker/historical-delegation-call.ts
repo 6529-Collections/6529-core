@@ -23,7 +23,8 @@ async function readArchive(
 ): Promise<string> {
   for (let attempt = 0; attempt < ARCHIVE_ATTEMPTS; attempt++) {
     const canRetry = attempt + 1 < ARCHIVE_ATTEMPTS;
-    let response: Response;
+    let response: Response | undefined;
+    let body;
     try {
       response = await fetchArchive(ARCHIVE_RPC, {
         method: "POST",
@@ -37,6 +38,7 @@ async function readArchive(
         }),
         signal: AbortSignal.timeout(15_000),
       });
+      if (response.ok) body = await response.json();
     } catch (error) {
       if (
         !canRetry ||
@@ -44,12 +46,12 @@ async function readArchive(
         !["TypeError", "TimeoutError", "AbortError"].includes(error.name)
       )
         throw error;
-      await wait(archiveRetryDelay(undefined, attempt));
+      await wait(archiveRetryDelay(response, attempt));
       continue;
     }
     if (!response.ok) {
       if (canRetry && (response.status === 429 || response.status >= 500)) {
-        await response.body?.cancel();
+        await response.body?.cancel().catch(() => {});
         await wait(archiveRetryDelay(response, attempt));
         continue;
       }
@@ -57,7 +59,6 @@ async function readArchive(
         `Historical delegation archive returned HTTP ${response.status}`,
       );
     }
-    const body = await response.json();
     if (
       canRetry &&
       (body?.error?.code === 429 || body?.error?.code === -32005)

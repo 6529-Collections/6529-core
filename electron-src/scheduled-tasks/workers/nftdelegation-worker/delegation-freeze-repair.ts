@@ -10,6 +10,7 @@ import {
 } from "../../../../electron-constants";
 import {
   Consolidation,
+  type ConsolidationEvent,
   EventType,
   NativeDelegationRegistration,
   NFTDelegationRecoveryPoint,
@@ -371,6 +372,8 @@ async function replayAffectedPairs(
     const pairByKey = new Map(
       batch.map((repair) => [repair.pair.join(":"), repair]),
     );
+    const repairFor = (event: ConsolidationEvent) =>
+      pairByKey.get([event.wallet1, event.wallet2].sort().join(":"));
     const ranges = [];
     for (let from = batch[0].emptyAt + 1; from <= freeze; from += blockRange)
       ranges.push({ from, to: Math.min(from + blockRange - 1, freeze) });
@@ -405,12 +408,13 @@ async function replayAffectedPairs(
         windows.flat(),
         blockTimestamp,
         () => {},
+        (event) => {
+          const repair = repairFor(event);
+          return repair !== undefined && event.block > repair.emptyAt;
+        },
       );
       for (const event of events) {
-        const repair = pairByKey.get(
-          [event.wallet1, event.wallet2].sort().join(":"),
-        );
-        if (!repair || event.block <= repair.emptyAt) continue;
+        const repair = repairFor(event)!;
         const row = repair.row;
         const plan = planConsolidationEvent(
           event,

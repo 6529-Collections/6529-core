@@ -91,10 +91,12 @@ class TDHWorker extends CoreWorker {
     let policy: ConsolidationPolicy;
     try {
       policy = await loadConsolidationPolicy(data.consolidationSettingsRequest);
-    } catch {
+    } catch (error) {
       deferWorkerStart(
         parentPort,
-        "Waiting for valid consolidation settings from the selected backend; previous TDH is preserved",
+        data.consolidationSettingsRequest?.chain && error instanceof Error
+          ? `Waiting for valid TDH inputs — ${error.message}`
+          : "Waiting for valid consolidation settings from the selected backend; previous TDH is preserved",
       );
       return;
     }
