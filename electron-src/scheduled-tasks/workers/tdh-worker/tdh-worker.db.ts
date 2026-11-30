@@ -91,6 +91,12 @@ export async function retrieveWalletConsolidations(
   wallet: string,
   policy: ConsolidationPolicy,
 ) {
+  if (policy.chainWalletGroups)
+    return [
+      ...(policy.chainWalletGroups.get(wallet.toLowerCase()) ?? [
+        wallet.toLowerCase(),
+      ]),
+    ];
   const { sql, params } = getConsolidationsSql(wallet);
   const consolidations: any[] = await db.query(sql, params);
   return extractConsolidationWallets(consolidations, wallet, policy);

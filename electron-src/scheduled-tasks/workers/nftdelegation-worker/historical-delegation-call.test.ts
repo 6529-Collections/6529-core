@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { ethers } from "ethers";
+import { createHistoricalDelegationCall } from "./historical-delegation-call";
+
+test("a pruned RPC falls back to a read pinned to the selected node's block hash", async () => {
+  const block = 26_517_182;
+  const hash = "0x" + "12".repeat(32);
+  let primaryCalls = 0;
+  let archiveCalls = 0;
+  const call = createHistoricalDelegationCall(
+    {
+      send: async () => {
+        primaryCalls++;
+        throw Object.assign(new Error("missing revert data"), {
+          info: { error: { code: 4444 } },
+        });
+      },
+      getBlock: async () => ({ number: block, hash }) as ethers.Block,
+    },
+    async (_url, init) => {
+      archiveCalls++;
+      const { method, params } = JSON.parse(String(init?.body));
+      assert.equal(method, "eth_call");
+      assert.deepEqual(params[1], { blockHash: hash, requireCanonical: true });
+      return Response.json({ result: "0x1234" });
+    },
+  );
+  assert.equal(await call("0xabc", "0xdef", block), "0x1234");
+  assert.equal(await call("0xabc", "0xdef", block), "0x1234");
+  assert.equal(primaryCalls, 1);
+  assert.equal(archiveCalls, 2);
+});
+
+test("an unrelated contract failure propagates without contacting the archive", async () => {
+  const call = createHistoricalDelegationCall(
+    {
+      send: async () => {
+        throw new Error("execution reverted");
+      },
+      getBlock: async () => assert.fail("unexpected block lookup"),
+    },
+    async () => assert.fail("unexpected archive request"),
+  );
+  await assert.rejects(call("0xabc", "0xdef", 1), /execution reverted/);
+});

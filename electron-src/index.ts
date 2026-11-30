@@ -80,6 +80,7 @@ import {
 import { runCoreMigrations } from "./db/db.migrations";
 import { RPCProvider } from "./db/entities/IRpcProvider";
 import { TransactionBlock } from "./db/entities/ITransaction";
+import { getChainTdhSource } from "./scheduled-tasks/workers/tdh-worker/chain-wallet-groups";
 import {
   getTdhRunIncomplete,
   getTransactionReconciliationState,
@@ -1834,6 +1835,7 @@ async function createScheduledTasks() {
     consolidationSettingsRequest = {
       url: `${getApiEndpoint(config)}/api/settings`,
       headers: getStagingApiHeaders(config),
+      chain: getChainTdhSource(config),
     };
   } catch {
     Logger.error(

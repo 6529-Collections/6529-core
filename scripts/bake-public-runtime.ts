@@ -23,7 +23,12 @@ const TEST_API_ENDPOINT = "https://api.staging.6529.io";
 const TEST_WS_ENDPOINT = "wss://ws.staging.6529.io";
 const CORE_SCHEMES = classicDesktop.schemes;
 const CORE_SCHEME_VALUES = Object.values(CORE_SCHEMES);
-const PUBLIC_RUNTIME_ENV_OVERRIDES = ["GIPHY_API_KEY"] as const;
+const PUBLIC_RUNTIME_ENV_OVERRIDES = [
+  "GIPHY_API_KEY",
+  "CORE_TDH_6529_CHAIN_ENABLED",
+  "CORE_TDH_6529_CHAIN_URL",
+  "CORE_TDH_6529_CHAIN_NETWORK",
+] as const;
 
 type BackendTarget = "live" | "test";
 type AppEnvironment = keyof typeof CORE_SCHEMES;

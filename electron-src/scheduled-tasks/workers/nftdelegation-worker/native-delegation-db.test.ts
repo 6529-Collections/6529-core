@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DataSource } from "typeorm";
+import type { ethers } from "ethers";
+import { DELEGATIONS_IFACE } from "../../../../shared/abis/delegations";
 import {
   Consolidation,
   Delegation,
@@ -57,7 +59,9 @@ const syncNativeDelegations = (
   });
 import { DelegationStateReader } from "./delegation-registration-expiry";
 import { retryReplayTransaction } from "./replay-transaction";
+import { repairStagedDelegationsAtFreeze } from "./delegation-freeze-repair";
 import {
+  DELEGATION_ALL_ADDRESS,
   DELEGATION_CONTRACT,
   NATIVE_DELEGATION_INDEX_VERSION,
 } from "../../../../electron-constants";
@@ -209,6 +213,147 @@ describe("native delegation persistence and resumable atomic replay", () => {
       rmSync(temporaryDirectory, { recursive: true, force: true });
       temporaryDirectory = undefined;
     }
+  });
+
+  it("repairs a later checkpoint by restoring a revoked registration and removing a new pair", async () => {
+    const [a, b] = ["0x" + "11".repeat(20), "0x" + "22".repeat(20)];
+    const old = DELEGATION_CONTRACT.deploy_block + 1;
+    const freeze = old + 2;
+    const tip = freeze + 4;
+    const timestamp = (block: number) => block * 12;
+    const hash = (block: number) => "block-" + block;
+    const event = (
+      name: string,
+      blockNumber: number,
+      from: string,
+      to: string,
+      useCase: number,
+    ) =>
+      ({
+        ...DELEGATIONS_IFACE.encodeEventLog(DELEGATIONS_IFACE.getEvent(name)!, [
+          from,
+          DELEGATION_ALL_ADDRESS,
+          to,
+          useCase,
+          ...(name.startsWith("Register") ? [true, 0] : []),
+        ]),
+        blockNumber,
+        index: 0,
+      }) as unknown as ethers.Log;
+    const logs = [
+      event("RegisterDelegation", old, a, a, 997),
+      event("RegisterDelegation", freeze + 1, a, b, 999),
+      event("RegisterDelegation", freeze + 2, b, a, 999),
+      event("RevokeDelegation", freeze + 3, a, a, 997),
+    ];
+    const ranges: [number, number][] = [];
+    const provider = {
+      getBlockNumber: async () => tip + 5_000,
+      getBlock: async (block: number) =>
+        ({
+          number: block,
+          timestamp: timestamp(block),
+          hash: hash(block),
+        }) as ethers.Block,
+      getLogs: async (filter: ethers.Filter) => {
+        const from = Number(filter.fromBlock);
+        const to = Number(filter.toBlock);
+        ranges.push([from, to]);
+        return logs.filter(
+          (log) => from <= log.blockNumber && log.blockNumber <= to,
+        );
+      },
+    };
+    const reader: DelegationStateReader = {
+      readDelegates: async ({ delegator, useCase }) =>
+        delegator === a && useCase === 997 ? [a] : [],
+      readEntry: async () => ({
+        delegator: a,
+        delegate: a,
+        allTokens: true,
+        registeredAt: BigInt(timestamp(old)),
+        expiry: 123n,
+        tokenId: 0n,
+      }),
+    };
+    const live = db.getRepository(NFTDelegationBlock);
+    await live.save({
+      id: 1,
+      block: tip,
+      timestamp: timestamp(tip),
+      block_hash: hash(tip),
+      index_version: NATIVE_DELEGATION_INDEX_VERSION,
+    });
+    await db
+      .getRepository(Consolidation)
+      .save({ wallet1: a, wallet2: b, confirmed: true, block: freeze + 2 });
+    const sync = (repairReader: DelegationStateReader) =>
+      syncWithConfirmations(
+        db,
+        provider,
+        reader,
+        async () => assert.fail("must not scan beyond the freeze"),
+        () => {},
+        undefined,
+        {
+          freeze: {
+            block: freeze,
+            repair: (start) =>
+              repairStagedDelegationsAtFreeze(
+                db,
+                provider,
+                repairReader,
+                start,
+                freeze,
+                2,
+              ),
+          },
+        },
+      );
+    await assert.rejects(
+      sync({
+        ...reader,
+        readEntry: async () => {
+          throw new Error("historical state unavailable");
+        },
+      }),
+      /historical state unavailable/,
+    );
+    assert.equal(await getLatestNFTDBlock(db), tip);
+    assert.equal(
+      await db.getRepository(Consolidation).countBy({ wallet1: a, wallet2: b }),
+      1,
+    );
+    ranges.length = 0;
+    assert.deepEqual(await sync(reader), { block: freeze, upgrade: false });
+    assert.deepEqual(ranges, [
+      [freeze + 1, freeze + 2],
+      [freeze + 3, tip],
+      [old, old],
+    ]);
+    assert.equal(await getLatestNFTDBlock(db), freeze);
+    assert.equal(
+      await db.getRepository(Consolidation).countBy({ wallet1: a, wallet2: b }),
+      0,
+    );
+    const restored = await db
+      .getRepository(NativeDelegationRegistration)
+      .findOneByOrFail({ from_address: a, use_case: 997 });
+    assert.equal(restored.block, old);
+    assert.equal(restored.expiry, 123);
+    assert.equal(
+      await db
+        .getRepository(Delegation)
+        .countBy({ from_address: a, block: old }),
+      1,
+    );
+    assert.deepEqual((await getPendingTdhConsolidations(db.manager))?.wallets, [
+      a,
+      b,
+    ]);
+    ranges.length = 0;
+    await sync(reader);
+    assert.deepEqual(ranges, []);
   });
 
   async function openCompetingConnection() {

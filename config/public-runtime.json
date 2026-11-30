@@ -12,6 +12,7 @@
   "USE_DEV_AUTH": "false",
   "ENABLE_SECURITY_LOGGING": "false",
   "FEATURE_AB_CARD": "false",
+  "CORE_TDH_6529_CHAIN_ENABLED": "false",
   "VITE_FEATURE_AB_CARD": "false",
   "PEPE_CACHE_MAX_ITEMS": "200",
   "PEPE_CACHE_TTL_MINUTES": "30",

@@ -1,12 +1,19 @@
+import {
+  loadChainWalletGroups,
+  type ChainTdhSource,
+} from "./chain-wallet-groups";
+
 export interface ConsolidationSettingsRequest {
   readonly url: string;
   readonly headers: Record<string, string>;
+  readonly chain?: ChainTdhSource;
 }
 export interface ConsolidationPolicy {
   readonly activationTimestamp: number;
   readonly maxWallets: number;
   readonly ungatedMaxWallets: number;
   readonly key: string;
+  readonly chainWalletGroups?: ReadonlyMap<string, readonly string[]>;
 }
 
 export function parseConsolidationPolicy(
@@ -72,7 +79,14 @@ export async function loadConsolidationPolicy(
     });
     if (!response.ok)
       throw new Error(`Backend settings request failed (${response.status})`);
-    return parseConsolidationPolicy(await response.json(), request.url);
+    const policy = parseConsolidationPolicy(await response.json(), request.url);
+    if (!request.chain) return policy;
+    const chain = await loadChainWalletGroups(request.chain);
+    return {
+      ...policy,
+      key: `${policy.key}:6529-chain:${request.chain.network}:${chain.height}:${chain.root}`,
+      chainWalletGroups: chain.walletGroups,
+    };
   } finally {
     clearTimeout(timeout);
   }

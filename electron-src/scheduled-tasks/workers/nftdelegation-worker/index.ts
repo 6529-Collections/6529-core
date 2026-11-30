@@ -26,7 +26,12 @@ import {
   NFTDelegationRecoveryPoint,
 } from "../../../db/entities/IDelegation";
 import { sleep } from "../../../../shared/helpers";
-import { DELEGATION_CONTRACT } from "../../../../electron-constants";
+import {
+  DELEGATION_CONTRACT,
+  NFT_DELEGATION_FREEZE_BLOCK,
+} from "../../../../electron-constants";
+import { repairStagedDelegationsAtFreeze } from "./delegation-freeze-repair";
+import { createHistoricalDelegationCall } from "./historical-delegation-call";
 import { Time } from "../../../../shared/time";
 import {
   resetNativeDelegationReplay,
@@ -42,6 +47,7 @@ import {
 } from "../../../db/entities/ITDH";
 import { getLastTDH } from "../tdh-worker/tdh-worker.helpers";
 import { calculateTDH } from "../tdh-worker/tdh";
+import { getLatestTransactionsBlock } from "../transactions-worker/transactions-worker.db";
 import {
   Transaction,
   TransactionBlock,
@@ -115,6 +121,19 @@ class NFTDelegationWorker extends CoreWorker {
       return;
     }
     const provider = this.getProvider();
+    const historicalCall = createHistoricalDelegationCall(provider);
+    const readHistoricalState = (
+      to: string,
+      callData: string,
+      blockTag: number,
+    ) =>
+      this.getBottleneck().schedule(() =>
+        historicalCall(to, callData, blockTag),
+      );
+    const historicalReader = createDelegationStateReader(
+      readHistoricalState,
+      DELEGATION_CONTRACT.contract,
+    );
     let reconciliationPercentage = 0;
     const reportReconciliation = (waiting: boolean) =>
       sendStatusUpdate(parentPort, {
@@ -127,20 +146,23 @@ class NFTDelegationWorker extends CoreWorker {
           statusPercentage: reconciliationPercentage,
         },
       });
+    const stateReader = createDelegationStateReader(
+      (to, callData, blockTag) =>
+        blockTag === NFT_DELEGATION_FREEZE_BLOCK
+          ? readHistoricalState(to, callData, blockTag)
+          : this.getBottleneck().schedule(() =>
+              readRecentDelegationState(
+                blockTag,
+                () => provider.getBlockNumber(),
+                () => provider.call({ to, data: callData, blockTag }),
+              ),
+            ),
+      DELEGATION_CONTRACT.contract,
+    );
     const result = await syncNativeDelegations(
       this.getDb(),
       provider,
-      createDelegationStateReader(
-        (to, callData, blockTag) =>
-          this.getBottleneck().schedule(() =>
-            readRecentDelegationState(
-              blockTag,
-              () => provider.getBlockNumber(),
-              () => provider.call({ to, data: callData, blockTag }),
-            ),
-          ),
-        DELEGATION_CONTRACT.contract,
-      ),
+      stateReader,
       async (fromBlock, toBlock) => {
         logInfo(
           parentPort,
@@ -154,6 +176,21 @@ class NFTDelegationWorker extends CoreWorker {
         reportReconciliation(false);
       },
       reportReconciliation,
+      {
+        freeze: {
+          block: NFT_DELEGATION_FREEZE_BLOCK,
+          repair: (checkpoint) =>
+            repairStagedDelegationsAtFreeze(
+              this.getDb(),
+              provider,
+              historicalReader,
+              checkpoint,
+              NFT_DELEGATION_FREEZE_BLOCK,
+              Math.min(this.getBlockRange(), 1_000),
+              reportReconciliation,
+            ),
+        },
+      },
     );
     if (result.upgrade) {
       sendStatusUpdate(parentPort, {
@@ -166,7 +203,8 @@ class NFTDelegationWorker extends CoreWorker {
       return;
     }
     const pending = await getPendingTdhConsolidations(this.getDb().manager);
-    if (pending) await this.reconsolidateWallets(pending);
+    if (pending && !data.consolidationSettingsRequest?.chain)
+      await this.reconsolidateWallets(pending);
     sendStatusUpdate(parentPort, {
       update: {
         status: ScheduledWorkerStatus.COMPLETED,
@@ -391,6 +429,8 @@ class NFTDelegationWorker extends CoreWorker {
         lastTDHCalc.getTime() / 1000,
       );
       const block = blockBefore.number;
+      if ((await getLatestTransactionsBlock(this.getDb().manager)) < block)
+        return;
       const blockTimestamp = await getBlockTimestamp(
         parentPort,
         this.getProvider(),
