@@ -29,7 +29,7 @@ test("both backend targets enable the same approved desktop features", () => {
   for (const backendTarget of ["live", "test"]) {
     assert.deepEqual(getDesktopFeatureFlags(backendTarget), {
       NEXT_PUBLIC_E2EE_DM_ENABLED: "true",
-      NEXT_PUBLIC_E2EE_READ_SYNC: "false",
+      NEXT_PUBLIC_E2EE_READ_SYNC: "true",
       NEXT_PUBLIC_FEATURE_SIGNED_MESSAGES: "true",
       NEXT_PUBLIC_FEATURE_APP_DEVICE_GRANTS: "true",
     });
@@ -62,19 +62,19 @@ test("distribution builds bake the flags of their backend target", () => {
       NEXT_PUBLIC_FEATURE_APP_DEVICE_GRANTS: "",
       NEXT_PUBLIC_FEATURE_SIGNED_MESSAGES: "",
       NEXT_PUBLIC_E2EE_DM_ENABLED: "",
-      NEXT_PUBLIC_E2EE_READ_SYNC: "true",
+      NEXT_PUBLIC_E2EE_READ_SYNC: "false",
     },
     () => {
       const live = getBuildEnvironment(config, "live");
       assert.equal(live.NEXT_PUBLIC_E2EE_DM_ENABLED, "true");
-      assert.equal(live.NEXT_PUBLIC_E2EE_READ_SYNC, "false");
+      assert.equal(live.NEXT_PUBLIC_E2EE_READ_SYNC, "true");
       assert.equal(live.NEXT_PUBLIC_FEATURE_SIGNED_MESSAGES, "true");
       assert.equal(live.NEXT_PUBLIC_FEATURE_APP_DEVICE_GRANTS, "true");
       assert.equal(live.STAGING_API_KEY, "");
 
       const testBackend = getBuildEnvironment(config, "test");
       assert.equal(testBackend.NEXT_PUBLIC_E2EE_DM_ENABLED, "true");
-      assert.equal(testBackend.NEXT_PUBLIC_E2EE_READ_SYNC, "false");
+      assert.equal(testBackend.NEXT_PUBLIC_E2EE_READ_SYNC, "true");
       assert.equal(testBackend.NEXT_PUBLIC_FEATURE_SIGNED_MESSAGES, "true");
       assert.equal(testBackend.NEXT_PUBLIC_FEATURE_APP_DEVICE_GRANTS, "true");
     },
@@ -88,6 +88,7 @@ test("production builds keep the live flags", () => {
       "live",
     );
     assert.equal(production.NEXT_PUBLIC_E2EE_DM_ENABLED, "true");
+    assert.equal(production.NEXT_PUBLIC_E2EE_READ_SYNC, "true");
     assert.equal(production.NEXT_PUBLIC_FEATURE_SIGNED_MESSAGES, "true");
     assert.equal(production.NEXT_PUBLIC_FEATURE_APP_DEVICE_GRANTS, "true");
   });
@@ -97,7 +98,7 @@ test("dev runs bake the same flags as builds for each backend", () => {
   withEnv(
     {
       STAGING_API_KEY: STAGING_KEY_FIXTURE,
-      NEXT_PUBLIC_E2EE_READ_SYNC: "true",
+      NEXT_PUBLIC_E2EE_READ_SYNC: "false",
     },
     () => {
       for (const backendTarget of ["live", "test"]) {
