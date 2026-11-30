@@ -1,5 +1,6 @@
 import { DataSource } from "typeorm";
 import {
+  NFTDelegationBlock,
   NFTDelegationReplayBlock,
   ReplayNativeDelegationRegistration,
 } from "../../../db/entities/IDelegation";
@@ -24,10 +25,19 @@ import {
   DelegationCheckpointChangedError,
   recoverDelegationCheckpoint,
 } from "./delegation-recovery";
+import { NATIVE_DELEGATION_INDEX_VERSION } from "../../../../electron-constants";
 
 interface RecentStateProvider {
   getBlockNumber(): Promise<number>;
   getBlock(block: number): Promise<{ hash: string | null } | null>;
+}
+
+interface DelegationSyncOptions {
+  confirmationDepth?: number;
+  freeze?: {
+    block: number;
+    repair: (checkpoint: NFTDelegationReplayBlock) => Promise<void>;
+  };
 }
 
 /** Never extend durable history from an orphaned checkpoint. */
@@ -53,7 +63,7 @@ export async function syncNativeDelegations(
   scan: (fromBlock: number, toBlock: number) => Promise<void>,
   progress: (completed: number, total: number) => void,
   onDatabaseWait?: DatabaseWaitUpdate,
-  options: { confirmationDepth?: number } = {},
+  options: DelegationSyncOptions = {},
 ): Promise<{ block: number; upgrade: boolean }> {
   const confirmationDepth =
     options.confirmationDepth ?? DELEGATION_CONFIRMATIONS;
@@ -72,6 +82,7 @@ export async function syncNativeDelegations(
       progress,
       onDatabaseWait,
       confirmationDepth,
+      options.freeze,
     );
   } catch (error) {
     if (!(error instanceof DelegationCheckpointChangedError)) throw error;
@@ -96,7 +107,22 @@ async function syncNativeDelegationsOnce(
   progress: (completed: number, total: number) => void,
   onDatabaseWait: DatabaseWaitUpdate | undefined,
   confirmationDepth: number,
+  freeze: DelegationSyncOptions["freeze"],
 ): Promise<{ block: number; upgrade: boolean }> {
+  if (freeze) {
+    // A verified live cutoff with no staged work is already fully published.
+    const live = await db
+      .getRepository(NFTDelegationBlock)
+      .findOneBy({ id: 1 });
+    if (
+      live?.block === freeze.block &&
+      live.block_hash &&
+      live.index_version === NATIVE_DELEGATION_INDEX_VERSION &&
+      !(await db.getRepository(NFTDelegationReplayBlock).existsBy({ id: 1 })) &&
+      (await provider.getBlock(live.block))?.hash === live.block_hash
+    )
+      return { block: live.block, upgrade: false };
+  }
   const start = await prepareNativeDelegationReplay(db);
   const guardedReader = guardRecentDelegationReader(reader, () =>
     provider.getBlockNumber(),
@@ -106,8 +132,18 @@ async function syncNativeDelegationsOnce(
   const initialHead = await provider.getBlockNumber();
   if (initialHead < start.block)
     throw new Error("Delegation checkpoint is ahead of the chain");
-  await captureDelegationRecoveryPoint(db, start, initialHead, onDatabaseWait);
-  const scanHead = Math.max(0, initialHead - confirmationDepth);
+  if (freeze && start.block > freeze.block) await freeze.repair(start);
+  else if (start.block !== freeze?.block)
+    await captureDelegationRecoveryPoint(
+      db,
+      start,
+      initialHead,
+      onDatabaseWait,
+    );
+  const scanHead = Math.min(
+    freeze?.block ?? Infinity,
+    Math.max(0, initialHead - confirmationDepth),
+  );
   if (start.block < scanHead) await scan(start.block + 1, scanHead);
   for (;;) {
     let checkpoint = await db
@@ -118,7 +154,10 @@ async function syncNativeDelegationsOnce(
       throw new Error("Delegation checkpoint is ahead of the chain");
     // A long historical scan or an interrupted reconciliation can leave its
     // target outside AWS's state window. Catch up logs before any eth_call.
-    const confirmedHead = Math.max(0, head - confirmationDepth);
+    const confirmedHead = Math.min(
+      freeze?.block ?? Infinity,
+      Math.max(0, head - confirmationDepth),
+    );
     if (confirmedHead - checkpoint.block > 32) {
       await verifyDelegationCheckpoint(provider, checkpoint);
       await scan(checkpoint.block + 1, confirmedHead);
@@ -127,10 +166,8 @@ async function syncNativeDelegationsOnce(
         .findOneByOrFail({ id: 1 });
     }
     const snapshotBlock = checkpoint.block;
-    assertRecentDelegationSnapshot(
-      snapshotBlock,
-      await provider.getBlockNumber(),
-    );
+    const frozen = snapshotBlock === freeze?.block;
+    if (!frozen) assertRecentDelegationSnapshot(snapshotBlock, head);
     const snapshot = await provider.getBlock(snapshotBlock);
     if (!snapshot?.hash)
       throw new Error(
@@ -139,7 +176,13 @@ async function syncNativeDelegationsOnce(
     if (checkpoint.block_hash && checkpoint.block_hash !== snapshot.hash) {
       throw new DelegationCheckpointChangedError();
     }
-    await captureDelegationRecoveryPoint(db, checkpoint, head, onDatabaseWait);
+    if (!frozen)
+      await captureDelegationRecoveryPoint(
+        db,
+        checkpoint,
+        head,
+        onDatabaseWait,
+      );
     const groups = await getPendingDelegationGroups(db);
     if (!groups.length) {
       await completeNativeDelegationReplay(db, snapshotBlock, onDatabaseWait);
@@ -161,13 +204,14 @@ async function syncNativeDelegationsOnce(
       return reconcileRegistrationExpiries(
         registrations,
         snapshotBlock,
-        guardedReader,
+        frozen ? reader : guardedReader,
       );
     });
-    assertRecentDelegationSnapshot(
-      snapshotBlock,
-      await provider.getBlockNumber(),
-    );
+    if (!frozen)
+      assertRecentDelegationSnapshot(
+        snapshotBlock,
+        await provider.getBlockNumber(),
+      );
     const after = await provider.getBlock(snapshotBlock);
     if (!after?.hash)
       throw new Error(

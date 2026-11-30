@@ -45,6 +45,7 @@ import { GRADIENT_CONTRACT } from "../../../../shared/abis/gradient";
 import { NEXTGEN_CONTRACT } from "../../../../shared/abis/nextgen";
 import { NEXTGEN_ABI } from "../../../../shared/abis/nextgen";
 import { ethers } from "ethers";
+import { NFT_DELEGATION_FREEZE_BLOCK } from "../../../../electron-constants";
 import {
   getLatestNFTDBlock,
   isNativeDelegationIndexReady,
@@ -81,13 +82,21 @@ class TDHWorker extends CoreWorker {
   }
 
   async work() {
+    const chainConfigurationError =
+      data.consolidationSettingsRequest?.chainConfigurationError;
+    if (chainConfigurationError) {
+      deferWorkerStart(parentPort, chainConfigurationError);
+      return;
+    }
     let policy: ConsolidationPolicy;
     try {
       policy = await loadConsolidationPolicy(data.consolidationSettingsRequest);
-    } catch {
+    } catch (error) {
       deferWorkerStart(
         parentPort,
-        "Waiting for valid consolidation settings from the selected backend; previous TDH is preserved",
+        data.consolidationSettingsRequest?.chain && error instanceof Error
+          ? `Waiting for valid TDH inputs — ${error.message}`
+          : "Waiting for valid consolidation settings from the selected backend; previous TDH is preserved",
       );
       return;
     }
@@ -143,6 +152,13 @@ class TDHWorker extends CoreWorker {
       getLatestTransactionsBlock(this.getDb().manager),
       getLatestNFTDBlock(this.getDb()),
     ]);
+    if (latestNFTDBlock > NFT_DELEGATION_FREEZE_BLOCK) {
+      deferWorkerStart(
+        parentPort,
+        "Waiting for Ethereum delegation freeze repair; previous TDH is preserved",
+      );
+      return true;
+    }
     const waitingMessage = getTdhCheckpointWaitingMessage(
       block,
       latestTransactionsBlock,
@@ -168,7 +184,10 @@ class TDHWorker extends CoreWorker {
 
     const latestNFTDBlock = await getLatestNFTDBlock(this.getDb());
 
-    if (block > latestNFTDBlock) {
+    if (
+      Math.min(block, NFT_DELEGATION_FREEZE_BLOCK) > latestNFTDBlock ||
+      latestNFTDBlock > NFT_DELEGATION_FREEZE_BLOCK
+    ) {
       throw new Error(
         `Not Synced: Latest NFT Delegations Block: ${latestNFTDBlock} | TDH Block: ${block}`,
       );
