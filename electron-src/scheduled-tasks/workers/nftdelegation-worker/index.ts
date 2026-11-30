@@ -179,16 +179,26 @@ class NFTDelegationWorker extends CoreWorker {
       {
         freeze: {
           block: NFT_DELEGATION_FREEZE_BLOCK,
-          repair: (checkpoint) =>
-            repairStagedDelegationsAtFreeze(
+          repair: (checkpoint) => {
+            const reportRepair = (waiting = false) =>
+              sendStatusUpdate(parentPort, {
+                update: {
+                  status: ScheduledWorkerStatus.RUNNING,
+                  message: "Repairing delegation history",
+                  ...(waiting && { action: "Waiting for database" }),
+                },
+              });
+            reportRepair();
+            return repairStagedDelegationsAtFreeze(
               this.getDb(),
               provider,
               historicalReader,
               checkpoint,
               NFT_DELEGATION_FREEZE_BLOCK,
               Math.min(this.getBlockRange(), 1_000),
-              reportReconciliation,
-            ),
+              reportRepair,
+            );
+          },
         },
       },
     );
@@ -399,7 +409,7 @@ class NFTDelegationWorker extends CoreWorker {
     sendStatusUpdate(parentPort, {
       update: {
         status: ScheduledWorkerStatus.RUNNING,
-        message: `Reconsolidating wallets [${pending.wallets.length}]`,
+        message: "Recalculating TDH",
       },
     });
 

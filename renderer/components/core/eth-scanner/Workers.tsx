@@ -209,11 +209,14 @@ export function WorkerCard({
         : task.status?.status === ScheduledWorkerStatus.ERROR
           ? "tw-bg-red-500"
           : "tw-bg-primary-500";
-    const progressNowValue = task.status?.statusPercentage ?? 100;
-    let progressNowLabel;
-    if (task.status?.statusPercentage !== undefined) {
-      progressNowLabel = task.status.statusPercentage;
-    }
+    const progressNowLabel = task.status?.statusPercentage;
+    const indeterminate =
+      task.namespace === ScheduledWorkerNames.NFT_DELEGATION_WORKER &&
+      isWorkerActive &&
+      progressNowLabel === undefined;
+    const progressNowValue = progressNowLabel ?? 100;
+    const animateProgress =
+      indeterminate || task.status?.status === ScheduledWorkerStatus.RUNNING;
 
     return (
       <div className="tw-w-full tw-min-w-0 tw-max-w-full">
@@ -230,10 +233,14 @@ export function WorkerCard({
               %
             </span>
           )}
-          <div className="tw-h-4 tw-w-[20vw] tw-min-w-0 tw-overflow-hidden tw-rounded-full tw-bg-iron-800">
+          <div
+            className="tw-h-4 tw-w-[20vw] tw-min-w-0 tw-overflow-hidden tw-rounded-full tw-bg-iron-800"
+            role={indeterminate ? "progressbar" : undefined}
+            aria-label={indeterminate ? task.status?.message : undefined}
+          >
             <div
-              className={`tw-h-full ${progressBg} ${task.status?.status === ScheduledWorkerStatus.RUNNING ? "tw-animate-pulse" : ""}`}
-              style={{ width: `${progressNowValue}%` }}
+              className={`tw-h-full ${progressBg} ${indeterminate ? "tw-mx-auto tw-w-1/3 motion-reduce:tw-animate-none" : ""} ${animateProgress ? "tw-animate-pulse" : ""}`}
+              style={indeterminate ? undefined : { width: `${progressNowValue}%` }}
             />
           </div>
         </div>
