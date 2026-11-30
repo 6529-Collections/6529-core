@@ -239,8 +239,8 @@ export function WorkerCard({
             aria-label={indeterminate ? task.status?.message : undefined}
           >
             <div
-              className={`tw-h-full ${progressBg} ${indeterminate ? "tw-mx-auto tw-w-1/3 motion-reduce:tw-animate-none" : ""} ${animateProgress ? "tw-animate-pulse" : ""}`}
-              style={indeterminate ? undefined : { width: `${progressNowValue}%` }}
+              className={`tw-h-full ${progressBg} ${indeterminate ? "motion-reduce:tw-animate-none" : ""} ${animateProgress ? "tw-animate-pulse" : ""}`}
+              style={{ width: `${progressNowValue}%` }}
             />
           </div>
         </div>
