@@ -14,6 +14,7 @@ export function getChainTdhSource(
   if (
     enabled !== "true" ||
     typeof config.CORE_TDH_6529_CHAIN_URL !== "string" ||
+    !URL.canParse(config.CORE_TDH_6529_CHAIN_URL) ||
     typeof config.CORE_TDH_6529_CHAIN_NETWORK !== "string"
   )
     throw new Error("Invalid 6529 chain TDH settings");
@@ -38,11 +39,10 @@ export async function loadChainWalletGroups(
   source: ChainTdhSource,
   fetchPage = fetch,
 ) {
-  const signal = AbortSignal.timeout(60_000);
   const read = async (path: string) => {
     const response = await fetchPage(source.url + path, {
       redirect: "error",
-      signal,
+      signal: AbortSignal.timeout(60_000),
       headers: { accept: "application/json" },
     });
     if (!response.ok)
@@ -102,6 +102,9 @@ export async function loadChainWalletGroups(
         !HEX_HASH.test(principal) ||
         principals.has(principal) ||
         typeof identity.status !== "string" ||
+        (identity.mergedInto != null &&
+          (typeof identity.mergedInto !== "string" ||
+            !HEX_HASH.test(identity.mergedInto.toLowerCase()))) ||
         !Array.isArray(identity.wallets)
       )
         throw new Error(

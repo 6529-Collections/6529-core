@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { ethers } from "ethers";
 import { createHistoricalDelegationCall } from "./historical-delegation-call";
 
-test("a pruned RPC falls back to a read pinned to the selected node's block hash", async () => {
+test("archive retries stay pinned to the selected node's block hash", async () => {
   const block = 26_517_182;
   const hash = "0x" + "12".repeat(32);
   let primaryCalls = 0;
@@ -23,13 +23,23 @@ test("a pruned RPC falls back to a read pinned to the selected node's block hash
       const { method, params } = JSON.parse(String(init?.body));
       assert.equal(method, "eth_call");
       assert.deepEqual(params[1], { blockHash: hash, requireCanonical: true });
+      if (archiveCalls === 1)
+        return new Response(null, {
+          status: 429,
+          headers: { "retry-after": "0" },
+        });
+      if (archiveCalls === 2)
+        return new Response(null, {
+          status: 503,
+          headers: { "retry-after": "0" },
+        });
       return Response.json({ result: "0x1234" });
     },
   );
   assert.equal(await call("0xabc", "0xdef", block), "0x1234");
   assert.equal(await call("0xabc", "0xdef", block), "0x1234");
   assert.equal(primaryCalls, 1);
-  assert.equal(archiveCalls, 2);
+  assert.equal(archiveCalls, 4);
 });
 
 test("an unrelated contract failure propagates without contacting the archive", async () => {

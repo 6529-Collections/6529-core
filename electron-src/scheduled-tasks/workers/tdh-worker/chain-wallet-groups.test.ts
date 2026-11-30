@@ -23,6 +23,15 @@ test("the 6529 chain source defaults off and requires an explicit gateway and ne
     () => getChainTdhSource({ CORE_TDH_6529_CHAIN_ENABLED: "true" }),
     /invalid/i,
   );
+  assert.throws(
+    () =>
+      getChainTdhSource({
+        CORE_TDH_6529_CHAIN_ENABLED: "true",
+        CORE_TDH_6529_CHAIN_NETWORK: network,
+        CORE_TDH_6529_CHAIN_URL: "invalid URL",
+      }),
+    /Invalid 6529 chain TDH settings/,
+  );
   assert.deepEqual(
     getChainTdhSource({
       CORE_TDH_6529_CHAIN_ENABLED: "true",
@@ -36,7 +45,10 @@ test("the 6529 chain source defaults off and requires an explicit gateway and ne
 test("all identity pages use the same finalized height and produce sorted wallet groups", async () => {
   const [a, b, c] = [hex("11", 20), hex("22", 20), hex("33", 20)];
   const requests: string[] = [];
-  const fetchPage: typeof fetch = async (input) => {
+  const signals = new Set<AbortSignal>();
+  const fetchPage: typeof fetch = async (input, options) => {
+    assert.ok(options?.signal);
+    signals.add(options.signal);
     const url = new URL(String(input));
     if (url.pathname === "/v1/status")
       return Response.json({ data: { ready: true, finalized: stamp } });
@@ -63,6 +75,7 @@ test("all identity pages use the same finalized height and produce sorted wallet
   };
   const snapshot = await loadChainWalletGroups(source, fetchPage);
   assert.equal(snapshot.height, 500);
+  assert.equal(signals.size, 3);
   assert.deepEqual(requests, ["", "page2"]);
   assert.deepEqual(snapshot.walletGroups.get(a), [a, b]);
   assert.strictEqual(
@@ -70,6 +83,28 @@ test("all identity pages use the same finalized height and produce sorted wallet
     snapshot.walletGroups.get(b),
   );
   assert.deepEqual(snapshot.walletGroups.get(c), [c]);
+});
+
+test("an invalid merge target cannot silently drop an active wallet group", async () => {
+  const fetchPage: typeof fetch = async (input) =>
+    String(input).endsWith("/v1/status")
+      ? Response.json({ data: { ready: true, finalized: stamp } })
+      : Response.json({
+          read: stamp,
+          data: [
+            {
+              principalId: hex("01", 32),
+              wallets: [hex("11", 20)],
+              status: "active",
+              mergedInto: true,
+            },
+          ],
+          next: null,
+        });
+  await assert.rejects(
+    loadChainWalletGroups(source, fetchPage),
+    /Invalid or duplicate identity/,
+  );
 });
 
 test("a page from a different state root cannot produce a partial wallet snapshot", async () => {

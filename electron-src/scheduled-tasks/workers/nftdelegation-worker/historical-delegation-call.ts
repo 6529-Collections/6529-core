@@ -1,7 +1,78 @@
 import { ethers } from "ethers";
+import { setTimeout as wait } from "node:timers/promises";
 import type { ContractCall } from "./delegation-registration-expiry";
 
 const ARCHIVE_RPC = "https://eth.drpc.org";
+const ARCHIVE_ATTEMPTS = 3;
+
+function archiveRetryDelay(response: Response | undefined, attempt: number) {
+  const header = response?.headers.get("retry-after");
+  if (!header) return 500 * 2 ** attempt;
+  const delay = /^\d+$/.test(header)
+    ? Number(header) * 1_000
+    : Date.parse(header) - Date.now();
+  return Number.isFinite(delay)
+    ? Math.min(5_000, Math.max(0, delay))
+    : 500 * 2 ** attempt;
+}
+
+async function readArchive(
+  fetchArchive: typeof fetch,
+  call: { to: string; data: string },
+  blockHash: string,
+): Promise<string> {
+  for (let attempt = 0; attempt < ARCHIVE_ATTEMPTS; attempt++) {
+    const canRetry = attempt + 1 < ARCHIVE_ATTEMPTS;
+    let response: Response;
+    try {
+      response = await fetchArchive(ARCHIVE_RPC, {
+        method: "POST",
+        redirect: "error",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "eth_call",
+          params: [call, { blockHash, requireCanonical: true }],
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (error) {
+      if (
+        !canRetry ||
+        !(error instanceof Error) ||
+        !["TypeError", "TimeoutError", "AbortError"].includes(error.name)
+      )
+        throw error;
+      await wait(archiveRetryDelay(undefined, attempt));
+      continue;
+    }
+    if (!response.ok) {
+      if (canRetry && (response.status === 429 || response.status >= 500)) {
+        await response.body?.cancel();
+        await wait(archiveRetryDelay(response, attempt));
+        continue;
+      }
+      throw new Error(
+        `Historical delegation archive returned HTTP ${response.status}`,
+      );
+    }
+    const body = await response.json();
+    if (
+      canRetry &&
+      (body?.error?.code === 429 || body?.error?.code === -32005)
+    ) {
+      await wait(archiveRetryDelay(response, attempt));
+      continue;
+    }
+    if (body?.error || typeof body?.result !== "string")
+      throw new Error(
+        "Historical delegation archive could not read the canonical block",
+      );
+    return body.result;
+  }
+  throw new Error("Historical delegation archive retry limit exceeded");
+}
 
 /** Use the selected node unless it has pruned the requested historical state. */
 export function createHistoricalDelegationCall(
@@ -38,27 +109,6 @@ export function createHistoricalDelegationCall(
     const anchor = await provider.getBlock(block);
     if (anchor?.number !== block || !anchor.hash)
       throw new Error("Missing Ethereum block hash for historical delegation");
-    const response = await fetchArchive(ARCHIVE_RPC, {
-      method: "POST",
-      redirect: "error",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "eth_call",
-        params: [call, { blockHash: anchor.hash, requireCanonical: true }],
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok)
-      throw new Error(
-        `Historical delegation archive returned HTTP ${response.status}`,
-      );
-    const body = await response.json();
-    if (body?.error || typeof body?.result !== "string")
-      throw new Error(
-        "Historical delegation archive could not read the canonical block",
-      );
-    return body.result;
+    return readArchive(fetchArchive, call, anchor.hash);
   };
 }

@@ -119,6 +119,8 @@ export async function repairStagedDelegationsAtFreeze(
     const existing = byTimestamp.get(timestamp);
     if (existing) return existing;
     const lookup = (async () => {
+      // NFTDelegation was deployed after the Merge. Each canonical execution
+      // block has its slot's unique timestamp.
       let lo = DELEGATION_CONTRACT.deploy_block;
       let hi = freeze;
       while (lo <= hi) {
