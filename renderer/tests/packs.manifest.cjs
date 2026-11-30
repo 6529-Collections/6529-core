@@ -593,8 +593,11 @@ const PACKS = [
   {
     ...sandboxPack(
       "test:e2e:wave-link-preview-sandbox",
-      "Embedded wave preview readability in the sidebar and responsive chat.",
-      ["tests/social/wave-link-preview-sandbox.spec.ts"],
+      "Embedded wave previews and profile-wave badge sheets and hover cards.",
+      [
+        "tests/social/wave-link-preview-sandbox.spec.ts",
+        "tests/social/curation-wave-preview-sandbox.spec.ts",
+      ],
       {
         ...AUTH_SANDBOX_ENV,
         NEXT_DEV_DIST_DIR: ".next-playwright-wave-link-preview",
@@ -649,7 +652,7 @@ const PACKS = [
         PLAYWRIGHT_SUBSCRIPTIONS_SANDBOX: "1",
         NEXTGEN_CHAIN_ID: "1",
         PLAYWRIGHT_BASE_URL: "http://localhost:3327",
-        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3327",
+        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3327/api/version",
         PLAYWRIGHT_COMPOSER_SANDBOX_API_PORT: "4327",
         NEXT_DEV_DIST_DIR: ".next-playwright-subscription-status",
       },
@@ -683,7 +686,7 @@ const PACKS = [
       {
         ...AUTH_SANDBOX_ENV,
         PLAYWRIGHT_BASE_URL: "http://localhost:3298",
-        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3298",
+        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3298/api/version",
         PLAYWRIGHT_COMPOSER_SANDBOX_API_PORT: "4298",
         NEXT_DEV_DIST_DIR: ".next-playwright-wave-creation",
       },
