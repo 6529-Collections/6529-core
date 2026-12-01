@@ -31,10 +31,14 @@ on:
 
 run-name: "FLOW: ${{ github.event.inputs.flow }} / ENV: ${{ github.event.inputs.env }} - v${{ github.event.inputs.version }}"
 
+permissions:
+  contents: read
+
 jobs:
   unsupported-staging-flow:
     name: Check staging flow
     if: ${{ inputs.env == 'Staging' && (inputs.flow == 'Publish' || inputs.flow == 'Invalidate CloudFront') }}
+    permissions: {}
     runs-on: ubuntu-latest
     steps:
       - run: |
@@ -43,6 +47,9 @@ jobs:
 
   build-mac:
     name: MacOS
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/build-mac.yml
     with:
       env: ${{ github.event.inputs.env }}
@@ -52,6 +59,9 @@ jobs:
 
   build-windows:
     name: Windows
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/build-windows.yml
     with:
       env: ${{ github.event.inputs.env }}
@@ -70,6 +80,9 @@ jobs:
 
   build-linux:
     name: Linux
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/build-linux.yml
     with:
       env: ${{ github.event.inputs.env }}
@@ -85,6 +98,7 @@ jobs:
     env:
       FLOW: ${{ inputs.flow }}
       TARGET_ENV: ${{ inputs.env }}
+      RELEASE_VERSION: ${{ inputs.version }}
       MAC_RESULT: ${{ needs.build-mac.result }}
       WINDOWS_RESULT: ${{ needs.build-windows.result }}
       LINUX_RESULT: ${{ needs.build-linux.result }}
@@ -97,7 +111,6 @@ jobs:
       - name: Check out notification scripts
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
           persist-credentials: false
 
       - name: Set up Node for notifications
@@ -105,11 +118,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Check build status and list staging installers
+      - name: Check build status
         run: |
           node <<'NODE'
           const fs = require('node:fs');
-          const { FLOW, TARGET_ENV, MAC_RESULT, WINDOWS_RESULT, LINUX_RESULT, SIGN_RESULT } = process.env;
+          const { FLOW, MAC_RESULT, WINDOWS_RESULT, LINUX_RESULT, SIGN_RESULT } = process.env;
           const downloads = [
             ['mac', 'MacOS', MAC_RESULT, 'arm64', 'dmg', 'macOS (Apple silicon)'],
             ['win', 'Windows', WINDOWS_RESULT, 'x64', 'exe', 'Windows (x64)'],
@@ -118,25 +131,31 @@ jobs:
           ].filter(([, flow]) => FLOW === flow || (FLOW === 'Build All' && flow !== 'Sign Windows'));
           const shouldFail = downloads.some(([, , result]) => result !== 'success');
           fs.appendFileSync(process.env.GITHUB_ENV, `SHOULD_FAIL=${shouldFail}\n`);
+          const published = downloads.filter(([, , result]) => result === 'success');
+          fs.appendFileSync(process.env.GITHUB_ENV, `PUBLISHED_INSTALLERS=${JSON.stringify(published)}\n`);
+          NODE
 
-          if (TARGET_ENV !== 'Staging') process.exit(0);
-
+      - name: List published staging installers
+        if: env.TARGET_ENV == 'Staging'
+        continue-on-error: true
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { RELEASE_VERSION, PUBLISHED_INSTALLERS, GITHUB_STEP_SUMMARY } = process.env;
+          const published = JSON.parse(PUBLISHED_INSTALLERS);
+          if (published.length === 0) process.exit(0);
           const config = require('./electron-builder.staging.json');
-          const { version } = require('./package.json');
           const { url } = config.publish.find(({ provider }) => provider === 'generic');
-          const links = downloads
-            .filter(([, , result]) => result === 'success')
-            .map(([os, , , arch, ext, label]) => {
-              const file = config[os].artifactName
-                .replace('${arch}', arch)
-                .replace('${version}', version)
-                .replace('${ext}', ext);
-              return `- [${label}](${url.replace('${os}', os)}${encodeURIComponent(file)})`;
-            });
-          if (links.length > 0) {
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-              `## 6529 Desktop Classic Staging v${version}\n\n${links.join('\n')}\n`);
-          }
+          const links = published.map(([os, , , arch, ext, label]) => {
+            const file = config[os].artifactName
+              .replace('${arch}', arch)
+              .replace('${version}', RELEASE_VERSION)
+              .replace('${ext}', ext);
+            const base = url.replace('${os}', os).replace(/\/?$/, '/');
+            return `- [${label}](${new URL(encodeURIComponent(file), base)})`;
+          });
+          fs.appendFileSync(GITHUB_STEP_SUMMARY,
+            `## 6529 Desktop Classic Staging v${RELEASE_VERSION}\n\n${links.join('\n')}\n`);
           NODE
 
       - name: Notify build failure

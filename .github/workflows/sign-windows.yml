@@ -38,8 +38,6 @@ jobs:
       - name: Check out
         if: ${{ inputs.should_run }}
         uses: actions/checkout@v3
-        with:
-          ref: ${{ github.ref_name }}
 
       - name: Set up pnpm
         if: ${{ inputs.should_run }}
@@ -54,6 +52,13 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+
+      - name: Verify the version to sign
+        if: ${{ inputs.should_run }}
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          node -e "const version = require('./package.json').version; if (version !== process.env.RELEASE_VERSION) throw new Error('Requested version ' + process.env.RELEASE_VERSION + ' does not match package.json version ' + version);"
 
       - name: Install signing dependencies
         if: ${{ inputs.should_run }}
