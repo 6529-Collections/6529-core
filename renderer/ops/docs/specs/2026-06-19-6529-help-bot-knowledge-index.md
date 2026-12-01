@@ -7,6 +7,13 @@ created: 2026-06-19
 
 # 6529 Help Bot Knowledge Index
 
+The `waves.leaderboard` record covers phone action placement. Approval rules sits
+beside the first status row, and the footer holds the available create and My
+submissions actions. Rank and Curation group these actions above the view and
+sort controls, with Filters at the right on Curation waves.
+It also describes the QUORUM proposal sheet, pinned steps and navigation,
+proposal card preview, and discard confirmation.
+
 The Waves record covers touch pinning with the visible row button or a right
 swipe. Move below the threshold before release to cancel the swipe. The record
 includes pin button states, the pin limit, eligibility for top-level wave pins,
@@ -557,6 +564,10 @@ a submitted or confirmed purchase.
 
 The EMMA record covers the five fixed collection shortcuts, Memes season
 selection, Intern JPG token IDs, and the manual contract path in Create Snapshots.
+The Review workflow covers the blue phase download controls, finalized counts in
+Prepare distribution, and the separate Distribution Photos row. It explains how
+to edit imported artist or team CSV rows, retry loading the photo count, and
+find the file size and external-link icon in the photo preview footer.
 
 The Memes mint-route record covers **Confirm in your wallet**, the expandable
 **Wallet not showing?** instructions, **Mint submitted**, and the
