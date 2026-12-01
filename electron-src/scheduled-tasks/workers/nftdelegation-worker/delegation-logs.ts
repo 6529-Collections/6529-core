@@ -22,11 +22,12 @@ export interface NativeDelegationScan {
   registrationLogs: RegistrationLogRef[];
 }
 
-/** Decode history using only logs and block timestamps, never old state. */
+/** An optional consolidation filter scopes the scan before timestamp reads. */
 export async function mapDelegationLogs(
   logs: Log[],
   blockTimestamp: (block: number) => Promise<number>,
   warn: (message: string) => void,
+  includeConsolidation?: (event: ConsolidationEvent) => boolean,
 ): Promise<NativeDelegationScan> {
   const scan: NativeDelegationScan = {
     consolidations: [],
@@ -64,10 +65,14 @@ export async function mapDelegationLogs(
       wallet2: to,
     };
     if (useCase === USE_CASE_CONSOLIDATION) {
-      if ([MEMES_CONTRACT, DELEGATION_ALL_ADDRESS].includes(collection))
+      if (
+        [MEMES_CONTRACT, DELEGATION_ALL_ADDRESS].includes(collection) &&
+        (!includeConsolidation || includeConsolidation(event))
+      )
         scan.consolidations.push(event);
       continue;
     }
+    if (includeConsolidation) continue;
     const delegation: DelegationEvent = {
       ...event,
       use_case: useCase,

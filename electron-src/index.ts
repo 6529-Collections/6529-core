@@ -1,9 +1,13 @@
 // Must stay the first import: sets the working folder before other modules load.
 import "./startup-cwd-apply";
 import { DeepLinkQueue } from "./deep-link-queue";
+import classicDesktop from "../config/classic-desktop.json";
+import { startClassicMacBundleMove } from "./classic-mac-bundle";
+import { registerClassicDesktopProtocol } from "./classic-desktop-protocol";
 import {
   crashReporter,
   ipcMain,
+  type Event as ElectronEvent,
   IpcMainEvent,
   IpcMainInvokeEvent,
   protocol,
@@ -76,6 +80,8 @@ import {
 import { runCoreMigrations } from "./db/db.migrations";
 import { RPCProvider } from "./db/entities/IRpcProvider";
 import { TransactionBlock } from "./db/entities/ITransaction";
+import { getChainTdhSource } from "./scheduled-tasks/workers/tdh-worker/chain-wallet-groups";
+import type { ConsolidationSettingsRequest } from "./scheduled-tasks/workers/tdh-worker/consolidation-policy";
 import {
   getTdhRunIncomplete,
   getTransactionReconciliationState,
@@ -132,6 +138,11 @@ import { DesktopProfileStorage } from "./desktop-profile-storage";
 import { readLegacyDesktopProfiles } from "./legacy-desktop-profiles";
 import { APP_CLOSE_DIALOG_OPTIONS, getAppCloseAction } from "./app-close";
 import { openInBrowser, type BrowserLaunchDeps } from "./browser-launch";
+import {
+  BrowserWalletRequestStore,
+  isBrowserWalletReturnFormat,
+} from "./browser-wallet-requests";
+import { handleBrowserWalletEndpoint } from "./browser-wallet-endpoint";
 import { hideBackgroundTray, showBackgroundTray } from "./background-tray";
 import {
   getDesktopNotificationOptions,
@@ -1101,6 +1112,16 @@ function saveSplashCardAndImage(data: SplashCard): Promise<void> {
 
 let PORT: number;
 
+// Browser wallet requests issued during this run (memory only).
+const browserWalletRequests = new BrowserWalletRequestStore({
+  hasSession: (address) =>
+    (["desktop", "native"] as const).some((clientType) =>
+      isStoredNativeRefreshToken(
+        getValue(getNativeAuthRefreshTokenKey({ address, clientType })),
+      ),
+    ),
+});
+
 let IPFS_PORT: number;
 let IPFS_RPC_PORT: number;
 let IPFS_SWARM_PORT: number;
@@ -1138,6 +1159,14 @@ function handleUrl(url: string) {
       return;
     }
     const connectionInfo = JSON.parse(encodedData);
+    // Results for app-issued browser wallet requests are checked and
+    // consumed here; they never reach the page.
+    if (isBrowserWalletReturnFormat(connectionInfo)) {
+      if (!browserWalletRequests.complete(connectionInfo)) {
+        Logger.info("Ignored a browser wallet result with no matching request");
+      }
+      return;
+    }
     mainWindow?.webContents.send("wallet-connection", connectionInfo);
   } else {
     const navigation = getConnectionDeepLinkNavigation(urlObj);
@@ -1210,6 +1239,14 @@ function isMac(): boolean {
 if (!gotTheLock) {
   app.quit();
 } else {
+  function isClassicDeepLink(url: string): boolean {
+    const scheme = getScheme();
+    return (
+      scheme !== "" &&
+      url.slice(0, scheme.length + 3).toLowerCase() === `${scheme}://`
+    );
+  }
+
   /** Queue links during startup and reopen an initialized background window. */
   function receiveDeepLink(url?: string) {
     if (url) pendingDeepLinks.enqueue(url);
@@ -1227,13 +1264,17 @@ if (!gotTheLock) {
   }
 
   app.on("second-instance", (_event, commandLine, _workingDirectory) => {
-    receiveDeepLink(commandLine.find((arg) => arg.startsWith(`${getScheme()}://`)));
+    receiveDeepLink(commandLine.find(isClassicDeepLink));
   });
 
   app.on("open-url", (event, url) => {
+    if (!isClassicDeepLink(url)) return;
     event.preventDefault();
     receiveDeepLink(url);
   });
+
+  // Windows and Linux pass the URL as a command-line argument on cold start.
+  receiveDeepLink(process.argv.find(isClassicDeepLink));
 
   app.on("window-all-closed", () => {
     Logger.info("All windows closed");
@@ -1241,13 +1282,34 @@ if (!gotTheLock) {
 
   app.on("before-quit", () => {
     Logger.info("Before quitting app");
+    browserWalletRequests.cancelAll();
   });
 
   const menu = Menu.buildFromTemplate(menuTemplate);
   Menu.setApplicationMenu(menu);
 
   app.whenReady().then(async () => {
+    if (isMac() && app.isPackaged && !pendingDeepLinks.hasPending) {
+      try {
+        const completeMove = await startClassicMacBundleMove(getEnvironment());
+        if (completeMove) {
+          // Keep private links in this process if one arrived during startup.
+          const shouldMove = !pendingDeepLinks.hasPending;
+          await completeMove(shouldMove);
+          if (shouldMove && !pendingDeepLinks.hasPending) {
+            app.exit(0);
+            return;
+          }
+        }
+      } catch (error) {
+        Logger.warn("Could not start the Classic app bundle move", error);
+      }
+    }
+    // The packaged manifest keeps the initial name 6529-core, which Electron
+    // uses for userData and the instance lock. Keep the previous ready-time
+    // name as well, so backends that use the runtime name still find their keys.
     app.setName("6529 Desktop");
+    app.setAboutPanelOptions({ applicationName: classicDesktop.displayName });
     const scheme = getScheme();
     protocol.handle(scheme, (_request) => {
       if (mainWindow) {
@@ -1257,8 +1319,8 @@ if (!gotTheLock) {
       return new Response("App focused");
     });
 
-    if (!app.isDefaultProtocolClient(scheme)) {
-      app.setAsDefaultProtocolClient(scheme);
+    if (!registerClassicDesktopProtocol(app, scheme, process.platform)) {
+      Logger.warn("Unable to complete Classic protocol registration", scheme);
     }
 
     if (isMac() && isDev) {
@@ -1269,14 +1331,19 @@ if (!gotTheLock) {
     try {
       PORT = await resolveRendererPort({
         remembered: getValue(RENDERER_PORT_STORE_KEY),
-        listen: prepareNext,
+        listen: (port) =>
+          prepareNext(port, (req, res) =>
+            handleBrowserWalletEndpoint(req, res, {
+              claim: (id) => browserWalletRequests.claim(id),
+            }),
+          ),
         remember: (port) => setValue(RENDERER_PORT_STORE_KEY, port),
       });
       Logger.info("PORT:", PORT);
     } catch (error) {
       Logger.error("Failed to start the Desktop renderer server", error);
       dialog.showErrorBox(
-        "Unable to start 6529 Desktop",
+        `Unable to start ${classicDesktop.displayName}`,
         "The local Desktop interface could not start. Fully quit and reopen the app. If the problem continues, check the application logs.",
       );
       app.exit(1);
@@ -1568,6 +1635,7 @@ async function openMainWindow() {
     y: windowState?.y ?? undefined,
     width: windowState?.width ?? 500,
     height: windowState?.height ?? 500,
+    title: classicDesktop.displayName,
     icon: iconPath,
     backgroundColor: "#222",
     titleBarStyle: "hidden",
@@ -1587,18 +1655,13 @@ async function openMainWindow() {
 
   updateSplashMessage("Loading main window");
 
-  const url = `http://localhost:${PORT}`;
+  const rendererOrigin = `http://localhost:${PORT}`;
 
   observeLocalGatewayFrameFailures(
     mainWindow.webContents,
-    url,
+    rendererOrigin,
     IPFS_SERVER.getGatewayEndpoint(),
   );
-  mainWindow.loadURL(url);
-
-  // IPFS starts once the main window is loading and never holds it back;
-  // if a step fails the app runs with IPFS marked unavailable.
-  void IPFS_SERVER.start(PORT);
 
   localShortcut.register("CommandOrControl+Shift+C", () => {
     mainWindow?.webContents.openDevTools();
@@ -1670,10 +1733,15 @@ async function openMainWindow() {
     requestMainWindowCloseConfirmation();
   });
 
-  initListeners(mainWindow);
+  initListeners(openingWindow, rendererOrigin);
+  openingWindow.loadURL(rendererOrigin);
+
+  // IPFS starts once the main window is loading and never holds it back;
+  // if a step fails the app runs with IPFS marked unavailable.
+  void IPFS_SERVER.start(PORT);
 }
 
-function initListeners(mw: BrowserWindow) {
+function initListeners(mw: BrowserWindow, rendererOrigin: string) {
   mw.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
     if (isMainFrame && !isInPlace) {
       navigationReadyWindows.delete(mw);
@@ -1695,7 +1763,7 @@ function initListeners(mw: BrowserWindow) {
       return { action: "deny" };
     }
 
-    if (shouldOpenInExternalBrowser(mw.webContents.getURL(), url)) {
+    if (shouldOpenInExternalBrowser(rendererOrigin, url)) {
       Logger.info(
         "Opening external web URL in the default browser:",
         getNavigationLogUrl(url),
@@ -1709,7 +1777,11 @@ function initListeners(mw: BrowserWindow) {
     return { action: "allow" };
   });
 
-  mw.webContents.on("will-navigate", (event, url) => {
+  const handleExternalNavigation = (
+    event: ElectronEvent<{ url: string; isMainFrame: boolean }>
+  ) => {
+    if (!event.isMainFrame) return;
+    const { url } = event;
     if (isLocalIpfsApiUrl(url)) {
       Logger.info(
         "Preventing main window IPFS navigation and opening dedicated BrowserWindow:",
@@ -1720,7 +1792,7 @@ function initListeners(mw: BrowserWindow) {
       return;
     }
 
-    if (shouldOpenInExternalBrowser(mw.webContents.getURL(), url)) {
+    if (shouldOpenInExternalBrowser(rendererOrigin, url)) {
       Logger.info(
         "Preventing external main-window navigation and opening the default browser:",
         getNavigationLogUrl(url)
@@ -1730,7 +1802,9 @@ function initListeners(mw: BrowserWindow) {
         Logger.error("Failed to open external web URL:", getNavigationLogUrl(url));
       });
     }
-  });
+  };
+  mw.webContents.on("will-navigate", handleExternalNavigation);
+  mw.webContents.on("will-redirect", handleExternalNavigation);
 
   mw.webContents.on("did-navigate", updateNavigationState);
   mw.webContents.on("did-navigate-in-page", updateNavigationState);
@@ -1756,13 +1830,27 @@ async function createScheduledTasks() {
       getTransactionReconciliationState(getDb().manager),
       getTdhRunIncomplete(getDb().manager),
     ]);
-  let consolidationSettingsRequest;
+  let consolidationSettingsRequest: ConsolidationSettingsRequest | undefined;
   try {
     const config = getPublicRuntimeConfig();
-    consolidationSettingsRequest = {
+    const backendRequest = {
       url: `${getApiEndpoint(config)}/api/settings`,
       headers: getStagingApiHeaders(config),
     };
+    // Preserve the backend request so the worker can report chain config errors.
+    try {
+      consolidationSettingsRequest = {
+        ...backendRequest,
+        chain: getChainTdhSource(config),
+      };
+    } catch (error) {
+      const chainConfigurationError =
+        error instanceof Error
+          ? error.message
+          : "Invalid 6529 chain TDH settings";
+      Logger.error(`TDH chain configuration: ${chainConfigurationError}`);
+      consolidationSettingsRequest = { ...backendRequest, chainConfigurationError };
+    }
   } catch {
     Logger.error(
       "Consolidation settings request is unavailable; TDH will wait for backend configuration",
@@ -1929,6 +2017,40 @@ ipcMain.on("open-external-brave", (event, url) => {
   openInBrowser(url, apps.brave, "Brave", browserLaunchDeps);
 });
 
+const BROWSER_WALLET_LAUNCHERS = {
+  chrome: { app: apps.chrome, name: "Chrome" },
+  firefox: { app: apps.firefox, name: "Firefox" },
+  brave: { app: apps.brave, name: "Brave" },
+} as const;
+
+/**
+ * Issues a browser wallet request for the app window, opens the browser
+ * connector page for it and resolves with the checked result. The page
+ * reads the request by its one-time id from this app's server.
+ */
+ipcMain.handle("browser-wallet:request", async (event, input: unknown) => {
+  if (!isMainRenderer(event) || !input || typeof input !== "object") {
+    return { ok: false, code: "invalid", message: "The wallet request is malformed." };
+  }
+  const { browser, ...request } = input as Record<string, unknown>;
+  const launcher =
+    typeof browser === "string" && Object.prototype.hasOwnProperty.call(BROWSER_WALLET_LAUNCHERS, browser)
+      ? BROWSER_WALLET_LAUNCHERS[browser as keyof typeof BROWSER_WALLET_LAUNCHERS]
+      : null;
+  if (!launcher || !PORT) {
+    return { ok: false, code: "invalid", message: "The wallet request is malformed." };
+  }
+  const created = browserWalletRequests.create(request);
+  if (!created.ok) return created;
+  const url = `http://localhost:${PORT}/browser-connector?${new URLSearchParams({
+    task: "provider",
+    scheme: getScheme(),
+  }).toString()}#request=${created.id}`;
+  Logger.info(`Opening a browser wallet request in ${launcher.name}`);
+  openInBrowser(url, launcher.app, launcher.name, browserLaunchDeps);
+  return created.done;
+});
+
 ipcMain.on("open-logs", (_event, name: string, logFile: string) => {
   let logsWindow = logWindowsMap.get(logFile);
   if (!logsWindow || logsWindow.isDestroyed()) {
@@ -2021,6 +2143,7 @@ function destroyMainWindow(): void {
   isMainWindowCloseAuthorized = true;
   try {
     seedWalletSession.lock();
+    browserWalletRequests.cancelAll();
     windowToDestroy.webContents.removeAllListeners();
     windowToDestroy.destroy();
     if (mainWindow === windowToDestroy) {
@@ -2230,7 +2353,7 @@ ipcMain.handle("restart-for-local-ipfs", (event) => {
 ipcMain.handle("get-main-worker", () => {
   const mainTask = {
     namespace: "6529 Desktop",
-    display: "6529 Desktop",
+    display: classicDesktop.displayName,
     logFile: getMainLogsPath(),
     cronExpression: null,
   };

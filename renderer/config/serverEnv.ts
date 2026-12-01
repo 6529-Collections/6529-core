@@ -54,8 +54,17 @@ const getOptionalServerValue = (
 export const getStagingApiKey = (): string | undefined =>
   getOptionalServerValue(process.env["STAGING_API_KEY"]);
 
+// Playwright's browser routes cannot intercept the home page's server reads.
+export const isHomeDropClientFixtureEnabled = (): boolean =>
+  process.env.NODE_ENV === "development" &&
+  process.env["PLAYWRIGHT_HOME_DROP_CLIENT_FIXTURES"] === "1";
+
 export const getFarcasterWarpcastApiKey = (): string | undefined =>
   getOptionalServerValue(process.env["FARCASTER_WARPCAST_API_KEY"]);
+
+// The Electron main process sets this before preparing the embedded server.
+export const isDesktopRendererServer = (): boolean =>
+  Boolean(process.env["DESKTOP_RENDERER_DIR"]);
 
 /** Address of the desktop shell's per-run wallet request signer. */
 export function getDesktopWalletRequestSigner(
@@ -93,6 +102,25 @@ export const getValidatorPageServerEnv = (): ValidatorPageServerEnv => ({
   ),
   releasesRegion: getOptionalServerValue(
     process.env["VALIDATOR_RELEASES_REGION"]
+  ),
+});
+
+/**
+ * Where 6529 Desktop's signed release list and release files are stored,
+ * served at `/desktop/releases.json` and `/desktop/download`. Unset: the
+ * production bucket and region built into `lib/desktop-releases/releaseList.ts`.
+ */
+type DesktopReleasesServerEnv = {
+  readonly releasesBucket: string | undefined;
+  readonly releasesRegion: string | undefined;
+};
+
+export const getDesktopReleasesServerEnv = (): DesktopReleasesServerEnv => ({
+  releasesBucket: getOptionalServerValue(
+    process.env["DESKTOP_RELEASES_BUCKET"]
+  ),
+  releasesRegion: getOptionalServerValue(
+    process.env["DESKTOP_RELEASES_REGION"]
   ),
 });
 

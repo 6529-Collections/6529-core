@@ -5,6 +5,12 @@ import { useContext, useEffect, useId, useRef, useState } from "react";
 import { getStringAsNumberOrZero } from "@/helpers/Helpers";
 import { getToastErrorDetails } from "@/helpers/toast.helpers";
 import { AuthContext } from "@/components/auth/Auth";
+import {
+  chainRatingBlockedText,
+  chainRatingFailureText,
+} from "@/components/chain-identity/chainErrorMessage";
+import ChainRatingNote from "@/components/chain-identity/ChainRatingNote";
+import { useChainRatingWriter } from "@/components/chain-identity/useChainRatingWriter";
 import { commonApiPost } from "@/services/api/common-api";
 import { useMutation } from "@tanstack/react-query";
 import { ReactQueryWrapperContext } from "@/components/react-query-wrapper/ReactQueryWrapper";
@@ -47,6 +53,8 @@ function UserPageIdentityHeaderCICRateForm({
 }) {
   const { address } = useSeizeConnectContext();
   const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const didFocusAmount = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -58,10 +66,21 @@ function UserPageIdentityHeaderCICRateForm({
   const profileIdentity = profile.query ?? profile.handle ?? profile.display;
   const { requestAuth, setToast, connectedProfile, activeProfileProxy } =
     useContext(AuthContext);
+  const chainWrite = useChainRatingWriter();
 
   const { onProfileCICModify } = useContext(ReactQueryWrapperContext);
 
-  const { data: currentCICState, isError, isFetching, refetch } = ratingState;
+  const {
+    data: currentCICState,
+    error: stateError,
+    isError,
+    isFetching,
+    refetch,
+  } = ratingState;
+  // Only the 6529 Network's reads carry a reason a retry can't fix.
+  const blocked = chainWrite
+    ? chainRatingBlockedText(locale, stateError)
+    : null;
 
   const [mutating, setMutating] = useState<boolean>(false);
   const setBusy = (busy: boolean) => {
@@ -72,6 +91,10 @@ function UserPageIdentityHeaderCICRateForm({
   const updateCICMutation = useMutation({
     mutationFn: async (amount: number) => {
       setBusy(true);
+      if (chainWrite) {
+        await chainWrite({ matter: "NIC", profile, category: null, amount });
+        return;
+      }
       return await commonApiPost({
         endpoint: `profiles/${encodeURIComponent(profileIdentity)}/cic/rating`,
         body: {
@@ -172,6 +195,19 @@ function UserPageIdentityHeaderCICRateForm({
   const [draftRating, setDraftRating] = useState<string | null>(null);
   const adjustedRatingStr = draftRating ?? String(originalRating);
   const isUnavailable = !currentCICState || isError;
+  useEffect(() => {
+    if (
+      isTooltip ||
+      isUnavailable ||
+      didFocusAmount.current ||
+      !globalThis.matchMedia(
+        "(min-width: 768px) and (hover: hover) and (pointer: fine)"
+      ).matches
+    )
+      return;
+    inputRef.current?.focus({ preventScroll: true });
+    didFocusAmount.current = true;
+  }, [isTooltip, isUnavailable]);
 
   const newRating = getStringAsNumberOrZero(adjustedRatingStr);
   const haveChanged = newRating !== originalRating;
@@ -187,7 +223,8 @@ function UserPageIdentityHeaderCICRateForm({
     if (mutating || isSaveDisabled) return;
     setBusy(true);
     try {
-      const { success } = await requestAuth();
+      // On the 6529 Network the rating carries its own signature.
+      const { success } = chainWrite ? { success: true } : await requestAuth();
       if (!mounted.current) return;
       if (!success) {
         setToast({
@@ -201,8 +238,12 @@ function UserPageIdentityHeaderCICRateForm({
       setToast({
         type: "error",
         title: t(locale, "user.rate.updateError"),
-        description: t(locale, "user.rate.tryAgain"),
-        details: getToastErrorDetails(error),
+        ...(chainWrite
+          ? { description: chainRatingFailureText(locale, error) }
+          : {
+              description: t(locale, "user.rate.tryAgain"),
+              details: getToastErrorDetails(error),
+            }),
       });
     } finally {
       setBusy(false);
@@ -212,10 +253,11 @@ function UserPageIdentityHeaderCICRateForm({
   const rateInput = (
     <div
       className={`tw-relative tw-flex tw-w-full tw-min-w-0 ${
-        isTooltip ? "tw-flex-1" : "tw-mt-2"
+        isTooltip ? "tw-flex-1" : ""
       }`}
     >
       <UserPageRateInput
+        inputRef={inputRef}
         value={currentCICState ? adjustedRatingStr : ""}
         onChange={setDraftRating}
         minMax={minMaxValues}
@@ -233,6 +275,7 @@ function UserPageIdentityHeaderCICRateForm({
     <UserRateAdjustmentHelper
       inLineValues={true}
       valueLayout="inline"
+      variant={isTooltip ? "default" : "summary"}
       originalValue={originalRating}
       adjustedValue={newRating}
       adjustmentType="NIC"
@@ -249,19 +292,22 @@ function UserPageIdentityHeaderCICRateForm({
           currentCICState?.cic_ratings_left_to_give_by_rater ?? 0
         }
       />
+      <ChainRatingNote />
       {isError && (
         <div role="alert" className="tw-mt-3 tw-text-sm tw-text-iron-300">
-          <p>{t(locale, "user.rate.loadError")}</p>
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={isFetching}
-            onClick={() => {
-              void refetch();
-            }}
-          >
-            {t(locale, "user.rate.retry")}
-          </Button>
+          <p>{blocked ?? t(locale, "user.rate.loadError")}</p>
+          {blocked === null && (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={isFetching}
+              onClick={() => {
+                void refetch();
+              }}
+            >
+              {t(locale, "user.rate.retry")}
+            </Button>
+          )}
         </div>
       )}
       {!currentCICState && !isError && (
@@ -299,7 +345,7 @@ function UserPageIdentityHeaderCICRateForm({
           <>
             <label
               htmlFor={inputId}
-              className="tw-mb-2 tw-block tw-text-sm tw-font-normal tw-text-iron-400"
+              className="tw-mb-1 tw-block tw-text-sm tw-font-medium tw-text-iron-200"
             >
               {tRich(locale, "user.rate.nic.label", {
                 profile: (
@@ -309,20 +355,21 @@ function UserPageIdentityHeaderCICRateForm({
                 ),
               })}
             </label>
-            <p className="tw-text-xs tw-text-iron-400">
+            <p className="tw-mb-2 tw-mt-0 tw-text-xs tw-leading-5 tw-text-iron-500">
               {t(locale, "user.rate.totalHelp")}
             </p>
             {rateInput}
 
             {adjustmentHelper}
 
-            <div className="tw-mt-7 tw-flex tw-justify-end tw-gap-3">
+            <div className="tw-mt-7 tw-flex tw-flex-col tw-gap-2 md:tw-flex-row md:tw-justify-end md:tw-gap-3">
               {onCancel && (
                 <Button
                   onClick={onCancel}
                   disabled={mutating}
                   variant="ghost"
-                  size="lg"
+                  size="md"
+                  className="tw-min-h-11 tw-w-full md:tw-w-auto"
                 >
                   {t(locale, "user.rate.cancel")}
                 </Button>
@@ -332,7 +379,8 @@ function UserPageIdentityHeaderCICRateForm({
                 disabled={isSaveDisabled}
                 loading={mutating}
                 variant="success"
-                size="lg"
+                size="md"
+                className="tw-min-h-11 tw-w-full md:tw-w-auto"
               >
                 {t(locale, "user.rate.save")}
               </Button>
@@ -347,7 +395,7 @@ function UserPageIdentityHeaderCICRateForm({
 export default function UserPageIdentityHeaderCICRate(props: NicRateProps) {
   const identity =
     props.profile.query ?? props.profile.handle ?? props.profile.display;
-  const ratingState = useNicRatingState(identity);
+  const ratingState = useNicRatingState(identity, true, props.profile);
   return (
     <UserPageIdentityHeaderCICRateForm {...props} ratingState={ratingState} />
   );

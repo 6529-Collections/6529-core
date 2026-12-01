@@ -20,6 +20,7 @@ import { multipartUploadCore } from "@/services/uploads/multipartUploadCore";
 
 const MINTING_CLAIMS_BASE = `minting-claims/${encodeURIComponent(MEMES_CONTRACT)}`;
 const MINTING_CLAIMS_BASE_CLAIMS = `${MINTING_CLAIMS_BASE}/claims`;
+const pendingMemesRoots = new Map<number, Promise<MintingClaimsRootItem[]>>();
 const GENERATED_STORAGE_FIELDS = new Set<string>([
   "metadata_location",
   "image_location",
@@ -87,29 +88,33 @@ export async function getMemesMintStat(
   });
 }
 
-export async function getMemesMintingClaimActionTypes(): Promise<ApiMintingClaimActionTypesResponse> {
+export async function getMemesMintingClaimActionTypes(
+  contract = MEMES_CONTRACT
+): Promise<ApiMintingClaimActionTypesResponse> {
   return commonApiFetch<ApiMintingClaimActionTypesResponse>({
-    endpoint: `minting-claims/actions/${encodeURIComponent(MEMES_CONTRACT)}/types`,
+    endpoint: `minting-claims/actions/${encodeURIComponent(contract)}/types`,
   });
 }
 
 export async function getMemesMintingClaimActions(
-  claimId: number
+  claimId: number,
+  contract = MEMES_CONTRACT
 ): Promise<ApiMintingClaimActionsResponse> {
   return commonApiFetch<ApiMintingClaimActionsResponse>({
-    endpoint: `minting-claims/actions/${encodeURIComponent(MEMES_CONTRACT)}/${claimId}`,
+    endpoint: `minting-claims/actions/${encodeURIComponent(contract)}/${claimId}`,
   });
 }
 
 export async function upsertMemesMintingClaimAction(
   claimId: number,
-  body: ApiMintingClaimActionUpdateRequest
+  body: ApiMintingClaimActionUpdateRequest,
+  contract = MEMES_CONTRACT
 ): Promise<ApiMintingClaimActionsResponse> {
   return commonApiPost<
     ApiMintingClaimActionUpdateRequest,
     ApiMintingClaimActionsResponse
   >({
-    endpoint: `minting-claims/actions/${encodeURIComponent(MEMES_CONTRACT)}/${claimId}`,
+    endpoint: `minting-claims/actions/${encodeURIComponent(contract)}/${claimId}`,
     body,
   });
 }
@@ -117,9 +122,24 @@ export async function upsertMemesMintingClaimAction(
 export async function getMemesMintingRoots(
   cardId: number
 ): Promise<MintingClaimsRootItem[]> {
-  return commonApiFetch<MintingClaimsRootItem[]>({
+  // Roots are public contract/card data. Share only overlapping browser reads;
+  // server requests stay isolated and completed results are never retained.
+  const pending =
+    typeof window === "undefined" ? undefined : pendingMemesRoots.get(cardId);
+  if (pending) {
+    return pending;
+  }
+
+  const request = commonApiFetch<MintingClaimsRootItem[]>({
     endpoint: `${MINTING_CLAIMS_BASE}/${cardId}/roots`,
   });
+  if (typeof window === "undefined") {
+    return request;
+  }
+
+  const sharedRequest = request.finally(() => pendingMemesRoots.delete(cardId));
+  pendingMemesRoots.set(cardId, sharedRequest);
+  return sharedRequest;
 }
 
 export interface MemesMintingAirdropSummaryItem {

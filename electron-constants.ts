@@ -55,6 +55,8 @@ export const USE_CASE_PRIMARY_ADDRESS = 997;
 export const USE_CASE_SUB_DELEGATION = 998;
 export const USE_CASE_CONSOLIDATION = 999;
 export const NATIVE_DELEGATION_INDEX_VERSION = 2;
+// Last Ethereum block applied by the production identity migration.
+export const NFT_DELEGATION_FREEZE_BLOCK = 26_517_182;
 export const NEVER_DATE = 64060588800;
 
 export const MEME_8_EDITION_BURN_ADJUSTMENT = -2588;

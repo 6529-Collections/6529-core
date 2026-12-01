@@ -181,6 +181,24 @@
       "classification": "crawlable",
       "family": "system"
     },
+    "/ai": {
+      "classification": "crawlable"
+    },
+    "/ai/guide": {
+      "classification": "crawlable"
+    },
+    "/ai/known-issues": {
+      "classification": "crawlable"
+    },
+    "/ai/models": {
+      "classification": "crawlable"
+    },
+    "/ai/releases": {
+      "classification": "crawlable"
+    },
+    "/ai/use": {
+      "classification": "crawlable"
+    },
     "/artwork-documentation": {
       "classification": "auth"
     },
@@ -337,6 +355,18 @@
         "staging": "/delegation/wallet-architecture",
         "production": "/delegation/wallet-architecture"
       }
+    },
+    "/desktop": {
+      "classification": "crawlable"
+    },
+    "/desktop/guide": {
+      "classification": "crawlable"
+    },
+    "/desktop/known-issues": {
+      "classification": "crawlable"
+    },
+    "/desktop/releases": {
+      "classification": "crawlable"
     },
     "/discover": {
       "classification": "crawlable",
@@ -1463,6 +1493,18 @@
       "classification": "crawlable",
       "family": "museum-publication"
     },
+    "/museum/network-onchain": {
+      "classification": "exempt",
+      "exemptReason": "Unlinked noindex test preview of the Network Museum read from the Sepolia ProvenanceRegistry and IPFS; covered by the manual museum-onchain-preview pack, not route sampling."
+    },
+    "/museum/network-onchain/records/[subjectId]": {
+      "classification": "exempt",
+      "exemptReason": "Unlinked noindex test preview of the Network Museum read from the Sepolia ProvenanceRegistry and IPFS; covered by the manual museum-onchain-preview pack, not route sampling."
+    },
+    "/museum/network-onchain/texts": {
+      "classification": "exempt",
+      "exemptReason": "Unlinked noindex test preview of the Network Museum read from the Sepolia ProvenanceRegistry and IPFS; covered by the manual museum-onchain-preview pack, not route sampling."
+    },
     "/museum/network/about": {
       "classification": "crawlable",
       "family": "museum-publication"
@@ -1829,6 +1871,10 @@
       "classification": "crawlable",
       "family": "network"
     },
+    "/network/identity": {
+      "classification": "exempt",
+      "exemptReason": "6529 Network identity page behind NEXT_PUBLIC_FEATURE_CHAIN_IDENTITY: not found in builds without it, and it acts on a connected wallet."
+    },
     "/network/levels": {
       "classification": "crawlable",
       "family": "network"
@@ -2029,6 +2075,10 @@
     "/preferences": {
       "classification": "auth"
     },
+    "/provenance/governance": {
+      "classification": "exempt",
+      "exemptReason": "Unlinked noindex tool for signers of the Sepolia test provenance registries' owner Safe; covered by the manual provenance-governance pack and Jest, not route sampling."
+    },
     "/rememes": {
       "classification": "crawlable",
       "family": "collections"
@@ -2159,6 +2209,9 @@
       "classification": "crawlable"
     },
     "/validator/guide": {
+      "classification": "auth"
+    },
+    "/validator/guide/[page]": {
       "classification": "auth"
     },
     "/validator/hardware": {

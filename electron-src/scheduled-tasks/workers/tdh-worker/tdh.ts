@@ -218,7 +218,10 @@ export const calculateTDH = async (
     .getRepository(TDHBlock)
     .findOne({ where: { block } });
   // A changed cutoff or backend must regroup everyone, even on an event-only run.
-  if (previousPolicy?.consolidation_policy_key !== policy.key)
+  if (
+    policy.chainWalletGroups ||
+    previousPolicy?.consolidation_policy_key !== policy.key
+  )
     startingWallets = undefined;
   if (startingWallets) {
     startingWallets = await expandAffectedConsolidationWallets(
@@ -329,11 +332,16 @@ export const calculateTDH = async (
     startingWallets.forEach((w) => combinedAddresses.add(w));
     logInfo(parentPort, `[STARTING UNIQUE WALLETS ${combinedAddresses.size}]`);
   } else {
-    const consolidationAddresses: { wallet: string }[] =
-      await fetchAllConsolidationAddresses(db);
-    consolidationAddresses.forEach((w) =>
-      combinedAddresses.add(w.wallet.toLowerCase()),
-    );
+    if (policy.chainWalletGroups) {
+      for (const wallet of policy.chainWalletGroups.keys())
+        combinedAddresses.add(wallet);
+    } else {
+      const consolidationAddresses: { wallet: string }[] =
+        await fetchAllConsolidationAddresses(db);
+      consolidationAddresses.forEach((w) =>
+        combinedAddresses.add(w.wallet.toLowerCase()),
+      );
+    }
 
     owners.forEach((w) => combinedAddresses.add(w.address.toLowerCase()));
   }

@@ -77,12 +77,18 @@ March 19, 2026.
   `/content-preferences`, and authorized `/content-moderation`
 - [Encrypted Messages](encrypted-messages.md): staging-only
   `/messages/encrypted`, `/messages/encrypted/new`,
-  `/messages/encrypted/devices`, `/messages/encrypted/{chat}`
+  `/messages/encrypted/{chat}`; `/messages/encrypted/devices` redirects to
+  `/preferences?tab=security`
 - [Realtime](realtime/README.md): `/nft-activity`
 - [Validator Download Page](validator-download-page.md): password-protected
   `/validator`, `/validator/guide`, `/validator/known-issues`,
   `/validator/releases`; public `/validator/releases.json` and
   `/validator/releases.json.sig`
+- [6529 AI Download Page](ai-download-page.md): unlinked `/ai`, `/ai/guide`,
+  `/ai/known-issues`; public `/ai/releases.json` and `/ai/releases.json.sig`
+- [6529 Desktop Download Page](desktop-download-page.md): unlinked
+  `/desktop`, `/desktop/guide`, `/desktop/known-issues`, `/desktop/releases`;
+  public `/desktop/releases.json` and `/desktop/releases.json.sig`
 - [Network](network/README.md): `/network/*`, `/network/xtdh`, `/xtdh`
 - [Safe Collecting](delegation/README.md): `/safe-collecting` and `/safe-collecting/{param+}`
 - [NextGen](nextgen/README.md): `/nextgen` and `/nextgen/{param*}`
@@ -132,7 +138,8 @@ Route patterns use normalized placeholders: `{param}` for one segment,
   links redirect there.
 - Encrypted messages, on builds with the encrypted-messages flag (on in
   staging and production): `/messages/encrypted`, `/messages/encrypted/new`,
-  `/messages/encrypted/devices`, `/messages/encrypted/{chat}`
+  `/messages/encrypted/{chat}`; `/messages/encrypted/devices` redirects to
+  `/preferences?tab=security`
 - Drop Forge:
   `/drop-forge`, `/drop-forge/craft`, `/drop-forge/craft/{id}`,
   `/drop-forge/launch`, `/drop-forge/launch/{id}`

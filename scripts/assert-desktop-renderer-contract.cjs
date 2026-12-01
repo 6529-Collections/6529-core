@@ -707,6 +707,17 @@ function assertContract(condition, relativePath, message) {
 
 const desktopNextConfigPath = "next.config.ts";
 const desktopNextConfig = parseSource(desktopNextConfigPath);
+for (const product of ["ai", "desktop"]) {
+  assertContract(
+    desktopNextConfig.text.includes(`source: "/${product}/download/:path*"`) &&
+      desktopNextConfig.text.includes(
+        `destination: "https://6529.io/${product}/download/:path*"`,
+      ) &&
+      !desktopNextConfig.text.includes(`source: "/${product}/:path*"`),
+    desktopNextConfigPath,
+    `${product} pages must stay in Desktop and hand downloads to 6529.io`,
+  );
+}
 const localeDictionaryAlias = findDescendant(
   desktopNextConfig,
   (node) =>
@@ -1392,6 +1403,12 @@ const connectProvider = parseSource(
 );
 const connectProviderPath =
   "renderer/components/auth/SeizeConnectProvider.tsx";
+const appKitModalHook = parseSource(
+  "renderer/components/auth/useOpenConnectModal.ts",
+);
+const connectController = parseSource(
+  "renderer/components/auth/capacitorConnectController.ts",
+);
 const seizeDisconnect = findVariable(connectProvider, "seizeDisconnect");
 assertContract(
   seizeDisconnect &&
@@ -1432,10 +1449,13 @@ const authSignOutGuard = authFunction
 const shouldShowSignModal = findVariable(authProvider, "shouldShowSignModal");
 assertContract(
   Boolean(signOutAllResetEffect) &&
-    countIdentifierCalls(
-      connectProvider,
-      "hasSignOutAllGenerationChanged",
-    ) >= 4 &&
+    callsIdentifier(connectProvider, "hasSignOutAllGenerationChanged") &&
+    callsIdentifier(
+      findVariable(connectProvider, "seizeConnectFresh"),
+      "openFreshUserConnection",
+    ) &&
+    callsIdentifier(connectController, "hasSignOutAllGenerationChanged") &&
+    callsIdentifier(appKitModalHook, "hasSignOutAllGenerationChanged") &&
     callsIdentifier(connectProvider, "getSignOutAllGeneration"),
   connectProviderPath,
   "atomic sign-out must close desktop connector state and fence delayed connect/add continuations",
@@ -1470,6 +1490,7 @@ const electronChooserDirectOpenGuard = openConnectModal
         callsIdentifier(node.expression, "isElectron") &&
         callsIdentifier(node.thenStatement, "setShowConnectModal") &&
         !callsIdentifier(node.thenStatement, "waitForAppKitReady") &&
+        !callsIdentifier(node.thenStatement, "openAppKitConnectModal") &&
         Boolean(
           findDescendant(node.thenStatement, (child) =>
             ts.isReturnStatement(child),
@@ -1477,13 +1498,14 @@ const electronChooserDirectOpenGuard = openConnectModal
         ),
     )
   : undefined;
-const appKitReadinessWait = openConnectModal
+const appKitModalOpener = findVariable(connectProvider, "openAppKitConnectModal");
+const appKitModalDelegate = openConnectModal
   ? findDescendant(
       openConnectModal,
       (node) =>
         ts.isCallExpression(node) &&
         ts.isIdentifier(node.expression) &&
-        node.expression.text === "waitForAppKitReady",
+        node.expression.text === "openAppKitConnectModal",
     )
   : undefined;
 const seizeAddConnectedAccount = findVariable(
@@ -1729,8 +1751,11 @@ assertContract(
 );
 assertContract(
   electronChooserDirectOpenGuard &&
-    appKitReadinessWait &&
-    electronChooserDirectOpenGuard.getStart() < appKitReadinessWait.getStart(),
+    appKitModalDelegate &&
+    electronChooserDirectOpenGuard.getStart() < appKitModalDelegate.getStart() &&
+    appKitModalOpener &&
+    callsIdentifier(appKitModalOpener.initializer, "useOpenConnectModal") &&
+    callsIdentifier(appKitModalHook, "waitForAppKitReady"),
   "renderer/components/auth/SeizeConnectProvider.tsx",
   "Electron connector chooser must open before and independently of AppKit readiness",
 );
@@ -2113,6 +2138,33 @@ assertContract(
   "renderer/components/browser-connector/BrowserConnectorProvider.tsx",
   "browser wallet handoffs must support EIP-712 app device grants",
 );
+{
+  const providerPath =
+    "renderer/components/browser-connector/BrowserConnectorProvider.tsx";
+  const provider = findFunction(
+    parseSource(providerPath),
+    "BrowserConnectorProvider",
+  );
+  assertContract(
+    provider &&
+      callsIdentifier(provider, "readBrowserWalletRequestId") &&
+      callsIdentifier(provider, "fetchBrowserWalletRequest") &&
+      callsIdentifier(provider, "describeBrowserWalletRequest") &&
+      !callsIdentifier(provider, "useSearchParams"),
+    providerPath,
+    "browser wallet requests must come from the app server by their one-time id, be described before signing, and never be read from the page URL",
+  );
+  const connectorProvider = findFunction(
+    parseSource("renderer/wagmiConfig/browserConnector.ts"),
+    "browserConnector",
+  );
+  assertContract(
+    connectorProvider &&
+      connectorProvider.getText().includes("window.api.browserWalletRequest("),
+    "renderer/wagmiConfig/browserConnector.ts",
+    "browser wallet requests must be issued by the main process",
+  );
+}
 assertContract(
   callsIdentifier(findFunction(parseSource("renderer/components/browser-connector/BrowserConnectorProvider.tsx"), "BrowserConnectorProvider"), "assertTypedDataRoot") &&
     callsIdentifier(findFunction(parseSource("renderer/wagmiConfig/seedWalletTypedData.ts"), "signSeedWalletTypedData"), "assertTypedDataRoot"),
