@@ -97,6 +97,8 @@ jobs:
 
       - name: Build for Windows
         if: ${{ inputs.should_run }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           if [ "${{ inputs.env }}" = "Staging" ]; then
             pnpm run dist-win-staging-upload

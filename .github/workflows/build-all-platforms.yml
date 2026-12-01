@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       flow:
-        description: "Flow to run"
+        description: "Flow to run (Publish and Invalidate CloudFront are Production only)"
         required: true
         default: "Build All"
         type: choice
@@ -32,6 +32,15 @@ on:
 run-name: "FLOW: ${{ github.event.inputs.flow }} / ENV: ${{ github.event.inputs.env }} - v${{ github.event.inputs.version }}"
 
 jobs:
+  unsupported-staging-flow:
+    name: Check staging flow
+    if: ${{ inputs.env == 'Staging' && (inputs.flow == 'Publish' || inputs.flow == 'Invalidate CloudFront') }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::Staging installers and update feeds are published by Build All or the individual platform flows. Publish and Invalidate CloudFront are Production only."
+          exit 1
+
   build-mac:
     name: MacOS
     uses: ./.github/workflows/build-mac.yml
@@ -72,9 +81,14 @@ jobs:
     name: Notify Build Status
     runs-on: ubuntu-latest
     needs: [build-mac, build-windows, build-linux, sign-windows]
-    # Send one status per channel for each single-platform flow, including signing.
-    if: ${{ always() && (github.event.inputs.flow == 'MacOS' || github.event.inputs.flow == 'Windows' || github.event.inputs.flow == 'Linux' || github.event.inputs.flow == 'Sign Windows') }}
+    if: ${{ !cancelled() && (inputs.flow == 'MacOS' || inputs.flow == 'Windows' || inputs.flow == 'Linux' || inputs.flow == 'Sign Windows' || (inputs.flow == 'Build All' && inputs.env == 'Staging')) }}
     env:
+      FLOW: ${{ inputs.flow }}
+      TARGET_ENV: ${{ inputs.env }}
+      MAC_RESULT: ${{ needs.build-mac.result }}
+      WINDOWS_RESULT: ${{ needs.build-windows.result }}
+      LINUX_RESULT: ${{ needs.build-linux.result }}
+      SIGN_RESULT: ${{ needs.sign-windows.result }}
       FAILURE_TITLE: ${{ inputs.flow == 'Sign Windows' && 'Desktop Windows signing failed' || format('Desktop {0} build failed', inputs.flow) }}
       FAILURE_DESCRIPTION: >-
         ${{ inputs.env }} v${{ inputs.version }}
@@ -91,26 +105,41 @@ jobs:
         with:
           node-version: 22
 
-      - name: Determine required build status
+      - name: Check build status and list staging installers
         run: |
-          SHOULD_FAIL=false
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { FLOW, TARGET_ENV, MAC_RESULT, WINDOWS_RESULT, LINUX_RESULT, SIGN_RESULT } = process.env;
+          const downloads = [
+            ['mac', 'MacOS', MAC_RESULT, 'arm64', 'dmg', 'macOS (Apple silicon)'],
+            ['win', 'Windows', WINDOWS_RESULT, 'x64', 'exe', 'Windows (x64)'],
+            ['win', 'Sign Windows', SIGN_RESULT, 'x64', 'exe', 'Windows (x64)'],
+            ['linux', 'Linux', LINUX_RESULT, 'x64', 'AppImage', 'Linux (x64)'],
+          ].filter(([, flow]) => FLOW === flow || (FLOW === 'Build All' && flow !== 'Sign Windows'));
+          const shouldFail = downloads.some(([, , result]) => result !== 'success');
+          fs.appendFileSync(process.env.GITHUB_ENV, `SHOULD_FAIL=${shouldFail}\n`);
 
-          if [[ "${{ github.event.inputs.flow }}" == "MacOS" ]]; then
-            [[ "${{ needs.build-mac.result }}" != "success" ]] && SHOULD_FAIL=true
-          fi
-          if [[ "${{ github.event.inputs.flow }}" == "Windows" ]]; then
-            [[ "${{ needs.build-windows.result }}" != "success" ]] && SHOULD_FAIL=true
-          fi
-          if [[ "${{ github.event.inputs.flow }}" == "Linux" ]]; then
-            [[ "${{ needs.build-linux.result }}" != "success" ]] && SHOULD_FAIL=true
-          fi
-          if [[ "${{ github.event.inputs.flow }}" == "Sign Windows" ]]; then
-            [[ "${{ needs.sign-windows.result }}" != "success" ]] && SHOULD_FAIL=true
-          fi
+          if (TARGET_ENV !== 'Staging') process.exit(0);
 
-          echo "SHOULD_FAIL=$SHOULD_FAIL" >> $GITHUB_ENV
+          const config = require('./electron-builder.staging.json');
+          const { version } = require('./package.json');
+          const { url } = config.publish.find(({ provider }) => provider === 'generic');
+          const links = downloads
+            .filter(([, , result]) => result === 'success')
+            .map(([os, , , arch, ext, label]) => {
+              const file = config[os].artifactName
+                .replace('${arch}', arch)
+                .replace('${version}', version)
+                .replace('${ext}', ext);
+              return `- [${label}](${url.replace('${os}', os)}${encodeURIComponent(file)})`;
+            });
+          if (links.length > 0) {
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+              `## 6529 Desktop Classic Staging v${version}\n\n${links.join('\n')}\n`);
+          }
+          NODE
 
-      - name: Notify build failure (single-platform flow)
+      - name: Notify build failure
         if: env.SHOULD_FAIL == 'true'
         uses: sarisia/actions-status-discord@v1
         continue-on-error: true
@@ -123,7 +152,7 @@ jobs:
           content: "<@&1162355330798325861>"
           color: 0xff0000
 
-      - name: Notify CI wave about build failure (single-platform flow)
+      - name: Notify CI wave about build failure
         if: env.SHOULD_FAIL == 'true'
         continue-on-error: true
         env:
@@ -138,7 +167,7 @@ jobs:
           CI_PIPELINES_WORKFLOW: ${{ github.event.inputs.flow }}
         run: node scripts/notify-ci-wave.mjs
 
-      - name: Notify build success (single-platform flow)
+      - name: Notify build success
         if: env.SHOULD_FAIL != 'true'
         uses: sarisia/actions-status-discord@v1
         continue-on-error: true
@@ -150,7 +179,7 @@ jobs:
           description: "${{ github.event.inputs.env }} v${{ github.event.inputs.version }} build completed successfully."
           color: 0x00ff00
 
-      - name: Notify CI wave about build success (single-platform flow)
+      - name: Notify CI wave about build success
         if: env.SHOULD_FAIL != 'true'
         continue-on-error: true
         env:
@@ -166,7 +195,7 @@ jobs:
         run: node scripts/notify-ci-wave.mjs
 
   publish:
-    if: ${{ github.event.inputs.flow == 'Build All' || github.event.inputs.flow == 'Publish' }}
+    if: ${{ inputs.env == 'Production' && (inputs.flow == 'Build All' || inputs.flow == 'Publish') }}
     name: Publish
     runs-on: ubuntu-latest
     needs: [build-mac, build-windows, build-linux]
@@ -251,12 +280,7 @@ jobs:
 
       - name: Publish S3 Links
         if: env.SHOULD_FAIL != 'true'
-        run: |
-          if [ "${{ github.event.inputs.env }}" = "Staging" ]; then
-            pnpm run publish-links-staging
-          else
-            pnpm run publish-links-production
-          fi
+        run: pnpm run publish-links-production
 
       - name: Notify Success
         if: success() && env.SHOULD_FAIL != 'true'
@@ -313,8 +337,7 @@ jobs:
           description: "Production v${{ github.event.inputs.version }} publish completed with S3 and Arweave links published and CloudFront invalidated."
           color: 0x00ff00
 
-      # Send one wave update after every publish step has finished. Production
-      # includes Arweave and CloudFront; staging finishes after publishing S3 links.
+      # Send one wave update after every production publish step has finished.
       - name: Notify CI wave about completed publish
         if: success() && env.SHOULD_FAIL != 'true'
         continue-on-error: true
@@ -325,7 +348,7 @@ jobs:
           CI_PIPELINES_TARGET_ENV: ${{ github.event.inputs.env }}
           CI_PIPELINES_STATUS: success
           CI_PIPELINES_TITLE: "Desktop ${{ github.event.inputs.flow }} completed"
-          CI_PIPELINES_DESCRIPTION: "${{ github.event.inputs.env }} v${{ github.event.inputs.version }} ${{ github.event.inputs.env == 'Production' && 'Arweave links published' || 'S3 links published' }}"
+          CI_PIPELINES_DESCRIPTION: "Production v${{ inputs.version }} Arweave links published"
           CI_PIPELINES_SERVICE: desktop
           CI_PIPELINES_WORKFLOW: ${{ github.event.inputs.flow }}
         run: node scripts/notify-ci-wave.mjs
@@ -373,7 +396,7 @@ jobs:
               .write()
 
   invalidate-cloudfront:
-    if: ${{ github.event.inputs.flow == 'Invalidate CloudFront' }}
+    if: ${{ inputs.env == 'Production' && inputs.flow == 'Invalidate CloudFront' }}
     name: Invalidate CloudFront
     runs-on: ubuntu-latest
     env:
@@ -408,12 +431,9 @@ jobs:
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Invalidate CloudFront
-        run: |
-          if [ "${{ github.event.inputs.env }}" = "Staging" ]; then
-            pnpm run invalidate-cf-paths-staging -- --version=${{ github.event.inputs.version }}
-          else
-            pnpm run invalidate-cf-paths-production -- --version=${{ github.event.inputs.version }}
-          fi
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: pnpm run invalidate-cf-paths-production -- --version="$RELEASE_VERSION"
 
       - name: Notify Success
         if: success()
