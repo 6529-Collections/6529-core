@@ -2512,15 +2512,70 @@ for (const seedWalletRendererPath of [
 }
 
 const museumSnapshotPath = "renderer/scripts/build-museum-publication-snapshot.ts";
-const museumSnapshot = parseSource(museumSnapshotPath).text;
+const rendererPackagePath = "renderer/package.json";
+const rendererScripts = JSON.parse(
+  fs.readFileSync(path.join(repositoryRoot, rendererPackagePath), "utf8"),
+).scripts;
+// Guard immutable Git refs if a renderer still includes the legacy build path.
+if (
+  fs.existsSync(path.join(repositoryRoot, museumSnapshotPath)) ||
+  Object.values(rendererScripts).some(
+    (script) => script.includes("museum:publication-snapshot") ||
+      script.includes("build-museum-publication-snapshot.ts"),
+  )
+) {
+  const museumSnapshot = parseSource(museumSnapshotPath).text;
+  assertContract(
+    museumSnapshot.includes('"ls-remote"') &&
+      museumSnapshot.includes("isExactGitCommit(commit)") &&
+      museumSnapshot.includes("pRetry(resolveMuseumBuildCommit, retryOptions)") &&
+      /new GitHubMuseumPublicationSource\(\{\s*ref,/.test(museumSnapshot) &&
+      museumSnapshot.includes("catalogResolver: museumPublicationCatalogResolver"),
+    museumSnapshotPath,
+    "Museum build snapshots must pin the public Git ref without anonymous REST API lookup and retain publication validation",
+  );
+}
+
+const museumRuntimePath = "renderer/lib/museum/onchain/runtime.server.ts";
 assertContract(
-  museumSnapshot.includes('"ls-remote"') &&
-    museumSnapshot.includes("isExactGitCommit(commit)") &&
-    museumSnapshot.includes("pRetry(resolveMuseumBuildCommit, retryOptions)") &&
-    /new GitHubMuseumPublicationSource\(\{\s*ref,/.test(museumSnapshot) &&
-    museumSnapshot.includes("catalogResolver: museumPublicationCatalogResolver"),
-  museumSnapshotPath,
-  "Museum build snapshots must pin the public Git ref without anonymous REST API lookup and retain publication validation",
+  /buildOnchainMuseum\(\s*await readRegistrySnapshot\(\),\s*networkFetcher,/.test(
+    parseSource(museumRuntimePath).text,
+  ),
+  museumRuntimePath,
+  "Museum runtime must build the catalogue from the on-chain registry snapshot",
+);
+const museumRegistryPath = "renderer/lib/museum/onchain/registry.ts";
+const museumRegistry = parseSource(museumRegistryPath).text;
+assertContract(
+  museumRegistry.includes('rpc.getBlock({ blockTag: "finalized" })') &&
+    museumRegistry.includes("const blockNumber = block.number") &&
+    museumRegistry.includes("address: ONCHAIN_MUSEUM_SOURCE.registry") &&
+    museumRegistry.includes("chainId !== expectedChainId") &&
+    museumRegistry.includes("readHead(rpc, blockNumber)") &&
+    museumRegistry.includes("readListing(rpc, blockNumber, head)") &&
+    museumRegistry.includes("readDetails(rpc, blockNumber, listing)") &&
+    /client\.multicall\(\{[^}]*\bblockNumber,/.test(museumRegistry),
+  museumRegistryPath,
+  "Museum registry reads must use the configured chain and one finalized block",
+);
+const museumRecordsPath = "renderer/lib/museum/onchain/museum.ts";
+const museumPayload = findFunction(parseSource(museumRecordsPath), "loadPayload");
+assertContract(
+  museumPayload &&
+    museumPayload.getText().includes("contentHash: version.contentHash") &&
+    callsIdentifier(museumPayload, "verifyOnchainContent") &&
+    museumPayload.getText().includes('if (result.status !== "verified")'),
+  museumRecordsPath,
+  "Museum registry payloads must pass content verification before use",
+);
+const museumVerificationPath = "renderer/lib/museum/onchain/verify.ts";
+const museumVerification = parseSource(museumVerificationPath).text;
+assertContract(
+  museumVerification.includes("computedDigest.toLowerCase() !== expected.contentHash.digest.toLowerCase()") &&
+    museumVerification.includes("checkRawCid(expected.cid, bytes)") &&
+    museumVerification.includes("if (cidMatches === false)"),
+  museumVerificationPath,
+  "Museum content verification must reject digest and raw CID mismatches",
 );
 
 const ipfsContextPath = "renderer/components/ipfs/IPFSContext.tsx";
