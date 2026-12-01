@@ -2739,10 +2739,33 @@ const validatorDownloadPath = findFunction(
   parseSource(validatorFilesPath),
   "getReleaseDownloadPath",
 );
+const validatorDownloadStatements = validatorDownloadPath?.body?.statements;
+const validatorDownloadReturn = validatorDownloadStatements?.[0];
+const validatorDownloadTemplate =
+  validatorDownloadReturn && ts.isReturnStatement(validatorDownloadReturn)
+    ? validatorDownloadReturn.expression
+    : undefined;
 assertContract(
-  validatorDownloadPath?.getText().includes("https://6529.io/validator/download/") &&
-    validatorDownloadPath.getText().includes("encodeURIComponent(release.version)") &&
-    validatorDownloadPath.getText().includes("encodeURIComponent(file.name)"),
+  validatorDownloadStatements?.length === 1 &&
+    validatorDownloadTemplate !== undefined &&
+    ts.isTemplateExpression(validatorDownloadTemplate) &&
+    validatorDownloadTemplate.head.text === "https://6529.io/validator/download/" &&
+    validatorDownloadTemplate.templateSpans.length === 2 &&
+    [
+      ["release", "version", "/"],
+      ["file", "name", ""],
+    ].every(([receiver, property, suffix], index) => {
+      const { expression, literal } =
+        validatorDownloadTemplate.templateSpans[index];
+      return (
+        literal.text === suffix &&
+        ts.isCallExpression(expression) &&
+        ts.isIdentifier(expression.expression) &&
+        expression.expression.text === "encodeURIComponent" &&
+        expression.arguments.length === 1 &&
+        isMemberExpression(expression.arguments[0], receiver, property)
+      );
+    }),
   validatorFilesPath,
   "Desktop Validator download links must open the hosted access-controlled download in the browser",
 );
