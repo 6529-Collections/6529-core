@@ -12,6 +12,9 @@ on:
       should_run:
         required: true
         type: boolean
+      defer_update_feed:
+        type: boolean
+        default: false
 
 jobs:
   build-mac-arm64:
@@ -55,7 +58,7 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ inputs.defer_update_feed && github.sha || github.ref_name }}
 
       - name: Get version from package.json
         if: ${{ inputs.should_run }}
@@ -145,6 +148,7 @@ jobs:
         with:
           name: mac-arm64
           path: dist/
+          overwrite: ${{ inputs.defer_update_feed }}
 
   build-mac-x64:
     name: ${{ inputs.should_run && 'Build & Sign (x64)' || 'Skipped' }}
@@ -188,7 +192,7 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ inputs.defer_update_feed && github.sha || github.ref_name }}
 
       - name: Get version from package.json
         if: ${{ inputs.should_run }}
@@ -272,6 +276,7 @@ jobs:
         with:
           name: mac-x64
           path: dist/
+          overwrite: ${{ inputs.defer_update_feed }}
 
   merge-and-publish:
     name: Merge & Publish latest-mac.yml
@@ -283,7 +288,7 @@ jobs:
       - name: Check out
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ inputs.defer_update_feed && github.sha || github.ref_name }}
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -343,6 +348,24 @@ jobs:
           aws-region: ${{ steps.s3_config.outputs.region }}
 
       - name: Publish verified artifacts and manifest
+        if: ${{ !inputs.defer_update_feed }}
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: node scripts/mac-release.cjs publish electron-builder.production.json "$RELEASE_VERSION" latest-mac.yml dist/mac-arm64 dist/mac-x64
+
+      - name: Upload verified Mac artifacts
+        if: inputs.defer_update_feed
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node scripts/mac-release.cjs stage-production electron-builder.production.json "$RELEASE_VERSION" latest-mac.yml dist/mac-arm64 dist/mac-x64
+
+      - name: Save Mac manifest and upload receipt
+        if: inputs.defer_update_feed
+        uses: actions/upload-artifact@v4
+        with:
+          name: classic-production-mac-manifest
+          path: |
+            latest-mac.yml
+            mac-assets.json
+          if-no-files-found: error
+          overwrite: true

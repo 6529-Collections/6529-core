@@ -4,6 +4,8 @@ import {
   S3Client,
   S3ServiceException,
 } from "@aws-sdk/client-s3";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import * as yaml from "js-yaml";
 import { arweaveFileUploader } from "./arweave";
 const {
@@ -141,14 +143,18 @@ async function processNewVersion(
   console.log("Fetching latest version", platform, filePath);
   console.time(`${platform} Processing`);
 
-  const url = `${BASE_PATH}/${BUCKET_PATH}/${platform}/${filePath}`;
-  const response = await fetch(url);
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch ${url}: ${response.statusText}`);
+  const manifestDirectory = process.env.CLASSIC_RELEASE_MANIFEST_DIR;
+  let data: string;
+  if (manifestDirectory) {
+    data = await readFile(join(manifestDirectory, filePath), "utf8");
+  } else {
+    const url = `${BASE_PATH}/${BUCKET_PATH}/${platform}/${filePath}`;
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch ${url}: ${response.statusText}`);
+    }
+    data = await response.text();
   }
-
-  const data = await response.text();
   const yml: any = yaml.load(data);
 
   const files: Map<string, string> = new Map();
@@ -166,30 +172,24 @@ async function processNewVersion(
 
   const title = getTitle(platform, yml.version);
   // Machine-readable mirrors let the Apps page offer direct downloads without
-  // scraping the historical HTML landing page. Keep existing mirrors when
-  // running the CloudFront-only publication step again.
+  // scraping the historical HTML landing page. Reuse matching mirrors on retry.
   const catalogFiles: { url: string; sha512: string; arweaveUrl?: string }[] =
     [];
   let previousCatalog: unknown;
-  if (skipArweave) {
-    try {
-      const previous = await s3.send(
-        new GetObjectCommand({
-          Bucket: BUCKET,
-          Key: `${BUCKET_PATH}/${platform}/links/${yml.version}.json`,
-        }),
-      );
-      if (!previous.Body)
-        throw new Error("Previous mirror catalog has no body");
-      previousCatalog = JSON.parse(await previous.Body.transformToString());
-    } catch (error) {
-      const missing =
-        (error instanceof Error &&
-          ["NoSuchKey", "NotFound"].includes(error.name)) ||
-        (error instanceof S3ServiceException &&
-          error.$metadata.httpStatusCode === 404);
-      if (!missing) throw error;
-    }
+  try {
+    const previous = await s3.send(
+      new GetObjectCommand({
+        Bucket: BUCKET,
+        Key: `${BUCKET_PATH}/${platform}/links/${yml.version}.json`,
+      }),
+    );
+    if (!previous.Body) throw new Error("Previous mirror catalog has no body");
+    previousCatalog = JSON.parse(await previous.Body.transformToString());
+  } catch (error) {
+    const missing =
+      (error instanceof Error && ["NoSuchKey", "NotFound"].includes(error.name)) ||
+      (error instanceof S3ServiceException && error.$metadata.httpStatusCode === 404);
+    if (!missing) throw error;
   }
 
   let htmlContent = `
@@ -211,18 +211,15 @@ async function processNewVersion(
     htmlContent += `<div style="padding-bottom: 15px;">`;
     htmlContent += `<h3>${fileName}</h3>`;
     htmlContent += `<div class="link-row">CloudFront: <a href="${cloudfrontUrl}" target="_blank">${cloudfrontUrl}</a></div>`;
-    if (skipArweave) {
-      catalogFile.arweaveUrl = findRetainedMirror(
-        previousCatalog,
-        yml.version,
-        artifactName,
-        sha512,
-      );
-      htmlContent += `<div class="link-row">Arweave: Coming Soon...</div>`;
-    } else {
-      const { url } = await arweaveUpload(file, sha512);
-      catalogFile.arweaveUrl = url;
+    catalogFile.arweaveUrl = findRetainedMirror(previousCatalog, yml.version, artifactName, sha512);
+    if (!catalogFile.arweaveUrl && !skipArweave) {
+      catalogFile.arweaveUrl = (await arweaveUpload(file, sha512)).url;
+    }
+    if (catalogFile.arweaveUrl) {
+      const url = catalogFile.arweaveUrl;
       htmlContent += `<div class="link-row">Arweave: <a href="${url}" target="_blank">${url}</a></div>`;
+    } else {
+      htmlContent += `<div class="link-row">Arweave: Coming Soon...</div>`;
     }
 
     htmlContent += `</div>`;

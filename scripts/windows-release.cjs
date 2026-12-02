@@ -200,7 +200,7 @@ function saveRollbackCopy(release, destination, spawn = spawnSync) {
   return true;
 }
 
-function signPublish(release) {
+async function signPublish(release, unsignedDirectory) {
   fs.rmSync(WORK, { recursive: true, force: true });
   fs.mkdirSync(path.join(WORK, "rollback"), { recursive: true });
   fs.rmSync(DIST, { recursive: true, force: true });
@@ -208,13 +208,14 @@ function signPublish(release) {
 
   const feed = `s3://${BUCKET}/${release.prefix}/win`;
   // Keep the feed's current latest.yml so the release can be rolled back.
-  saveRollbackCopy(release, path.join(WORK, "rollback", "latest.yml"));
-
-  aws(["s3", "sync", `s3://${BUCKET}/${release.prefix}/win-unsigned/`, WORK, "--exclude", "*", "--include", "*.zip"]);
+  if (!unsignedDirectory) {
+    saveRollbackCopy(release, path.join(WORK, "rollback", "latest.yml"));
+    aws(["s3", "sync", `s3://${BUCKET}/${release.prefix}/win-unsigned/`, WORK, "--exclude", "*", "--include", "*.zip"]);
+  }
 
   const perArch = {};
   for (const arch of release.archs) {
-    const zip = path.join(WORK, zipName(release, arch));
+    const zip = path.join(unsignedDirectory ?? WORK, zipName(release, arch));
     if (!fs.existsSync(zip)) throw new Error(`missing ${zipName(release, arch)} in win-unsigned`);
     const appDir = extractZip(zip, path.join(WORK, `unpacked-${arch}`));
     // Recheck downloaded/prepackaged apps too: the signing workflow must not
@@ -251,29 +252,36 @@ function signPublish(release) {
   }
   console.log(fs.readFileSync(path.join(DIST, "latest.yml"), "utf8"));
 
+  if (unsignedDirectory) {
+    const installers = new Map(release.archs.map((arch) => {
+      const name = installerName(release, arch);
+      return [name, path.join(DIST, name)];
+    }));
+    await require("./production-release.cjs").stageArtifacts("win", version(), path.join(DIST, "latest.yml"), installers);
+    return;
+  }
   for (const name of artifacts) aws(["s3", "cp", path.join(DIST, name), `${feed}/`, ...dryRun()]);
   // latest.yml last, once the files it points at are in place.
   aws(["s3", "cp", path.join(DIST, "latest.yml"), `${feed}/`, ...dryRun()]);
 }
 
-function main() {
-  const [command, environment] = process.argv.slice(2);
+async function main() {
+  const [command, environment, unsignedDirectory] = process.argv.slice(2);
   const release = RELEASES[environment];
-  if (!release || !["upload-unsigned", "sign-publish"].includes(command)) {
-    console.error("Usage: node scripts/windows-release.cjs <upload-unsigned|sign-publish> <staging|production>");
+  if (!release || !["upload-unsigned", "sign-publish", "sign-stage"].includes(command) ||
+      (command === "sign-stage" ? environment !== "production" || !unsignedDirectory : unsignedDirectory)) {
+    console.error("Usage: node scripts/windows-release.cjs <upload-unsigned|sign-publish|sign-stage> <staging|production> [unsigned-directory]");
     process.exit(2);
   }
   if (command === "upload-unsigned") uploadUnsigned(release);
-  else signPublish(release);
+  else await signPublish(release, unsignedDirectory);
 }
 
 if (require.main === module) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error) => {
     console.error(`[windows-release] ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
-  }
+  });
 }
 
 module.exports = { mergeLatest, RELEASES, installerName, saveRollbackCopy, signatureCheckEnv, signatureOf, zipName };

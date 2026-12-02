@@ -297,9 +297,13 @@ function main() {
     run(command, args, env);
   }
   run(commandConfig.build[0], commandConfig.build[1], env);
+  const deferLinux = commandName === "dist-linux-production" && env.CLASSIC_DEFER_UPDATE_FEED === "true";
+  const builderArgs = deferLinux
+    ? commandConfig.electronBuilder.map((arg) => arg === "always" ? "never" : arg)
+    : commandConfig.electronBuilder;
   run(
     "pnpm",
-    ["exec", "electron-builder", ...commandConfig.electronBuilder],
+    ["exec", "electron-builder", ...builderArgs],
     env,
   );
   if (commandConfig.publishMacConfig) {

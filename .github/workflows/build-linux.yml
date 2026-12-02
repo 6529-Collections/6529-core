@@ -12,6 +12,9 @@ on:
       should_run:
         required: true
         type: boolean
+      defer_update_feed:
+        type: boolean
+        default: false
 
 jobs:
   build-linux:
@@ -31,7 +34,7 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ inputs.defer_update_feed && github.sha || github.ref_name }}
 
       - name: Get version from package.json
         if: ${{ inputs.should_run }}
@@ -89,6 +92,8 @@ jobs:
 
       - name: Build for Linux
         if: ${{ inputs.should_run }}
+        env:
+          CLASSIC_DEFER_UPDATE_FEED: ${{ inputs.defer_update_feed }}
         run: |
           if [ "${{ inputs.env }}" = "Staging" ]; then
             echo "Building for Staging..."
@@ -97,3 +102,20 @@ jobs:
             echo "Building for Production..."
             pnpm run dist-linux-production
           fi
+
+      - name: Verify and upload Linux packages
+        if: inputs.should_run && inputs.defer_update_feed
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node scripts/production-release.cjs stage-linux "$RELEASE_VERSION" dist
+
+      - name: Save Linux manifest and upload receipt
+        if: inputs.should_run && inputs.defer_update_feed
+        uses: actions/upload-artifact@v4
+        with:
+          name: classic-production-linux-manifest
+          path: |
+            dist/latest-linux.yml
+            dist/linux-assets.json
+          if-no-files-found: error
+          overwrite: true

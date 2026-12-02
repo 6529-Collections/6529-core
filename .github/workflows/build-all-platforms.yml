@@ -34,6 +34,10 @@ run-name: "FLOW: ${{ github.event.inputs.flow }} / ENV: ${{ github.event.inputs.
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ inputs.env == 'Production' && 'classic-production-release' || format('classic-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   unsupported-staging-flow:
     name: Check staging flow
@@ -56,6 +60,7 @@ jobs:
       env: ${{ github.event.inputs.env }}
       version: ${{ github.event.inputs.version }}
       should_run: ${{ github.event.inputs.flow == 'Build All' || github.event.inputs.flow == 'MacOS' }}
+      defer_update_feed: ${{ inputs.env == 'Production' && inputs.flow == 'Build All' }}
     secrets: inherit
 
   build-windows:
@@ -69,6 +74,7 @@ jobs:
       env: ${{ github.event.inputs.env }}
       version: ${{ github.event.inputs.version }}
       should_run: ${{ github.event.inputs.flow == 'Build All' || github.event.inputs.flow == 'Windows' }}
+      defer_update_feed: ${{ inputs.env == 'Production' && inputs.flow == 'Build All' }}
     secrets: inherit
 
   sign-windows:
@@ -95,6 +101,7 @@ jobs:
       env: ${{ github.event.inputs.env }}
       version: ${{ github.event.inputs.version }}
       should_run: ${{ github.event.inputs.flow == 'Build All' || github.event.inputs.flow == 'Linux' }}
+      defer_update_feed: ${{ inputs.env == 'Production' && inputs.flow == 'Build All' }}
     secrets: inherit
 
   notify-build-status:
@@ -220,38 +227,74 @@ jobs:
           CI_PIPELINES_WORKFLOW: ${{ github.event.inputs.flow }}
         run: node scripts/notify-ci-wave.mjs
 
+  publish-update-feeds:
+    name: Publish production update feeds
+    if: inputs.env == 'Production' && inputs.flow == 'Build All'
+    needs: [build-mac, build-windows, build-linux]
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install release tooling
+        env:
+          SEIZE_6529_COMMAND: "1"
+          SEIZE_SECURE_INSTALL: "1"
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Download the verified manifests and upload receipts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: classic-production-*-manifest
+          path: release-manifests
+          merge-multiple: true
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          role-session-name: desktop-release-${{ github.run_id }}
+          aws-region: ${{ secrets.AWS_REGION }}
+      - name: Verify uploaded assets and advance all three update feeds
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node scripts/production-release.cjs promote "$RELEASE_VERSION" release-manifests "$GITHUB_RUN_ID"
+
   publish:
     permissions:
       contents: read
       packages: read
       id-token: write
-    if: ${{ inputs.env == 'Production' && (inputs.flow == 'Build All' || inputs.flow == 'Publish') }}
-    name: Publish
+    if: ${{ !cancelled() && inputs.env == 'Production' && (inputs.flow == 'Publish' || (inputs.flow == 'Build All' && needs.publish-update-feeds.result == 'success')) }}
+    name: Publish download pages and mirrors
     runs-on: ubuntu-latest
-    needs: [build-mac, build-windows, build-linux]
+    needs: publish-update-feeds
     env:
       SEIZE_6529_COMMAND: "1"
+      CLASSIC_RELEASE_MANIFEST_DIR: ${{ inputs.flow == 'Build All' && 'release-manifests' || '' }}
     steps:
-      - name: Determine required builds status
-        run: |
-          SHOULD_FAIL=false
-
-          if [[ "${{ github.event.inputs.flow }}" == "Build All" || "${{ github.event.inputs.flow }}" == "MacOS" ]]; then
-            [[ "${{ needs.build-mac.result }}" != "success" ]] && SHOULD_FAIL=true
-          fi
-          if [[ "${{ github.event.inputs.flow }}" == "Build All" || "${{ github.event.inputs.flow }}" == "Windows" ]]; then
-            [[ "${{ needs.build-windows.result }}" != "success" ]] && SHOULD_FAIL=true
-          fi
-          if [[ "${{ github.event.inputs.flow }}" == "Build All" || "${{ github.event.inputs.flow }}" == "Linux" ]]; then
-            [[ "${{ needs.build-linux.result }}" != "success" ]] && SHOULD_FAIL=true
-          fi
-
-          echo "SHOULD_FAIL=$SHOULD_FAIL" >> $GITHUB_ENV
-
       - name: Check out
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
+          persist-credentials: false
+
+      - name: Download manifests from this release run
+        if: inputs.flow == 'Build All'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: classic-production-*-manifest
+          path: release-manifests
+          merge-multiple: true
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -265,43 +308,13 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Notify required build failure
-        if: env.SHOULD_FAIL == 'true'
-        uses: sarisia/actions-status-discord@v1
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-        with:
-          status: failure
-          title: "Desktop ${{ github.event.inputs.flow }} failed 🚨"
-          description: "${{ github.event.inputs.env }} v${{ github.event.inputs.version }} could not be published because at least one required platform build failed."
-          content: "<@&1162355330798325861>"
-          color: 0xff0000
-
-      - name: Notify CI wave about required build failure
-        if: env.SHOULD_FAIL == 'true'
-        continue-on-error: true
-        env:
-          CI_PIPELINES_ALERT_URL: ${{ vars.CI_PIPELINES_ALERT_URL }}
-          CI_PIPELINES_ALERT_SECRET: ${{ secrets.CI_PIPELINES_ALERT_SECRET }}
-          CI_PIPELINES_ALERT_API_AUTH: ${{ secrets.CI_PIPELINES_ALERT_API_AUTH }}
-          CI_PIPELINES_TARGET_ENV: ${{ github.event.inputs.env }}
-          CI_PIPELINES_STATUS: failure
-          CI_PIPELINES_TITLE: "Desktop ${{ github.event.inputs.flow }} failed"
-          CI_PIPELINES_DESCRIPTION: "${{ github.event.inputs.env }} v${{ github.event.inputs.version }} could not be published because at least one required platform build failed."
-          CI_PIPELINES_SERVICE: desktop
-          CI_PIPELINES_WORKFLOW: ${{ github.event.inputs.flow }}
-        run: node scripts/notify-ci-wave.mjs
-
       - name: Install dependencies
-        if: env.SHOULD_FAIL != 'true'
         env:
           SEIZE_6529_COMMAND: "1"
           SEIZE_SECURE_INSTALL: "1"
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Configure AWS Credentials
-        if: env.SHOULD_FAIL != 'true'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
@@ -311,11 +324,9 @@ jobs:
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Publish S3 Links
-        if: env.SHOULD_FAIL != 'true'
         run: pnpm run publish-links-production
 
       - name: Notify Success
-        if: success() && env.SHOULD_FAIL != 'true'
         uses: sarisia/actions-status-discord@v1
         continue-on-error: true
         env:
@@ -327,7 +338,6 @@ jobs:
           color: 0x00bfff
 
       - name: Notify CI wave about production S3 links and request release note
-        if: success() && env.SHOULD_FAIL != 'true' && (github.event.inputs.flow == 'Publish' || github.event.inputs.flow == 'Build All') && github.event.inputs.env == 'Production'
         continue-on-error: true
         env:
           CI_PIPELINES_ALERT_URL: ${{ vars.CI_PIPELINES_ALERT_URL }}
@@ -347,18 +357,16 @@ jobs:
         run: node scripts/notify-ci-wave.mjs
 
       - name: Publish Arweave Links
-        if: env.SHOULD_FAIL != 'true' && github.event.inputs.env == 'Production'
         env:
           ARWEAVE_KEY: ${{ secrets.ARWEAVE_KEY }}
         run: pnpm run publish-links-production-arweave
 
       - name: Invalidate CloudFront
-        if: env.SHOULD_FAIL != 'true' && github.event.inputs.env == 'Production'
-        run: |
-          pnpm run invalidate-cf-paths-production -- --version=${{ github.event.inputs.version }}
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: pnpm run invalidate-cf-paths-production -- --version="$RELEASE_VERSION"
 
       - name: Final Success - After Arweave
-        if: success() && env.SHOULD_FAIL != 'true' && github.event.inputs.env == 'Production'
         uses: sarisia/actions-status-discord@v1
         continue-on-error: true
         env:
@@ -371,7 +379,6 @@ jobs:
 
       # Send one wave update after every production publish step has finished.
       - name: Notify CI wave about completed publish
-        if: success() && env.SHOULD_FAIL != 'true'
         continue-on-error: true
         env:
           CI_PIPELINES_ALERT_URL: ${{ vars.CI_PIPELINES_ALERT_URL }}
