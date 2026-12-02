@@ -52,7 +52,8 @@ function computeVersion() {
   }
   const raw = JSON.parse(fs.readFileSync(SRC_JSON, "utf8"));
 
-  const VERSION = process.env.VERSION || computeVersion();
+  const buildCommit = computeVersion();
+  const VERSION = process.env.VERSION || buildCommit;
   const ASSETS_FROM_S3 = (process.env.ASSETS_FROM_S3 ?? "false").toLowerCase();
   const NEXT_LOCAL_DEBUG =
     (process.env.NEXT_LOCAL_DEBUG ?? "false").toLowerCase() === "true";
@@ -79,6 +80,7 @@ function computeVersion() {
     ...getPublicRuntimeEnvOverrides(),
     ...getDesktopFeatureFlags(backendTarget),
     VERSION,
+    BUILD_COMMIT: buildCommit,
     ASSETS_FROM_S3,
     CORE_SCHEME: coreScheme,
     DROP_FORGE_TESTNET: NEXT_LOCAL_DEBUG
