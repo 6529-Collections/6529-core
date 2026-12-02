@@ -46,10 +46,11 @@ jobs:
           exit 1
 
   build-mac:
-    name: MacOS
     permissions:
       contents: read
       packages: read
+      id-token: write
+    name: MacOS
     uses: ./.github/workflows/build-mac.yml
     with:
       env: ${{ github.event.inputs.env }}
@@ -58,10 +59,11 @@ jobs:
     secrets: inherit
 
   build-windows:
-    name: Windows
     permissions:
       contents: read
       packages: read
+      id-token: write
+    name: Windows
     uses: ./.github/workflows/build-windows.yml
     with:
       env: ${{ github.event.inputs.env }}
@@ -70,6 +72,10 @@ jobs:
     secrets: inherit
 
   sign-windows:
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
     name: Sign Windows
     uses: ./.github/workflows/sign-windows.yml
     with:
@@ -79,10 +85,11 @@ jobs:
     secrets: inherit
 
   build-linux:
-    name: Linux
     permissions:
       contents: read
       packages: read
+      id-token: write
+    name: Linux
     uses: ./.github/workflows/build-linux.yml
     with:
       env: ${{ github.event.inputs.env }}
@@ -214,6 +221,10 @@ jobs:
         run: node scripts/notify-ci-wave.mjs
 
   publish:
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
     if: ${{ inputs.env == 'Production' && (inputs.flow == 'Build All' || inputs.flow == 'Publish') }}
     name: Publish
     runs-on: ubuntu-latest
@@ -293,8 +304,10 @@ jobs:
         if: env.SHOULD_FAIL != 'true'
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          role-session-name: desktop-release-${{ github.run_id }}
+          # macOS builds run ~80 min; the role allows 3 h sessions.
+          role-duration-seconds: 10800
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Publish S3 Links
@@ -415,6 +428,10 @@ jobs:
               .write()
 
   invalidate-cloudfront:
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
     if: ${{ inputs.env == 'Production' && inputs.flow == 'Invalidate CloudFront' }}
     name: Invalidate CloudFront
     runs-on: ubuntu-latest
@@ -445,8 +462,10 @@ jobs:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          role-session-name: desktop-release-${{ github.run_id }}
+          # macOS builds run ~80 min; the role allows 3 h sessions.
+          role-duration-seconds: 10800
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Invalidate CloudFront
