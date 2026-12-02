@@ -124,11 +124,23 @@ function assertCanAdvance(live, version, key) {
   }
 }
 
-async function stageArtifacts(platform, version, manifestPath, locations) {
+async function stageArtifacts(
+  platform,
+  version,
+  manifestPath,
+  locations,
+  s3 = new S3Client({ region }),
+) {
   const { files, expected } = readCandidate(platform, version, manifestPath);
-  const s3 = new S3Client({ region });
-  const liveKey = objectKey(platform, PLATFORMS[platform].feed);
-  assertCanAdvance(await getLive(s3, liveKey), version, liveKey);
+
+  // A partially promoted release may have updated only one feed. Preserve
+  // all of its uploaded assets so the original promotion can still be retried.
+  await Promise.all(
+    Object.entries(PLATFORMS).map(async ([name, { feed }]) => {
+      const key = objectKey(name, feed);
+      assertCanAdvance(await getLive(s3, key), version, key);
+    }),
+  );
 
   const assets = [];
   for (const name of expected) {
@@ -136,7 +148,10 @@ async function stageArtifacts(platform, version, manifestPath, locations) {
     assert(location, `Missing packaged artifact: ${name}`);
     for (const suffix of PLATFORMS[platform].suffixes) {
       const source = `${location}${suffix}`;
-      assert(fs.existsSync(source), `Missing packaged artifact: ${name}${suffix}`);
+      assert(
+        fs.existsSync(source),
+        `Missing packaged artifact: ${name}${suffix}`,
+      );
       const size = fs.statSync(source).size;
       const sha512 = await hashFile(source);
       assert(size > 0, `Empty release artifact: ${name}${suffix}`);

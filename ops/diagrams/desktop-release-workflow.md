@@ -46,3 +46,5 @@ flowchart TD
 The three update feeds are written separately. Use **Re-run failed jobs** on
 the same run if a feed write or the download-page and mirror job fails. A feed
 retry skips updates already applied and keeps the original rollback copies.
+Once any update feed has advanced to that version, a fresh **Build All** run
+for the same version stops before uploading replacement artifacts.

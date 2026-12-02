@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const yaml = require("js-yaml");
-const { promoteFeeds } = require("../production-release.cjs");
+const { promoteFeeds, stageArtifacts } = require("../production-release.cjs");
 
 const version = "0.4.2";
 const releaseFiles = {
@@ -115,6 +115,14 @@ function fixture(t) {
     liveKeys,
     putLive,
     promote: () => promoteFeeds(s3, directory, version, "456"),
+    stage: (platform, locations) =>
+      stageArtifacts(
+        platform,
+        version,
+        path.join(directory, releaseFiles[platform][0]),
+        locations,
+        s3,
+      ),
     failNextWrite: (key) => {
       failsOnce = key;
     },
@@ -140,6 +148,19 @@ test("retries interrupted feed promotion without rewriting live feeds or rollbac
   const backups = release.writes.slice(0, 3);
   assert(backups.every((key) => key.includes("/manifest-backups/456-")));
   assert.deepEqual(release.writes.slice(3), [mac]);
+
+  // A fresh run must leave the interrupted run's Windows and Linux assets
+  // intact even while their feeds still point to the previous version.
+  const locations = {
+    get: () =>
+      assert.fail("An artifact was accessed before rejecting the release"),
+  };
+  for (const platform of Object.keys(releaseFiles)) {
+    await assert.rejects(
+      release.stage(platform, locations),
+      /mac\/latest-mac\.yml is already at 0\.4\.2/,
+    );
+  }
 
   await release.promote();
   await release.promote();
