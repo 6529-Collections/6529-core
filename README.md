@@ -457,16 +457,37 @@ Use [**Build All Platforms** GitHub workflow](https://github.com/6529-Collection
 - Version: type version to build (must match the new version in package.json)
 - Flow: Linux
 
-### Publish Links
+### GitHub Actions release flow
 
-Once all 3 platforms are built, we publish the downloads links per platform / packaged version in html pages saved on S3. To do this use Use [**Build All Platforms** GitHub workflow](https://github.com/6529-Collections/6529-core/actions/workflows/build-all-platforms.yml)
+Run [**Build 6529 Desktop**](https://github.com/6529-Collections/6529-core/actions/workflows/build-all-platforms.yml)
+from `main` or a `v*` release branch. Use the version in `package.json`.
 
-- Branch: select your branch
-- Environment: select between Staging or Production
-- Version: type version to build (must match the new version in package.json)
-- Flow: Publish
+```mermaid
+flowchart TD
+    accTitle: Classic Production Build All
+    accDescr: Mac, Windows, and Linux build in parallel. The update feeds advance only after all three jobs pass and their uploads are verified. Download pages and mirrors follow in a separate job.
+    Start["Production · Build All"] --> Mac["macOS · build, sign, notarize, upload"]
+    Start --> Windows["Windows · build, sign, upload"]
+    Start --> Linux["Linux · build and upload"]
+    Mac --> Gate{"All three jobs passed and uploads verified?"}
+    Windows --> Gate
+    Linux --> Gate
+    Gate -->|No| Previous["Previous update feeds stay live"]
+    Gate -->|Yes| Update["Back up and advance all three update feeds"]
+    Update --> Links["Publish download pages and Arweave mirrors"]
+    Links --> Cache["Invalidate cached HTML pages"]
+```
 
-The above will extract the latest download links per platform and create html pages per platform for this new version on s3 in the following format:
-`https://d3lqz0a4bldqgf.cloudfront.net/6529-core-app/<os>/links/<version>.html`
-You should get 3 html links (one per platform) which can be shared on Brain in the [6529 Desktop Releases Wave](https://6529.io/waves?wave=a871e152-5567-4407-80cc-382b475bee1a).
-Note: the above github workflow will create links both to s3 and arweave and add them to the htmls automatically.
+The three update feeds are written separately. Use **Re-run failed jobs** on
+the same run if a feed write or the download-page and mirror job fails. A feed
+retry skips updates already applied and keeps the original rollback copies.
+
+**Staging → Build All** publishes each platform's installers and update feed
+as that platform succeeds. The Actions summary links to the successful
+installers. Individual **MacOS**, **Windows**, and **Linux** runs publish their
+selected platform in either environment.
+
+The standalone **Publish** option is Production-only. It reads the live feeds
+to regenerate the versioned download pages and mirrors. The standalone
+**Invalidate CloudFront** option is also Production-only and clears the cached
+HTML pages for the supplied version.
