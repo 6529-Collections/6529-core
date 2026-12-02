@@ -189,6 +189,7 @@ function getRuntimeEndpointOverrides(backendTarget: BackendTarget) {
       API_ENDPOINT: LIVE_API_ENDPOINT,
       WS_ENDPOINT: LIVE_WS_ENDPOINT,
       BACKEND_TARGET: "live",
+      CORE_TDH_6529_CHAIN_ENABLED: "true",
       CORE_TDH_6529_CHAIN_URL: LIVE_TDH_CHAIN_GATEWAY,
       CORE_TDH_6529_CHAIN_NETWORK: LIVE_TDH_CHAIN_NETWORK,
     },
