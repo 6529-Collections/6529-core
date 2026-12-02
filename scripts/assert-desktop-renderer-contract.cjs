@@ -2537,12 +2537,14 @@ if (
 }
 
 const museumRuntimePath = "renderer/lib/museum/onchain/runtime.server.ts";
+const museumRuntime = parseSource(museumRuntimePath).text;
 assertContract(
-  /buildOnchainMuseum\(\s*await readRegistrySnapshot\(\),\s*networkFetcher,/.test(
-    parseSource(museumRuntimePath).text,
+  museumRuntime.includes('import { createServerPublicClient } from "@/lib/ethereum/serverPublicClient"') &&
+  /buildOnchainMuseum\(\s*await readRegistrySnapshot\(createServerPublicClient\),\s*networkFetcher,/.test(
+    museumRuntime,
   ),
   museumRuntimePath,
-  "Museum runtime must build the catalogue from the on-chain registry snapshot",
+  "Museum runtime must build the catalogue from the on-chain registry snapshot using the shared server RPC client",
 );
 const museumRegistryPath = "renderer/lib/museum/onchain/registry.ts";
 const museumRegistry = parseSource(museumRegistryPath).text;
