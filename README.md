@@ -427,7 +427,7 @@ The above commands will:
 
 Use [**Build All Platforms** GitHub workflow](https://github.com/6529-Collections/6529-core/actions/workflows/build-all-platforms.yml)
 
-- Branch: select your branch
+- Branch: select `main` or a `v*` release branch at the commit that built the unsigned ZIPs
 - Environment: select between Staging or Production
 - Version: type version to build (must match the new version in package.json)
 - Flow: Sign Windows

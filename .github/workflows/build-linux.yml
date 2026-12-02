@@ -34,7 +34,7 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: actions/checkout@v3
         with:
-          ref: ${{ inputs.defer_update_feed && github.sha || github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Get version from package.json
         if: ${{ inputs.should_run }}

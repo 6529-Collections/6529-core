@@ -23,6 +23,7 @@
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { extractFile } = require("@electron/asar");
 const yaml = require("js-yaml");
 const { signFile } = require("./windows-sign-hook.cjs");
 const { resolvePnpmCommand } = require("./helpers/pnpm-command.cjs");
@@ -159,6 +160,25 @@ function assertSigned(file) {
   console.log(`[windows-release] signature ok: ${path.basename(file)}`);
 }
 
+function assertWindowsBuildCommit(appDir, signingCommit) {
+  const archive = path.join(appDir, "resources", "app.asar");
+  const runtimePath = path.join("main", "config", "__PUBLIC_RUNTIME.json");
+  const runtime = JSON.parse(extractFile(archive, runtimePath).toString("utf8"));
+  // Older unsigned archives record their Git commit in VERSION by default.
+  const buildCommit = runtime.BUILD_COMMIT ?? runtime.VERSION;
+  if (!/^[a-f0-9]{40}$/.test(buildCommit ?? "")) {
+    throw new Error(
+      "Unsigned Windows archive has no verifiable build commit. Rebuild and upload it from your release ref.",
+    );
+  }
+  if (buildCommit !== signingCommit) {
+    throw new Error(
+      `Unsigned Windows archive was built from ${buildCommit}, but signing is running at ${signingCommit}. ` +
+        "Use a trusted release ref at the build commit, or rebuild from the signing ref.",
+    );
+  }
+}
+
 function mergeLatest(release, perArch) {
   const entries = release.archs.map((arch) => {
     const info = perArch[arch];
@@ -213,8 +233,11 @@ async function signPublish(release, unsignedDirectory) {
     aws(["s3", "sync", `s3://${BUCKET}/${release.prefix}/win-unsigned/`, WORK, "--exclude", "*", "--include", "*.zip"]);
   }
 
-  const perArch = {};
-  for (const arch of release.archs) {
+  const signingCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  }).trim();
+  const apps = release.archs.map((arch) => {
     const zip = path.join(unsignedDirectory ?? WORK, zipName(release, arch));
     if (!fs.existsSync(zip)) throw new Error(`missing ${zipName(release, arch)} in win-unsigned`);
     const appDir = extractZip(zip, path.join(WORK, `unpacked-${arch}`));
@@ -225,6 +248,12 @@ async function signPublish(release, unsignedDirectory) {
     if (!fs.existsSync(path.join(appDir, "resources", "app-update.yml"))) {
       throw new Error(`${zipName(release, arch)} has no resources/app-update.yml`);
     }
+    assertWindowsBuildCommit(appDir, signingCommit);
+    return { arch, appDir };
+  });
+
+  const perArch = {};
+  for (const { arch, appDir } of apps) {
     for (const exe of listFiles(appDir, (file) => file.toLowerCase().endsWith(".exe"))) {
       signFile(exe, { ...process.env, WINDOWS_SIGNING_REQUIRED: "1" });
       assertSigned(exe);
@@ -284,4 +313,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { mergeLatest, RELEASES, installerName, saveRollbackCopy, signatureCheckEnv, signatureOf, zipName };
+module.exports = { assertWindowsBuildCommit, mergeLatest, RELEASES, installerName, saveRollbackCopy, signatureCheckEnv, signatureOf, zipName };

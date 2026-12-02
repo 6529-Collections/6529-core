@@ -39,6 +39,8 @@ jobs:
       - name: Check out
         if: ${{ inputs.should_run }}
         uses: actions/checkout@v3
+        with:
+          ref: ${{ github.sha }}
 
       - name: Set up pnpm
         if: ${{ inputs.should_run }}

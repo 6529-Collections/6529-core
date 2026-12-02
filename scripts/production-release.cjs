@@ -136,6 +136,7 @@ async function stageArtifacts(platform, version, manifestPath, locations) {
     assert(location, `Missing packaged artifact: ${name}`);
     for (const suffix of PLATFORMS[platform].suffixes) {
       const source = `${location}${suffix}`;
+      assert(fs.existsSync(source), `Missing packaged artifact: ${name}${suffix}`);
       const size = fs.statSync(source).size;
       const sha512 = await hashFile(source);
       assert(size > 0, `Empty release artifact: ${name}${suffix}`);
@@ -304,4 +305,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { stageArtifacts, promoteFeeds };
+module.exports = { expectedFiles, stageArtifacts, promoteFeeds };
