@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
+import { load } from "js-yaml";
 
 const { resolveS3PublishPrefix } = require(
   "../scripts/resolve-s3-publish-prefix.cjs",
@@ -77,33 +78,46 @@ describe("desktop publish configuration", () => {
   });
 
   it("requests release notes for both production publishing flows", () => {
-    const workflow = readFileSync(
-      resolve(process.cwd(), ".github", "workflows", "build-all-platforms.yml"),
-      "utf8",
+    const workflow = load(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          ".github",
+          "workflows",
+          "build-all-platforms.yml",
+        ),
+        "utf8",
+      ),
+    ) as {
+      jobs: {
+        publish: {
+          if: string;
+          needs: string;
+          steps: { name: string; env?: Record<string, string> }[];
+        };
+      };
+    };
+    const publish = workflow.jobs.publish;
+    assert.equal(publish.needs, "publish-update-feeds");
+    assert.match(publish.if, /inputs\.env == 'Production'/);
+    assert.match(
+      publish.if,
+      /inputs\.flow == 'Publish' \|\| \(inputs\.flow == 'Build All' && needs\.publish-update-feeds\.result == 'success'\)/,
     );
-    const releaseNoteStep = workflow
-      .split(
-        "- name: Notify CI wave about production S3 links and request release note",
-      )[1]
-      ?.split("\n      - name: ")[0];
 
+    const releaseNoteStep = publish.steps.find(
+      ({ name }) =>
+        name ===
+        "Notify CI wave about production S3 links and request release note",
+    );
     assert.ok(releaseNoteStep);
-
-    assert.match(
-      releaseNoteStep,
-      /github\.event\.inputs\.flow == 'Publish' \|\| github\.event\.inputs\.flow == 'Build All'/,
+    assert.equal(
+      releaseNoteStep.env?.["CI_PIPELINES_TITLE"],
+      "Desktop ${{ github.event.inputs.flow }} S3 links published",
     );
-    assert.match(
-      releaseNoteStep,
-      /github\.event\.inputs\.env == 'Production'/,
-    );
-    assert.match(
-      releaseNoteStep,
-      /CI_PIPELINES_TITLE: "Desktop \$\{\{ github\.event\.inputs\.flow \}\} S3 links published"/,
-    );
-    assert.match(
-      releaseNoteStep,
-      /CI_PIPELINES_WORKFLOW: \$\{\{ github\.event\.inputs\.flow \}\}/,
+    assert.equal(
+      releaseNoteStep.env?.["CI_PIPELINES_WORKFLOW"],
+      "${{ github.event.inputs.flow }}",
     );
   });
 });

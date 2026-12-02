@@ -427,7 +427,7 @@ The above commands will:
 
 Use [**Build All Platforms** GitHub workflow](https://github.com/6529-Collections/6529-core/actions/workflows/build-all-platforms.yml)
 
-- Branch: select your branch
+- Branch: select `main` or a `v*` release branch at the commit that built the unsigned ZIPs
 - Environment: select between Staging or Production
 - Version: type version to build (must match the new version in package.json)
 - Flow: Sign Windows
@@ -457,16 +457,10 @@ Use [**Build All Platforms** GitHub workflow](https://github.com/6529-Collection
 - Version: type version to build (must match the new version in package.json)
 - Flow: Linux
 
-### Publish Links
+### GitHub Actions release flow
 
-Once all 3 platforms are built, we publish the downloads links per platform / packaged version in html pages saved on S3. To do this use Use [**Build All Platforms** GitHub workflow](https://github.com/6529-Collections/6529-core/actions/workflows/build-all-platforms.yml)
+Run [**Build 6529 Desktop**](https://github.com/6529-Collections/6529-core/actions/workflows/build-all-platforms.yml)
+from `main` or a `v*` release branch. Use the version in `package.json`.
 
-- Branch: select your branch
-- Environment: select between Staging or Production
-- Version: type version to build (must match the new version in package.json)
-- Flow: Publish
-
-The above will extract the latest download links per platform and create html pages per platform for this new version on s3 in the following format:
-`https://d3lqz0a4bldqgf.cloudfront.net/6529-core-app/<os>/links/<version>.html`
-You should get 3 html links (one per platform) which can be shared on Brain in the [6529 Desktop Releases Wave](https://6529.io/waves?wave=a871e152-5567-4407-80cc-382b475bee1a).
-Note: the above github workflow will create links both to s3 and arweave and add them to the htmls automatically.
+See the [desktop release workflow diagrams](ops/diagrams/desktop-release-workflow.md)
+for all dispatch options and when each one publishes an update.
