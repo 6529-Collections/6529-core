@@ -202,31 +202,34 @@ class NFTDelegationWorker extends CoreWorker {
         },
       },
     );
-    if (result.upgrade) {
-      sendStatusUpdate(parentPort, {
-        update: {
-          status: ScheduledWorkerStatus.COMPLETED,
-          message: `Delegation replay completed at block ${result.block}; full TDH recalculation required`,
-          statusPercentage: 100,
-        },
-      });
-      return;
-    }
-    const pending = await getPendingTdhConsolidations(this.getDb().manager);
-    if (
-      pending &&
+    const frozen = result.block === NFT_DELEGATION_FREEZE_BLOCK;
+    const handlesLegacyConsolidations =
       !data.consolidationSettingsRequest?.chain &&
-      !data.consolidationSettingsRequest?.chainConfigurationError
-    )
-      await this.reconsolidateWallets(pending);
+      !data.consolidationSettingsRequest?.chainConfigurationError;
+    let pending: PendingTdhConsolidations | null = null;
+    if (handlesLegacyConsolidations && (!result.upgrade || frozen)) {
+      pending = await getPendingTdhConsolidations(this.getDb().manager);
+      if (pending && !result.upgrade) {
+        await this.reconsolidateWallets(pending);
+        if (frozen) {
+          pending = await getPendingTdhConsolidations(this.getDb().manager);
+        }
+      }
+    }
+
     sendStatusUpdate(parentPort, {
       update: {
         status: ScheduledWorkerStatus.COMPLETED,
-        message:
-          result.block === NFT_DELEGATION_FREEZE_BLOCK
-            ? `Frozen at block ${result.block.toLocaleString("en-US")}`
+        message: frozen
+          ? `Frozen at block ${result.block.toLocaleString("en-US")}`
+          : result.upgrade
+            ? `Delegation replay completed at block ${result.block}; full TDH recalculation required`
             : `Completed at ${Time.now().toLocaleDateTimeString()} - Latest Block: ${result.block}`,
+        ...(frozen && result.upgrade && {
+          action: "Full TDH recalculation required",
+        }),
         statusPercentage: 100,
+        pauseScheduledStarts: frozen && !pending,
       },
     });
   }
@@ -236,6 +239,7 @@ class NFTDelegationWorker extends CoreWorker {
     toBlock: number,
   ) {
     let currentFromBlock = fromBlock;
+    const syncMessage = `Syncing to block ${toBlock.toLocaleString("en-US")}`;
 
     const allDelegations: DelegationEvent[] = [];
     const allConsolidations: ConsolidationEvent[] = [];
@@ -309,7 +313,7 @@ class NFTDelegationWorker extends CoreWorker {
         sendStatusUpdate(parentPort, {
           update: {
             status: ScheduledWorkerStatus.RUNNING,
-            message: `Syncing Blocks [${currentFromBlock}-${nextToBlock}]`,
+            message: syncMessage,
             action,
             statusPercentage: statusPercentage,
           },

@@ -18,9 +18,6 @@ const PRIVATE_DEST_JSON = path.join(
 const LIVE_BASE_ENDPOINT = "https://6529.io";
 const LIVE_API_ENDPOINT = "https://api.6529.io";
 const LIVE_WS_ENDPOINT = "wss://ws.6529.io";
-const LIVE_TDH_CHAIN_GATEWAY = "https://gateway.6529.io";
-const LIVE_TDH_CHAIN_NETWORK =
-  "0xf2da16732d8b1807cf341522824d9942be9c3d21def66ac1ee79610191c7dedf";
 const TEST_BASE_ENDPOINT = "https://staging.6529.io";
 const TEST_API_ENDPOINT = "https://api.staging.6529.io";
 const TEST_WS_ENDPOINT = "wss://ws.staging.6529.io";
@@ -189,8 +186,6 @@ function getRuntimeEndpointOverrides(backendTarget: BackendTarget) {
       API_ENDPOINT: LIVE_API_ENDPOINT,
       WS_ENDPOINT: LIVE_WS_ENDPOINT,
       BACKEND_TARGET: "live",
-      CORE_TDH_6529_CHAIN_URL: LIVE_TDH_CHAIN_GATEWAY,
-      CORE_TDH_6529_CHAIN_NETWORK: LIVE_TDH_CHAIN_NETWORK,
     },
     privateRuntime: {},
   };
