@@ -2512,15 +2512,72 @@ for (const seedWalletRendererPath of [
 }
 
 const museumSnapshotPath = "renderer/scripts/build-museum-publication-snapshot.ts";
-const museumSnapshot = parseSource(museumSnapshotPath).text;
+const rendererPackagePath = "renderer/package.json";
+const rendererScripts = JSON.parse(
+  fs.readFileSync(path.join(repositoryRoot, rendererPackagePath), "utf8"),
+).scripts;
+// Guard immutable Git refs if a renderer still includes the legacy build path.
+if (
+  fs.existsSync(path.join(repositoryRoot, museumSnapshotPath)) ||
+  Object.values(rendererScripts).some(
+    (script) => script.includes("museum:publication-snapshot") ||
+      script.includes("build-museum-publication-snapshot.ts"),
+  )
+) {
+  const museumSnapshot = parseSource(museumSnapshotPath).text;
+  assertContract(
+    museumSnapshot.includes('"ls-remote"') &&
+      museumSnapshot.includes("isExactGitCommit(commit)") &&
+      museumSnapshot.includes("pRetry(resolveMuseumBuildCommit, retryOptions)") &&
+      /new GitHubMuseumPublicationSource\(\{\s*ref,/.test(museumSnapshot) &&
+      museumSnapshot.includes("catalogResolver: museumPublicationCatalogResolver"),
+    museumSnapshotPath,
+    "Museum build snapshots must pin the public Git ref without anonymous REST API lookup and retain publication validation",
+  );
+}
+
+const museumRuntimePath = "renderer/lib/museum/onchain/runtime.server.ts";
+const museumRuntime = parseSource(museumRuntimePath).text;
 assertContract(
-  museumSnapshot.includes('"ls-remote"') &&
-    museumSnapshot.includes("isExactGitCommit(commit)") &&
-    museumSnapshot.includes("pRetry(resolveMuseumBuildCommit, retryOptions)") &&
-    /new GitHubMuseumPublicationSource\(\{\s*ref,/.test(museumSnapshot) &&
-    museumSnapshot.includes("catalogResolver: museumPublicationCatalogResolver"),
-  museumSnapshotPath,
-  "Museum build snapshots must pin the public Git ref without anonymous REST API lookup and retain publication validation",
+  museumRuntime.includes('import { createServerPublicClient } from "@/lib/ethereum/serverPublicClient"') &&
+  /buildOnchainMuseum\(\s*await readRegistrySnapshot\(createServerPublicClient\),\s*networkFetcher,/.test(
+    museumRuntime,
+  ),
+  museumRuntimePath,
+  "Museum runtime must build the catalogue from the on-chain registry snapshot using the shared server RPC client",
+);
+const museumRegistryPath = "renderer/lib/museum/onchain/registry.ts";
+const museumRegistry = parseSource(museumRegistryPath).text;
+assertContract(
+  museumRegistry.includes('rpc.getBlock({ blockTag: "finalized" })') &&
+    museumRegistry.includes("const blockNumber = block.number") &&
+    museumRegistry.includes("address: ONCHAIN_MUSEUM_SOURCE.registry") &&
+    museumRegistry.includes("chainId !== expectedChainId") &&
+    museumRegistry.includes("readHead(rpc, blockNumber)") &&
+    museumRegistry.includes("readListing(rpc, blockNumber, head)") &&
+    museumRegistry.includes("readDetails(rpc, blockNumber, listing)") &&
+    /client\.multicall\(\{[^}]*\bblockNumber,/.test(museumRegistry),
+  museumRegistryPath,
+  "Museum registry reads must use the configured chain and one finalized block",
+);
+const museumRecordsPath = "renderer/lib/museum/onchain/museum.ts";
+const museumPayload = findFunction(parseSource(museumRecordsPath), "loadPayload");
+assertContract(
+  museumPayload &&
+    museumPayload.getText().includes("contentHash: version.contentHash") &&
+    callsIdentifier(museumPayload, "verifyOnchainContent") &&
+    museumPayload.getText().includes('if (result.status !== "verified")'),
+  museumRecordsPath,
+  "Museum registry payloads must pass content verification before use",
+);
+const museumVerificationPath = "renderer/lib/museum/onchain/verify.ts";
+const museumVerification = parseSource(museumVerificationPath).text;
+assertContract(
+  museumVerification.includes("computedDigest.toLowerCase() !== expected.contentHash.digest.toLowerCase()") &&
+    museumVerification.includes("checkRawCid(expected.cid, bytes)") &&
+    museumVerification.includes("if (cidMatches === false)"),
+  museumVerificationPath,
+  "Museum content verification must reject digest and raw CID mismatches",
 );
 
 const ipfsContextPath = "renderer/components/ipfs/IPFSContext.tsx";
@@ -2684,10 +2741,33 @@ const validatorDownloadPath = findFunction(
   parseSource(validatorFilesPath),
   "getReleaseDownloadPath",
 );
+const validatorDownloadStatements = validatorDownloadPath?.body?.statements;
+const validatorDownloadReturn = validatorDownloadStatements?.[0];
+const validatorDownloadTemplate =
+  validatorDownloadReturn && ts.isReturnStatement(validatorDownloadReturn)
+    ? validatorDownloadReturn.expression
+    : undefined;
 assertContract(
-  validatorDownloadPath?.getText().includes("https://6529.io/validator/download/") &&
-    validatorDownloadPath.getText().includes("encodeURIComponent(release.version)") &&
-    validatorDownloadPath.getText().includes("encodeURIComponent(file.name)"),
+  validatorDownloadStatements?.length === 1 &&
+    validatorDownloadTemplate !== undefined &&
+    ts.isTemplateExpression(validatorDownloadTemplate) &&
+    validatorDownloadTemplate.head.text === "https://6529.io/validator/download/" &&
+    validatorDownloadTemplate.templateSpans.length === 2 &&
+    [
+      ["release", "version", "/"],
+      ["file", "name", ""],
+    ].every(([receiver, property, suffix], index) => {
+      const { expression, literal } =
+        validatorDownloadTemplate.templateSpans[index];
+      return (
+        literal.text === suffix &&
+        ts.isCallExpression(expression) &&
+        ts.isIdentifier(expression.expression) &&
+        expression.expression.text === "encodeURIComponent" &&
+        expression.arguments.length === 1 &&
+        isMemberExpression(expression.arguments[0], receiver, property)
+      );
+    }),
   validatorFilesPath,
   "Desktop Validator download links must open the hosted access-controlled download in the browser",
 );

@@ -1,11 +1,13 @@
 "use client";
 
 import { BellSlashIcon } from "@heroicons/react/24/outline";
+import clsx from "clsx";
 import Link from "next/link";
 import { getEncryptedConversationRouteFromMessages } from "../conversation/e2eeChatOrigin";
 import { useRouter } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/Auth";
+import lift from "@/components/brain/left-sidebar/waves/pinnedRowDrag.module.css";
 import { PinIcon } from "@/components/common/icons/PinIcon";
 import IconButton from "@/components/utils/button/IconButton";
 import { PHONE_WAVES_LAYOUT_QUERY } from "@/constants/waves-layout";
@@ -15,6 +17,7 @@ import {
   getEncryptedMessagesRoute,
 } from "@/helpers/navigation.helpers";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import useCapacitor from "@/hooks/useCapacitor";
 import { useDisplayTimeZone } from "@/hooks/useDisplayTimeZone";
 import { formatInteger } from "@/i18n/format";
 import type { SupportedLocale } from "@/i18n/locales";
@@ -210,6 +213,8 @@ interface E2eeConversationRowProps {
   readonly selfProfileId: string | null;
   readonly active: boolean;
   readonly collapsed: boolean;
+  readonly isApp: boolean;
+  readonly phone: boolean;
   /** Muted on this device: a muted mark instead of unread badges. */
   readonly muted: boolean;
   /** The display time zone for the last-activity time. */
@@ -301,6 +306,8 @@ function E2eeConversationRow({
   selfProfileId,
   active,
   collapsed,
+  isApp,
+  phone,
   muted,
   zone,
   fromMessages,
@@ -308,10 +315,7 @@ function E2eeConversationRow({
   const locale = useBrowserLocale();
   const timestampId = useId();
   const { engine } = useE2eeContext();
-  const { rowProps, linkProps, isDragging } = useSortableChatPin(
-    threadKey,
-    sortable
-  );
+  const { rowProps, linkProps } = useSortableChatPin(threadKey, sortable);
   const router = useRouter();
   const title = getConversationTitle(locale, conversation, selfProfileId);
   const statusKey = STATUS_KEYS[conversation.status];
@@ -322,10 +326,6 @@ function E2eeConversationRow({
   const rowClass = active
     ? "tw-bg-iron-900 tw-text-iron-50"
     : "tw-text-iron-200 desktop-hover:group-hover/conversation:tw-bg-iron-900/60";
-  const dragClass = sortable
-    ? "tw-select-none [-webkit-touch-callout:none] motion-reduce:tw-!transition-none"
-    : "";
-  const draggedClass = isDragging ? "tw-z-20 tw-bg-iron-950" : "";
   const instructionsId = linkProps?.["aria-describedby"];
   const pinButton = engine ? (
     <ConversationPinButton
@@ -354,44 +354,50 @@ function E2eeConversationRow({
     );
   };
 
-  if (collapsed) {
-    return (
-      <li
-        {...rowProps}
-        className={`tw-group/conversation tw-relative ${dragClass} ${draggedClass}`}
+  const surface = collapsed ? (
+    <div
+      className={clsx(
+        "tw-group/conversation tw-relative",
+        sortable && lift["surface"]
+      )}
+    >
+      <Link
+        {...linkProps}
+        href={href}
+        onNavigate={handleNavigate}
+        aria-current={active ? "page" : undefined}
+        aria-label={
+          pinned ? t(locale, "e2ee.list.pinnedChat", { title }) : title
+        }
+        title={title}
+        className={clsx(
+          "tw-relative tw-flex tw-justify-center tw-rounded-lg tw-p-2 tw-no-underline focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400",
+          rowClass,
+          sortable && lift["collapsedLink"]
+        )}
       >
-        <Link
-          {...linkProps}
-          href={href}
-          onNavigate={handleNavigate}
-          aria-current={active ? "page" : undefined}
-          aria-label={
-            pinned ? t(locale, "e2ee.list.pinnedChat", { title }) : title
-          }
+        <ConversationAvatar
+          conversation={conversation}
+          selfProfileId={selfProfileId}
           title={title}
-          className={`tw-relative tw-flex tw-justify-center tw-rounded-lg tw-p-2 tw-no-underline focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400 ${rowClass}`}
-        >
-          <ConversationAvatar
-            conversation={conversation}
-            selfProfileId={selfProfileId}
-            title={title}
+        />
+        {!muted && (conversation.unread > 0 || conversation.mentions > 0) ? (
+          <span
+            aria-hidden="true"
+            className="tw-absolute tw-right-1.5 tw-top-1.5 tw-size-2.5 tw-rounded-full tw-bg-primary-400"
           />
-          {!muted && (conversation.unread > 0 || conversation.mentions > 0) ? (
-            <span
-              aria-hidden="true"
-              className="tw-absolute tw-right-1.5 tw-top-1.5 tw-size-2.5 tw-rounded-full tw-bg-primary-400"
-            />
-          ) : null}
-        </Link>
-        {pinButton}
-      </li>
-    );
-  }
-
-  return (
-    <li
-      {...rowProps}
-      className={`tw-group/conversation tw-relative tw-isolate tw-flex tw-min-w-0 tw-items-center tw-gap-2 tw-rounded-lg tw-px-3 tw-transition-colors ${rowClass} ${dragClass} ${draggedClass}`}
+        ) : null}
+      </Link>
+      {pinButton}
+    </div>
+  ) : (
+    <div
+      className={clsx(
+        "tw-group/conversation tw-relative tw-isolate tw-flex tw-min-w-0 tw-items-center tw-gap-2",
+        phone ? "tw-px-4" : "tw-rounded-lg tw-px-3",
+        sortable ? lift["surface"] : "tw-transition-colors",
+        rowClass
+      )}
     >
       <Link
         {...linkProps}
@@ -401,7 +407,11 @@ function E2eeConversationRow({
         aria-describedby={
           instructionsId ? `${timestampId} ${instructionsId}` : timestampId
         }
-        className="tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-3 tw-py-2 tw-text-inherit tw-no-underline before:tw-absolute before:tw-inset-0 before:tw-z-[5] before:tw-rounded-lg before:tw-content-[''] focus-visible:tw-outline-none focus-visible:before:tw-ring-2 focus-visible:before:tw-ring-inset focus-visible:before:tw-ring-primary-400"
+        className={clsx(
+          "tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-3 tw-text-inherit tw-no-underline before:tw-absolute before:tw-inset-0 before:tw-z-[5] before:tw-content-[''] focus-visible:tw-outline-none focus-visible:before:tw-ring-2 focus-visible:before:tw-ring-inset focus-visible:before:tw-ring-primary-400",
+          phone ? "tw-min-h-[68px] tw-py-2.5" : "tw-py-2 before:tw-rounded-lg",
+          (isApp || phone) && "active:before:tw-bg-white/[0.08]"
+        )}
       >
         <ConversationAvatar
           conversation={conversation}
@@ -410,7 +420,7 @@ function E2eeConversationRow({
         />
         <span className="tw-flex tw-min-w-0 tw-flex-1 tw-flex-col">
           <span
-            className={`tw-truncate tw-text-sm ${
+            className={`tw-truncate ${phone ? "tw-text-[15px]" : "tw-text-sm"} ${
               hasUnread ? "tw-font-bold tw-text-iron-50" : "tw-font-semibold"
             }`}
           >
@@ -421,7 +431,7 @@ function E2eeConversationRow({
           ) : null}
           <span className="tw-flex tw-min-w-0 tw-items-center tw-gap-2">
             <span
-              className={`tw-min-w-0 tw-flex-1 tw-truncate tw-text-xs ${
+              className={`tw-min-w-0 tw-flex-1 tw-truncate ${phone ? "tw-text-sm" : "tw-text-xs"} ${
                 hasUnread ? "tw-text-iron-200" : "tw-text-iron-400"
               }`}
             >
@@ -450,6 +460,22 @@ function E2eeConversationRow({
       >
         {formatE2eeTimestamp(locale, conversation.updatedAt, { zone })}
       </time>
+    </div>
+  );
+
+  return (
+    <li
+      {...rowProps}
+      className={
+        sortable
+          ? clsx(
+              "motion-reduce:tw-!transition-none tw-select-none [-webkit-touch-callout:none]",
+              lift["row"]
+            )
+          : undefined
+      }
+    >
+      {surface}
     </li>
   );
 }
@@ -460,6 +486,7 @@ interface E2eeConversationListProps {
   readonly activeGroup?: string | null | undefined;
   readonly collapsed?: boolean | undefined;
   readonly limit?: number | undefined;
+  readonly phone?: boolean | undefined;
   readonly label: string;
   /** Rendered on Messages: opened chats return there. */
   readonly fromMessages?: boolean | undefined;
@@ -471,9 +498,11 @@ export function E2eeConversationList({
   activeGroup = null,
   collapsed = false,
   limit,
+  phone = false,
   label,
   fromMessages = false,
 }: E2eeConversationListProps) {
+  const { isCapacitor: isApp } = useCapacitor();
   const muted = useMutedE2eeChats(selfProfileId);
   const zone = useDisplayTimeZone();
   const { engine } = useE2eeContext();
@@ -501,7 +530,7 @@ export function E2eeConversationList({
       <E2eePinSorting pins={pinKeys}>
         <ul
           aria-label={label}
-          className="tw-m-0 tw-flex tw-list-none tw-flex-col tw-gap-0.5 tw-p-0"
+          className={`tw-m-0 tw-flex tw-list-none tw-flex-col tw-p-0 ${phone ? "" : "tw-gap-0.5"}`}
         >
           {visible.map((thread) => {
             const activeSessions = thread.sessions.filter(
@@ -541,6 +570,8 @@ export function E2eeConversationList({
                   (session) => session.g === activeGroup
                 )}
                 collapsed={collapsed}
+                isApp={isApp}
+                phone={phone}
                 muted={unmuted.length === 0}
                 zone={zone}
                 fromMessages={fromMessages}

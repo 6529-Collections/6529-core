@@ -132,6 +132,80 @@ async function expectReadablePreview(card: Locator) {
 }
 
 test.describe("Embedded wave preview sandbox @auth @local-only", () => {
+  test("keeps an unavailable Foundation NFT identifiable and openable without a large empty frame", async ({
+    page,
+    baseURL,
+  }, testInfo) => {
+    const href =
+      "https://www.foundation.app/mint/eth/0x330e35276fc1f8cd4f6e4039dd0e3ebe7389d86f/1";
+    await installPreview(page, baseURL, WAVE_NAME, true, href);
+    await page.route("**/api/nft-link?*", (route) =>
+      route.fulfill({
+        json: {
+          is_enrichable: true,
+          validation_error: null,
+          data: {
+            canonical_id: "FOUNDATION:eth:token:1",
+            platform: "FOUNDATION",
+            name: null,
+            media_uri: null,
+            last_error_message: "MEDIA_UNAVAILABLE",
+          },
+        },
+      })
+    );
+    await page.goto(`/waves/${WAVE_ID}`, { waitUntil: "domcontentloaded" });
+    await waitForRouteReady(page);
+    const card = page
+      .getByRole("region", { name: "Wave chat file upload area" })
+      .getByTestId("marketplace-preview-unavailable");
+    await expect(
+      card.getByText("Foundation · Token #1", { exact: true })
+    ).toBeVisible();
+    await expect(
+      card.getByText("Ethereum · 0x330e…d86f", { exact: true })
+    ).toBeVisible();
+    await expect(
+      card.getByText("Preview unavailable", { exact: true })
+    ).toHaveCount(1);
+    await expect(
+      card.getByRole("link", { name: /Open Foundation/ })
+    ).toHaveAttribute("href", href);
+    await expect(
+      card.getByRole("button", { name: "Copy link", exact: true })
+    ).toBeVisible();
+    await expect(
+      card.getByTestId("marketplace-preview-unavailable-media")
+    ).toHaveCount(0);
+    expect(await card.evaluate((el) => el.clientHeight)).toBeLessThan(260);
+    // Compact grids can be narrow even on a desktop viewport. Keep the
+    // identity readable and place actions beneath it at that container width.
+    await card.evaluate((el) => {
+      el.style.width = "230px";
+      el.style.maxWidth = "100%";
+    });
+    await expect(
+      page
+        .getByRole("region", { name: "Wave chat file upload area" })
+        .getByTestId("marketplace-preview-unavailable")
+        .locator(":scope > div")
+    ).toHaveCSS("flex-direction", "column");
+    const titleBox = await card
+      .getByTestId("marketplace-fallback-title")
+      .boundingBox();
+    const actionsBox = await card
+      .getByTestId("marketplace-preview-unavailable-actions")
+      .boundingBox();
+    expect(titleBox).not.toBeNull();
+    expect(actionsBox).not.toBeNull();
+    expect(titleBox!.width).toBeGreaterThanOrEqual(100);
+    expect(actionsBox!.y).toBeGreaterThanOrEqual(
+      titleBox!.y + titleBox!.height
+    );
+    await expectNoHorizontalOverflow(page);
+    await captureSafeScreenshot(page, testInfo, "foundation-link-fallback");
+    await expectNoUnsafeSandboxMutations(baseURL);
+  });
   useLocalSandboxMutationGuard(
     test,
     "PLAYWRIGHT_AUTH_SANDBOX",
@@ -159,7 +233,9 @@ test.describe("Embedded wave preview sandbox @auth @local-only", () => {
     await page.goto(`/waves/${WAVE_ID}`, { waitUntil: "domcontentloaded" });
     await waitForRouteReady(page);
 
-    const chat = page.getByRole("region", { name: "Wave chat file upload area" });
+    const chat = page.getByRole("region", {
+      name: "Wave chat file upload area",
+    });
     const title = chat.getByRole("link", { name: "Network", exact: true });
     await expect(title).toHaveAttribute("href", groupHref, {
       timeout: LOCAL_SANDBOX_NAVIGATION_TIMEOUT_MS,
@@ -167,9 +243,7 @@ test.describe("Embedded wave preview sandbox @auth @local-only", () => {
     await expect(title).toHaveText("Network");
     await expect(title).toHaveAttribute("title", "Network");
     await expect(title).toHaveAccessibleDescription(/>= 100.*Created /);
-    await expect(
-      chat.getByText(group.name, { exact: true })
-    ).toHaveCount(0);
+    await expect(chat.getByText(group.name, { exact: true })).toHaveCount(0);
     const criterion = chat.getByText(">= 100", { exact: true });
     await expect(criterion).toBeVisible();
     await criterion.scrollIntoViewIfNeeded();
@@ -279,6 +353,65 @@ test.describe("Embedded wave preview sandbox @auth @local-only", () => {
       await captureSafeScreenshot(page, testInfo, "wave-preview-mobile-chat");
     }
     await expectNoHorizontalOverflow(page);
+    await expectNoUnsafeSandboxMutations(baseURL);
+  });
+
+  test("keeps the profile hover card within narrow mouse viewports", async ({
+    page,
+    baseURL,
+  }, testInfo) => {
+    await page.route("**/api/open-graph**", (route) =>
+      route.fulfill({ json: {} })
+    );
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`/waves/${WAVE_ID}`, { waitUntil: "domcontentloaded" });
+    await waitForRouteReady(page);
+    const trigger = page.getByRole("main").getByRole("link", {
+      name: "playwright",
+      exact: true,
+    });
+    const cardName = "User profile for playwright";
+    const card = page.getByRole("dialog", { name: cardName });
+
+    if (testInfo.project.name === "web-mobile-chromium") {
+      await trigger.press("ArrowDown");
+      await expect(card).toHaveCount(0);
+    } else {
+      const content = page
+        .getByRole("dialog", { name: cardName })
+        .locator(":scope > div")
+        .first();
+      for (const { width, padding, cardWidth, bodyWidth } of [
+        { width: 1440, padding: "16px", cardWidth: "336px", bodyWidth: 304 },
+        {
+          width: 768,
+          padding: "10px 14px",
+          cardWidth: "332px",
+          bodyWidth: 304,
+        },
+        {
+          width: 320,
+          padding: "10px 14px",
+          cardWidth: "304px",
+          bodyWidth: 276,
+        },
+      ]) {
+        await page.setViewportSize({ width, height: 900 });
+        await trigger.press("ArrowDown");
+        await expect(content).toHaveCSS("padding", padding);
+        await expect(content).toHaveCSS("width", cardWidth);
+        await expect(content).toBeInViewport({ ratio: 1 });
+        const body = await content.evaluate((element) => {
+          const inner = element.firstElementChild;
+          return { width: inner?.clientWidth, scrollWidth: inner?.scrollWidth };
+        });
+        expect(body).toEqual({ width: bodyWidth, scrollWidth: bodyWidth });
+        await page.keyboard.press("Escape");
+        await expect(card).toHaveCount(0);
+        await expect(trigger).toBeFocused();
+      }
+    }
+
     await expectNoUnsafeSandboxMutations(baseURL);
   });
 

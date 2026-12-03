@@ -2,16 +2,19 @@
 
 import { useCallback, useContext, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence } from "framer-motion";
 import { useWaveInformationPanel } from "@/components/brain/mobile/WaveInformationPanelContext";
+import { MobilePageContext } from "@/components/mobile-navigation/MobilePageContext";
+import MobileNavigationView from "@/components/mobile-navigation/MobileNavigationView";
 import { AuthContext } from "@/components/auth/Auth";
 import { ReactQueryWrapperContext } from "@/components/react-query-wrapper/ReactQueryWrapper";
 import type { ApiWave } from "@/generated/models/ApiWave";
-import type { WaveGroupType } from "../WaveGroup.types";
+import { WaveGroupType } from "../WaveGroup.types";
 import { useWaveGroupEditButtonsController } from "./buttons/hooks/useWaveGroupEditButtonsController";
 import WaveGroupEditButton from "./buttons/subcomponents/WaveGroupEditButton";
 import WaveGroupChangeDialog from "./WaveGroupChangeDialog";
 import type { ApiCreateGroup } from "@/generated/models/ApiCreateGroup";
-import type { ApiGroupFull } from "@/generated/models/ApiGroupFull";
+import type { ApiGroupDetails } from "@/generated/models/ApiGroupDetails";
 import { useGroupMutations } from "@/hooks/groups/useGroupMutations";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t, type MessageKey } from "@/i18n/messages";
@@ -54,8 +57,16 @@ export default function WaveGroupEditButtons({
     [connectedProfile]
   );
   const groupLabel = t(locale, GROUP_LABEL_KEYS[type]);
+  const title = t(locale, "waves.create.groups.editAccess.title", {
+    groupLabel,
+  });
+  const mobilePage = useContext(MobilePageContext);
+  const layerOverConfiguration =
+    type === WaveGroupType.CHAT && mobilePage?.springMotion === true;
   const panel = useWaveInformationPanel(
-    t(locale, "waves.create.groups.editAccess.title", { groupLabel })
+    title,
+    undefined,
+    layerOverConfiguration ? "modal" : "phone-page"
   );
   const { close: closePanel } = panel;
   const { submit: submitInlineGroup } = useGroupMutations({
@@ -78,7 +89,7 @@ export default function WaveGroupEditButtons({
   }, [closePanel]);
 
   const handleGroupChange = useCallback(
-    async (group: ApiGroupFull | null): Promise<boolean> => {
+    async (group: ApiGroupDetails | null): Promise<boolean> => {
       const skipAuth = skipNextGroupChangeAuthRef.current;
       skipNextGroupChangeAuthRef.current = false;
       const groupId = group?.id ?? null;
@@ -134,7 +145,7 @@ export default function WaveGroupEditButtons({
   );
 
   const handleInlineGroupCreate = useCallback(
-    async (payload: ApiCreateGroup): Promise<ApiGroupFull | null> => {
+    async (payload: ApiCreateGroup): Promise<ApiGroupDetails | null> => {
       const result = await submitInlineGroup({
         payload,
         currentHandle: connectedProfile?.handle ?? null,
@@ -168,12 +179,33 @@ export default function WaveGroupEditButtons({
       defaultIncludedIdentity={defaultIncludedIdentity}
       accessLabel={groupLabel}
       disabled={mutating}
-      embedded={panel.isInSheet}
+      embedded={panel.isInSheet || layerOverConfiguration}
       onClose={handleChangeGroupClose}
       onGroupChange={handleGroupChange}
       onCreateGroup={handleInlineGroupCreate}
     />
   ) : null;
+
+  let editorSurface = editor;
+  if (layerOverConfiguration) {
+    editorSurface = (
+      <AnimatePresence>
+        {editor && (
+          <MobileNavigationView
+            title={title}
+            onBack={handleChangeGroupClose}
+            springMotion
+          >
+            {editor}
+          </MobileNavigationView>
+        )}
+      </AnimatePresence>
+    );
+  } else if (panel.isInSheet) {
+    editorSurface = panel.container
+      ? createPortal(editor, panel.container)
+      : null;
+  }
 
   return (
     <>
@@ -190,9 +222,7 @@ export default function WaveGroupEditButtons({
         expanded={panel.isOpen}
         controls={panel.isInSheet ? panel.contentId : undefined}
       />
-      {panel.isInSheet
-        ? panel.container && createPortal(editor, panel.container)
-        : editor}
+      {editorSurface}
       <SubwaveAccessWarningDialog
         isOpen={subwaveAccessConfirmation.isOpen}
         onDecision={subwaveAccessConfirmation.onDecision}

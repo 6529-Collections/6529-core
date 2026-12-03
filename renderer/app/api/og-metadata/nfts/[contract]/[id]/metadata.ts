@@ -11,13 +11,21 @@ import {
   withOgApiJson,
   type FetchOgApiJson,
   type JsonRecord,
+  type OgApiJsonOptions,
 } from "@/app/api/og-metadata/_lib/apiMetadata";
 import { shortenAddress } from "@/app/api/og-metadata/_lib/imageUtils";
+import type { ApiMemeLabPage } from "@/generated/models/ApiMemeLabPage";
+import { MEME_LABS_ENDPOINT } from "@/services/api/meme-labs";
+import type { Rememe, RememesPage } from "@/services/api/rememes";
 
 const COLLECTIONS = [
   { contract: MEMES_CONTRACT, name: "The Memes", endpoint: "nfts" },
   { contract: GRADIENT_CONTRACT, name: "6529 Gradient", endpoint: "nfts" },
-  { contract: MEMELAB_CONTRACT, name: "Meme Lab", endpoint: "nfts_memelab" },
+  {
+    contract: MEMELAB_CONTRACT,
+    name: "Meme Lab",
+    endpoint: MEME_LABS_ENDPOINT,
+  },
 ];
 const MAX_IMAGE_URL_LENGTH = 8192;
 
@@ -96,7 +104,7 @@ const getRememeMediaImage = (media: unknown): string | null => {
 };
 
 const getRememeImage = (
-  rememe: JsonRecord,
+  rememe: Rememe,
   openSeaData: JsonRecord | null
 ): string | null =>
   text(rememe["s3_image_scaled"], MAX_IMAGE_URL_LENGTH) ??
@@ -110,16 +118,18 @@ async function fetchRememeMetadata(
   id: string,
   fetchMetadata: FetchOgApiJson
 ): Promise<NftCardMetadata | null> {
-  const response = asRecord(await fetchMetadata(["rememes"], { contract, id }));
-  const data = response?.["data"];
+  const response = (await fetchMetadata(["rememes"], {
+    contract,
+    id,
+  })) as RememesPage | null;
+  const data = response?.data;
   const rememe = Array.isArray(data)
-    ? data
-        .map(asRecord)
-        .find(
-          (item) =>
-            text(item?.["contract"])?.toLowerCase() === contract &&
-            String(item?.["id"]) === id
-        )
+    ? data.find(
+        (item) =>
+          asRecord(item) !== null &&
+          text(item.contract)?.toLowerCase() === contract &&
+          String(item.id) === id
+      )
     : null;
   if (rememe === null || rememe === undefined) return null;
   const openSeaData = asRecord(rememe["contract_opensea_data"]);
@@ -173,7 +183,7 @@ export async function fetchNftCardMetadata(
   contract: string,
   id: string,
   signal?: AbortSignal,
-  options: { readonly timeoutMs?: number } = {}
+  options: OgApiJsonOptions = {}
 ): Promise<NftCardMetadata | null> {
   if (!NFT_CONTRACT_PATTERN.test(contract) || !NFT_TOKEN_ID_PATTERN.test(id)) {
     return null;
@@ -195,13 +205,16 @@ export async function fetchNftCardMetadata(
         if (collection === undefined) {
           return fetchRememeMetadata(normalizedContract, id, fetchMetadata);
         }
-        const response = asRecord(
-          await fetchMetadata([collection.endpoint], {
-            contract: collection.contract,
-            id,
-          })
+        const isMemeLab = collection.endpoint === MEME_LABS_ENDPOINT;
+        const response = await fetchMetadata(
+          [collection.endpoint],
+          isMemeLab
+            ? { id: String(Number(id)) }
+            : { contract: collection.contract, id }
         );
-        const data = response?.["data"];
+        const data = isMemeLab
+          ? (response as ApiMemeLabPage | null)?.data
+          : asRecord(response)?.["data"];
         const nft = Array.isArray(data)
           ? data
               .map(asRecord)
@@ -212,6 +225,7 @@ export async function fetchNftCardMetadata(
               )
           : null;
         if (nft === null || nft === undefined) return null;
+        const media = isMemeLab ? asRecord(nft["media"]) : nft;
         return {
           title: text(nft["name"]) ?? `${collection.name} #${id}`,
           artist: text(nft["artist"]),
@@ -219,9 +233,9 @@ export async function fetchNftCardMetadata(
           badge: collection.name,
           displayId: null,
           imageUrl:
-            text(nft["scaled"], MAX_IMAGE_URL_LENGTH) ??
-            text(nft["image"], MAX_IMAGE_URL_LENGTH) ??
-            text(nft["thumbnail"], MAX_IMAGE_URL_LENGTH),
+            text(media?.["scaled"], MAX_IMAGE_URL_LENGTH) ??
+            text(media?.["image"], MAX_IMAGE_URL_LENGTH) ??
+            text(media?.["thumbnail"], MAX_IMAGE_URL_LENGTH),
         };
       },
       options

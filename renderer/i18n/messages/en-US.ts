@@ -402,7 +402,13 @@ const REP_CATEGORY_VALIDATION_MESSAGES = objectMessages(
     tooShort: "Use at least {min} characters.",
     tooLong: "It's {length} characters long — the maximum is {max}.",
     disallowedChars:
-      "These characters can't be used: {chars}. Stick to letters, numbers, spaces and , . ? ! ' ( )",
+      "These characters can't be used: {chars}. Stick to letters A to Z, numbers, spaces and & ' . - _ , ! ? ( )",
+    newNameChars:
+      "These characters can't be used in a new category name: {chars}. Stick to letters A to Z, numbers, spaces and , . ? ! ' ( )",
+    plainLetters:
+      "These letters or numbers can't be used: {chars}. Use plain letters A to Z and numbers 0 to 9, for example n for ñ.",
+    startWith: "Start with a letter or a number.",
+    endsWithSpace: "Remove the space at the end.",
     aiFilterDetails:
       "Rep isn't meant for insults or doxxing, so proposed categories run through an AI filter. If you think it got yours wrong, hop into Brain on 6529.io and let us know — or try rephrasing what you want to say.",
     closeErrorLabel: "Dismiss error",
@@ -625,6 +631,14 @@ const MEMES_QUICK_VOTE_MESSAGES = objectMessages("memes.quickVote", {
 } as const);
 
 const MEMES_SUBMISSION_MESSAGES = objectMessages("memes.submission", {
+  "draft.discardMessage":
+    "Your unfinished Meme Card submission will be deleted from this device.",
+  "draft.storageFailed":
+    "This device couldn’t save your draft. Keep this window open to continue editing.",
+  "draft.removeFailed":
+    "This device couldn’t remove the saved draft. Reopening the form will retry the cleanup.",
+  "draft.readFailed":
+    "This device couldn’t load your saved draft. Try again to continue without replacing it.",
   "agreement.changed":
     "The submission destination or terms changed. Review and agree again to continue. Your artwork draft has been kept.",
   "agreement.reviewRequired":
@@ -640,6 +654,9 @@ const MEMES_SUBMISSION_MESSAGES = objectMessages("memes.submission", {
   "signing.rabbyDescription":
     "May show the message as raw data with “Unknown Signature Type”. Review the message details before signing.",
   "signing.mismatch": "Cancel if the details do not match your submission.",
+  "signing.cancelled": "Signing was cancelled. Nothing was submitted.",
+  "signing.failed":
+    "We couldn’t sign your submission. Nothing was submitted and no fee was charged. Try again.",
   "traits.useNo": "Leave blank to use No",
   "traits.checking": "Checking traits…",
   "traits.checkFailed": "Couldn’t check artwork traits. Try again.",
@@ -648,8 +665,21 @@ const MEMES_SUBMISSION_MESSAGES = objectMessages("memes.submission", {
   "traits.invalidChoice": "Select one of the available choices.",
   "traits.invalidPoints": "Enter a nonzero number from {min} to {max}.",
   "traits.invalidBoolean": "Choose Yes or No.",
+  "media.add": "Add",
+  "media.addLimit": "Add (Max {max})",
+  "media.addSection": "Add {section}",
+  "media.previewTitle": "Preview *",
+  "media.promoVideoTitle": "Promo Video",
+  "media.supportingTitle": "Supporting Media",
+  "media.preview": "Media preview",
+  "media.remove": "Remove media",
+  "media.previewItem": "{section} item {number} preview",
+  "media.removeItem": "Remove {section} item {number}",
   "media.missingUpload": "Select artwork or choose Interactive HTML.",
   "media.missingInteractive": "Enter a valid hash or choose Upload File.",
+  "media.uploadFailed": "Upload failed",
+  "media.uploadFailedRetry": "{name} didn’t upload. Remove it and try again.",
+  "media.uploadFailedWithReason": "{name} didn’t upload. {reason}",
   "media.gifPreview.guide":
     "GIFs get an animated preview in Waves and the leaderboard when each frame has at most {pixels} pixels (for example {exampleWidth} × {exampleHeight}), at most {frames} frames, and at most {totalPixels} pixels across all frames.",
   "media.gifPreview.framePixels":
@@ -712,6 +742,8 @@ const MEMES_SUBMISSION_MESSAGES = objectMessages("memes.submission", {
     "Read-only preview of how your submission may appear in different views.",
   "additionalInfo.description":
     "Complete the following details for distribution and storytelling purposes.",
+  "additionalInfo.uploadsInProgress":
+    "Wait for media uploads to finish before you preview or submit.",
   "documentation.notLinked":
     "Your notes aren't linked to this entry. Find them under My artwork documentation.",
 } as const);
@@ -3144,6 +3176,7 @@ const IDENTITY_FILTER_MESSAGES = objectMessages("identityFilter", {
   open: "Filter by identity",
   placeholder: "Handle, ENS, or wallet address",
   remove: "Remove {identity} from filters",
+  removeTooltip: "Clear",
   "selected.one": "{count} identity selected",
   "selected.other": "{count} identities selected",
   title: "Filter by identity",
@@ -3436,6 +3469,7 @@ const HEADER_SEARCH_MESSAGES = objectMessages("headerSearch", {
 
 const OPEN_DATA_DOWNLOAD_MESSAGES = objectMessages("openData.downloads", {
   pageTitle: "{title} Downloads",
+  "royalties.title": "Royalties",
   loading: "Loading downloads...",
   loadError: "Failed to load community downloads. Please try again.",
   "columns.date": "Date",
@@ -4322,7 +4356,7 @@ export const EN_US_ROOT_MESSAGES = {
   "desktopWalletRequest.title": "Signature request",
   "desktopWalletRequest.transactionTitle": "Transaction",
   "desktopWalletRequest.waiting":
-    "Your browser opened a page to sign with your wallet. Finish there; this waits for two minutes.",
+    "Your browser opened a page to sign with your wallet. Finish there; this waits for five minutes.",
   "desktopWalletRequest.code":
     "Request code {code}. The browser page shows the same code.",
   "desktopWalletRequest.fingerprint":
@@ -4424,7 +4458,7 @@ export const EN_US_ROOT_MESSAGES = {
   "browserConnector.wallet.format.decisionEntry":
     "Submit an entry to a 6529 decision.",
   "browserConnector.wallet.refusal.unknown-typed-data":
-    "This page will not ask your wallet to sign this request: it is a kind of request 6529 Desktop Classic does not send from here. Continue on {site} in your browser instead.",
+    "This page will not ask your wallet to sign this request: it is a kind of request 6529 Desktop Classic does not send from here. Nothing was signed. Continue on {site} in your browser instead.",
   "browserConnector.tx.intro":
     "6529 Desktop Classic asks {address} to send this transaction:",
   "browserConnector.tx.title.delegation.register": "Register a delegation",
@@ -5823,6 +5857,18 @@ export const EN_US_ROOT_MESSAGES = {
     "Couldn't load the original image. You can try again.",
   "drop.media.previewAlt": "Expanded image preview",
   "drop.media.previewUnavailable": "Preview unavailable",
+  "drop.media.linkFallback.tokenTitle": "{marketplace} · Token #{tokenId}",
+  "drop.media.linkFallback.identity": "{chain} · {contract}",
+  "drop.media.linkFallback.chain.ethereum": "Ethereum",
+  "drop.media.linkFallback.linkLabel": "NFT link",
+  "drop.media.linkFallback.openLink": "Open link",
+  "drop.media.linkFallback.openAria": "Open {title}",
+  "drop.media.linkFallback.openExternalAria":
+    "Open {title} (opens in a new tab)",
+  "drop.media.linkFallback.copyLink": "Copy link",
+  "drop.media.linkFallback.linkCopied": "Link copied",
+  "drop.media.linkFallback.copyListing": "Copy listing link",
+  "drop.media.linkFallback.listingCopied": "Listing link copied",
   "drop.media.retryPreview": "Retry preview",
   "drop.media.unavailableGeneric": "Media unavailable",
   "drop.media.loadFailed": "Couldn’t load image.",
@@ -5845,6 +5891,15 @@ export const EN_US_ROOT_MESSAGES = {
   "drop.additionalInfo.mediaAlt": "Additional media {index}",
   "drop.additionalInfo.openPreviewImage": "Open preview image",
   "drop.additionalInfo.openMedia": "Open additional media {index}",
+  "drop.sourceAddress.heading": "Source address",
+  "drop.sourceAddress.description":
+    "Where the artwork file is stored. Copy it to open the file with an Arweave or IPFS tool.",
+  "drop.sourceAddress.copy": "Copy",
+  "drop.sourceAddress.copyLabel": "Copy source address",
+  "drop.sourceAddress.copied": "Source address copied",
+  "drop.sourceAddress.copyUnconfirmed":
+    "Couldn’t confirm the copy. Select the address to copy it.",
+  "drop.sourceAddress.copyFailed": "Couldn’t copy the source address",
   "drop.media.processingFailed": "Image processing failed.",
   "drop.media.processingTimedOut": "Image processing timed out.",
   "media.interactive.untrustedContent": "Untrusted interactive content",
@@ -6017,6 +6072,9 @@ export const EN_US_ROOT_MESSAGES = {
   ...WAVE_VOTE_DETAILS_MESSAGES,
   ...WAVE_DROP_ACTIONS_MESSAGES,
   ...WAVE_PROPOSAL_CARD_MESSAGES,
+  "waves.quorumProposal.progress": "Proposal progress",
+  "waves.quorumProposal.preview": "Preview",
+  "waves.quorumProposal.discardMessage": "Unsaved changes will be lost.",
   ...WAVE_COMPETITION_BADGE_MESSAGES,
   "waves.artistPreview.submissionCategories": "Submission categories",
   "waves.artistPreview.activeSubmissions": "Active Submissions",
