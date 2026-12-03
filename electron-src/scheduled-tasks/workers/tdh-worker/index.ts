@@ -90,7 +90,16 @@ class TDHWorker extends CoreWorker {
     }
     let policy: ConsolidationPolicy;
     try {
-      policy = await loadConsolidationPolicy(data.consolidationSettingsRequest);
+      policy = await loadConsolidationPolicy(
+        data.consolidationSettingsRequest,
+        () =>
+          sendStatusUpdate(parentPort, {
+            update: {
+              status: ScheduledWorkerStatus.RUNNING,
+              message: "Fetching 6529 Chain snapshot",
+            },
+          }),
+      );
     } catch (error) {
       deferWorkerStart(
         parentPort,
@@ -99,6 +108,14 @@ class TDHWorker extends CoreWorker {
           : "Waiting for valid consolidation settings from the selected backend; previous TDH is preserved",
       );
       return;
+    }
+    if (policy.chainSnapshotHeight !== undefined) {
+      sendStatusUpdate(parentPort, {
+        update: {
+          status: ScheduledWorkerStatus.RUNNING,
+          message: "Validating TDH inputs",
+        },
+      });
     }
     const startTime = Time.now();
     // A TDH calculation is rebuilt from scratch after any interruption. Set
@@ -134,6 +151,9 @@ class TDHWorker extends CoreWorker {
         message: `Completed at ${Time.now().toLocaleDateTimeString()} (runtime ${duration}) - TDH Block: ${
           tdhResult.block
         }`,
+        ...(policy.chainSnapshotHeight !== undefined && {
+          action: `6529 Chain snapshot used: block ${policy.chainSnapshotHeight.toLocaleString("en-US")}`,
+        }),
       },
     });
   }

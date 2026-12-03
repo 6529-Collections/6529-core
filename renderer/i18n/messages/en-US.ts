@@ -3126,6 +3126,9 @@ const CORE_TRANSACTION_LOCAL_DATA_MESSAGES = objectMessages(
 );
 
 const CORE_TRANSACTION_MESSAGES = objectMessages("core.transactions", {
+  "legacyDelegation.title": "NFTDelegation (legacy)",
+  "legacyDelegation.description":
+    "Syncs and repairs Ethereum NFT delegation history through the freeze block.",
   "actions.reconcile": "Reconcile",
   "actions.rebuildOwnership": "Rebuild Ownership",
   "actions.resetToBlock": "Reset to Block",

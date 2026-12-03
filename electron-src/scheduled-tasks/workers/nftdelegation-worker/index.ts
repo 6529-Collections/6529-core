@@ -236,6 +236,7 @@ class NFTDelegationWorker extends CoreWorker {
     toBlock: number,
   ) {
     let currentFromBlock = fromBlock;
+    const syncMessage = `Syncing to block ${toBlock.toLocaleString("en-US")}`;
 
     const allDelegations: DelegationEvent[] = [];
     const allConsolidations: ConsolidationEvent[] = [];
@@ -309,7 +310,7 @@ class NFTDelegationWorker extends CoreWorker {
         sendStatusUpdate(parentPort, {
           update: {
             status: ScheduledWorkerStatus.RUNNING,
-            message: `Syncing Blocks [${currentFromBlock}-${nextToBlock}]`,
+            message: syncMessage,
             action,
             statusPercentage: statusPercentage,
           },
