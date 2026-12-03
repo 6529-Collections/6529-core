@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
-import { ChevronLeftIcon } from "@heroicons/react/24/outline";
+import { ChevronLeftIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import {
   animate,
   domAnimation,
@@ -15,10 +15,10 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   BRAIN_RIGHT_SIDEBAR_ENTER_TRANSITION,
@@ -28,10 +28,7 @@ import {
 import SpringNavigationSurface from "./SpringNavigationSurface";
 import MobileWrapperConfirmationDialog from "@/components/mobile-wrapper-dialog/MobileWrapperConfirmationDialog";
 import MobileWrapperDialog from "@/components/mobile-wrapper-dialog/MobileWrapperDialog";
-import {
-  MobilePageContext,
-  type MobilePageNavigation,
-} from "./MobilePageContext";
+import { MobilePageContext, useMobilePageState } from "./MobilePageContext";
 import { useWaveInformation } from "@/contexts/WaveInformationContext";
 import { useMobileFormHistory } from "./useMobileFormHistory";
 import IconButton from "@/components/utils/button/IconButton";
@@ -44,20 +41,25 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useHorizontalSwipe } from "@/hooks/useHorizontalSwipe";
 import { t } from "@/i18n/messages";
 
-function getPanelMotion(reducedMotion: boolean, springMotion: boolean) {
+function getPanelMotion(
+  reducedMotion: boolean,
+  springMotion: boolean,
+  slideFromBottom: boolean
+) {
   const transition = reducedMotion
     ? BRAIN_RIGHT_SIDEBAR_REDUCED_TRANSITION
     : BRAIN_RIGHT_SIDEBAR_ENTER_TRANSITION;
   const exitTransition = reducedMotion
     ? BRAIN_RIGHT_SIDEBAR_REDUCED_TRANSITION
     : BRAIN_RIGHT_SIDEBAR_EXIT_TRANSITION;
+  const offset = slideFromBottom ? { y: "100%" } : { x: "100%" };
   return {
     transition,
     exitTransition,
-    initial: springMotion || reducedMotion ? false : { x: "100%" },
+    initial: springMotion || reducedMotion ? false : offset,
     exit: springMotion
       ? {}
-      : { x: reducedMotion ? 0 : "100%", transition: exitTransition },
+      : { ...(reducedMotion ? {} : offset), transition: exitTransition },
   } as const;
 }
 
@@ -70,6 +72,10 @@ export default function MobileNavigationView({
   pageKey,
   guardDrafts = true,
   springMotion = false,
+  slideFromBottom = false,
+  formDragToClose = false,
+  initialFocusRef,
+  manageHistory = true,
   isOpen = true,
   onAfterLeave,
   formSize = "compact",
@@ -78,7 +84,12 @@ export default function MobileNavigationView({
   readonly onAfterLeave?: (() => void) | undefined;
   readonly formSize?: "compact" | "tall";
   readonly guardDrafts?: boolean;
+  /** Omit a separate browser history entry when the parent owns dismissal. */
+  readonly manageHistory?: boolean;
   readonly springMotion?: boolean;
+  readonly slideFromBottom?: boolean;
+  readonly formDragToClose?: boolean;
+  readonly initialFocusRef?: RefObject<HTMLElement | null> | undefined;
   readonly title: string;
   readonly onBack: () => void;
   readonly children: ReactNode;
@@ -87,49 +98,14 @@ export default function MobileNavigationView({
 }) {
   const parentPage = useContext(MobilePageContext);
   const locale = useBrowserLocale();
-  const drafts = useRef(
-    new Map<string, () => { dirty: boolean; busy: boolean }>()
-  );
-  const [navigationStack, setNavigationState] = useState(
-    new Map<string, MobilePageNavigation>()
-  );
-  const navigation = [...navigationStack.values()].at(-1);
-  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
-  const registerDraft = useCallback(
-    (id: string, read: () => { dirty: boolean; busy: boolean }) => {
-      drafts.current.set(id, read);
-      return () => {
-        drafts.current.delete(id);
-      };
-    },
-    []
-  );
-  const setNavigation = useCallback(
-    (id: string, value: MobilePageNavigation | null) => {
-      setNavigationState((current) => {
-        const next = new Map(current);
-        if (value) next.set(id, value);
-        else next.delete(id);
-        return next;
-      });
-    },
-    []
-  );
-  const pageContext = useMemo(
-    () => ({ registerDraft, setNavigation }),
-    [registerDraft, setNavigation]
-  );
-  const guard = useCallback(
-    (leave: () => void) => {
-      if (!guardDrafts) return false;
-      const states = [...drafts.current.values()].map((read) => read());
-      if (states.some((state) => state.busy)) return true;
-      if (!states.some((state) => state.dirty)) return false;
-      setPendingLeave(() => leave);
-      return true;
-    },
-    [guardDrafts]
-  );
+  const {
+    pageContext,
+    navigation,
+    navigationStack,
+    guard,
+    pendingLeave,
+    setPendingLeave,
+  } = useMobilePageState(guardDrafts, springMotion);
   const registerBackGuard = useWaveInformation()?.registerBackGuard;
   useEffect(
     () =>
@@ -139,15 +115,16 @@ export default function MobileNavigationView({
     [registerBackGuard, guard, presentation, parentPage]
   );
   const title = navigation?.title ?? baseTitle;
+  const leave = navigation?.back ?? onBack;
+  const protectDrafts = navigation?.protectDrafts ?? true;
+  const canDismiss = () => !protectDrafts || !guard(leave);
   const requestBack = () => {
-    const leave = navigation?.back ?? onBack;
-    const protectDrafts = navigation?.protectDrafts ?? true;
-    if (protectDrafts && guard(leave)) return false;
+    if (!canDismiss()) return false;
     leave();
     return true;
   };
   useMobileFormHistory(
-    isOpen && (presentation === "form" || parentPage !== null),
+    manageHistory && isOpen && (presentation === "form" || parentPage !== null),
     requestBack
   );
   const isPresent = useIsPresent();
@@ -178,11 +155,19 @@ export default function MobileNavigationView({
   );
   const [mount, setMount] = useState<HTMLSpanElement | null>(null);
   const viewportRef = useDialogKeyboard(presentation === "page");
-  const panelMotion = getPanelMotion(reducedMotion, springMotion);
+  const panelMotion = getPanelMotion(
+    reducedMotion,
+    springMotion,
+    slideFromBottom
+  );
   const { transition, exitTransition } = panelMotion;
   const onTouchStart = useHorizontalSwipe(
     {
-      enabled: isPresent && presentation === "page" && !springMotion,
+      enabled:
+        isPresent &&
+        presentation === "page" &&
+        !springMotion &&
+        !slideFromBottom,
       direction: 1,
       threshold: 100,
       intentRatio: 1.2,
@@ -238,13 +223,15 @@ export default function MobileNavigationView({
         className="tw-shrink-0 tw-border-x-0 tw-border-b tw-border-t-0 tw-border-solid tw-border-white/[0.06] tw-pt-[env(safe-area-inset-top,0px)]"
       >
         <div className="tw-flex tw-min-h-14 tw-items-center tw-gap-2 tw-px-2 tw-py-1">
-          <IconButton
-            size={44}
-            aria-label={t(locale, "common.back")}
-            onClick={requestBack}
-          >
-            <ChevronLeftIcon className="tw-size-5" aria-hidden="true" />
-          </IconButton>
+          {!slideFromBottom && (
+            <IconButton
+              size={44}
+              aria-label={t(locale, "common.back")}
+              onClick={requestBack}
+            >
+              <ChevronLeftIcon className="tw-size-5" aria-hidden="true" />
+            </IconButton>
+          )}
           <DialogTitle
             key={title}
             ref={focusTitle}
@@ -253,6 +240,15 @@ export default function MobileNavigationView({
           >
             {title}
           </DialogTitle>
+          {slideFromBottom && (
+            <IconButton
+              size={44}
+              aria-label={t(locale, "common.close")}
+              onClick={requestBack}
+            >
+              <XMarkIcon className="tw-size-5" aria-hidden="true" />
+            </IconButton>
+          )}
         </div>
       </header>
       <div className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-overflow-y-auto">
@@ -289,9 +285,11 @@ export default function MobileNavigationView({
             onEscape={requestBack}
             onBack={navigation ? requestBack : undefined}
             onAfterLeave={onAfterLeave}
+            initialFocusRef={initialFocusRef}
             title={title}
             showCloseButton={!navigation}
-            enableDragToClose={false}
+            enableDragToClose={formDragToClose}
+            onBeforeDragClose={formDragToClose ? canDismiss : undefined}
             preserveFocusOnEscape
             tall={isTallForm}
             fixedHeight={isTallForm}

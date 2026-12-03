@@ -20,6 +20,7 @@ import {
   type ResolvedTooltipPlacement,
   type TooltipCoordinates,
   type TooltipPlacement,
+  type TooltipAlignment,
 } from "./tooltipPositioning";
 import { useTooltipReposition } from "./useTooltipReposition";
 import { getHoverCardTabExitTarget } from "./hoverCardFocus";
@@ -29,6 +30,7 @@ interface HoverCardProps {
   readonly content: React.ReactNode;
   readonly ariaLabel: string;
   readonly placement?: TooltipPlacement | undefined;
+  readonly alignment?: TooltipAlignment | undefined;
   readonly delayShow?: number | undefined;
   readonly delayHide?: number | undefined;
   readonly disabled?: boolean | undefined;
@@ -40,6 +42,7 @@ interface HoverCardProps {
   readonly stopClickPropagation?: boolean | undefined;
   readonly triggerDisplay?: CSSProperties["display"] | undefined;
   readonly contentStyle?: CSSProperties | undefined;
+  readonly contentClassName?: string | undefined;
 }
 /**
  * Show nonmodal details on hover or explicit activation. Disclosure triggers
@@ -51,6 +54,7 @@ export default function HoverCard({
   content,
   ariaLabel,
   placement = "top",
+  alignment = "center",
   delayShow = 700,
   delayHide = 0,
   disabled = false,
@@ -62,6 +66,7 @@ export default function HoverCard({
   stopClickPropagation = false,
   triggerDisplay = "contents",
   contentStyle,
+  contentClassName,
 }: HoverCardProps) {
   const [isVisible, setIsVisible] = useState(false);
   const [position, setPosition] = useState<TooltipCoordinates>({ x: 0, y: 0 });
@@ -107,12 +112,13 @@ export default function HoverCard({
       tooltipRect: measureTooltipSize(cardRef.current),
       placement,
       offset,
+      alignment,
     });
 
     setPosition(layout.position);
     setArrowPosition(layout.arrowPosition);
     setActualPlacement(layout.placement);
-  }, [offset, placement, resolveTriggerNode]);
+  }, [alignment, offset, placement, resolveTriggerNode]);
 
   const cancelShowTimer = useCallback(() => {
     if (showTimer.current !== undefined) {
@@ -521,7 +527,7 @@ export default function HoverCard({
         onMouseLeave={handleTriggerMouseLeave}
         onFocus={handleTriggerFocus}
         onBlur={handleTriggerBlur}
-        onKeyDown={handleTriggerKeyDown}
+        onKeyDown={disabled ? undefined : handleTriggerKeyDown}
         onClick={handleTriggerClick}
       >
         {children}
@@ -553,10 +559,13 @@ export default function HoverCard({
               onBlur={handleCardBlur}
             >
               <div
-                className={joinTooltipClassNames(
-                  styles["tooltipContent"],
-                  "tw-overflow-hidden tw-rounded-xl"
-                )}
+                className={
+                  contentClassName ??
+                  joinTooltipClassNames(
+                    styles["tooltipContent"],
+                    "tw-overflow-hidden tw-rounded-xl"
+                  )
+                }
                 style={contentStyle}
               >
                 {content}

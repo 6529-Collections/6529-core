@@ -27,7 +27,14 @@ export default function WaveInformationSheet({
   readonly onClose: () => void;
 }) {
   const locale = useBrowserLocale();
-  const isPhone = useMediaQuery(PHONE_WAVES_LAYOUT_QUERY);
+  const phoneViewport = useMediaQuery(PHONE_WAVES_LAYOUT_QUERY);
+  const [retainedLayout, setRetainedLayout] = useState<boolean | null>(null);
+  const isPhone = retainedLayout ?? phoneViewport;
+  const retainLayout = useCallback(() => {
+    // Swapping the dialog root remounts its editors and can discard their drafts.
+    setRetainedLayout(isPhone);
+    return () => setRetainedLayout(null);
+  }, [isPhone]);
   const information = useWaveInformation();
   const [tab, setTab] = useState(information?.request?.tab ?? SidebarTab.ABOUT);
   const [mode, setMode] = useState(Mode.CONTENT);
@@ -59,6 +66,7 @@ export default function WaveInformationSheet({
             container,
             open: information.openSubview,
             back: information.back,
+            retainLayout,
             prepareNavigation: (destination: string) =>
               information.prepareNavigation(
                 destination,
@@ -67,7 +75,7 @@ export default function WaveInformationSheet({
               ),
           }
         : null,
-    [information, contentId, container, tab, isPhone]
+    [information, contentId, container, tab, isPhone, retainLayout]
   );
   const title =
     subviewOpen && information?.request?.viewTitle
@@ -92,7 +100,7 @@ export default function WaveInformationSheet({
         id={contentId}
         ref={setContainer}
         hidden={!subviewOpen}
-        className="tw-min-h-0 tw-flex-1 tw-py-4"
+        className="tw-min-h-0 tw-flex-1 tw-py-4 has-[[data-wave-access-dialog]]:tw-flex has-[[data-wave-access-dialog]]:tw-flex-col has-[[data-wave-access-dialog]]:tw-overflow-hidden has-[[data-wave-access-dialog]]:tw-py-0"
       />
     </WaveInformationPanelContext.Provider>
   );
