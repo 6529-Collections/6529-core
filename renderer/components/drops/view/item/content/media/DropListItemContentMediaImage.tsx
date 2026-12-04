@@ -29,6 +29,7 @@ import {
 } from "./ImageMediaModal";
 import type { MediaLoadStrategy } from "./mediaLoadStrategy";
 import { useMediaActions } from "./useMediaActions";
+import { rememberMediaAspectRatio } from "./mediaAspectRatioCache";
 import { useLocalImagePreviewSource } from "./LocalImagePreviewContext";
 import { ImageQualityToggle } from "./ImageQualityToggle";
 import {
@@ -531,7 +532,17 @@ function DropListItemContentMediaImageContent({
                   alt={videoAlt}
                   fillContainer={!intrinsicHeight}
                   objectPosition={resolvedObjectPosition}
-                  onLoad={handleImageLoad}
+                  onLoad={() => {
+                    const video = videoRef.current;
+                    if (video) {
+                      rememberMediaAspectRatio(
+                        src,
+                        video.videoWidth,
+                        video.videoHeight
+                      );
+                    }
+                    handleImageLoad();
+                  }}
                   onError={handleVideoError}
                   onPlayingChange={setVideoPlaying}
                 />
