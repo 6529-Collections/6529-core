@@ -492,7 +492,9 @@ describe("BrowserWalletRequestPanel: 6529 Network", () => {
       screen.queryByRole("link", { name: /^Continue on / })
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Tell 6529 Desktop and close" })
+      screen.getByRole("button", {
+        name: "Tell 6529 Desktop Classic and close",
+      })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Sign in wallet" })
@@ -905,7 +907,9 @@ describe("BrowserWalletRequestPanel: 6529 Network", () => {
       screen.queryByRole("link", { name: /^Continue on / })
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Tell 6529 Desktop and close" })
+      screen.getByRole("button", {
+        name: "Tell 6529 Desktop Classic and close",
+      })
     ).toBeInTheDocument();
   });
 
