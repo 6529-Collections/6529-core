@@ -3126,9 +3126,12 @@ const CORE_TRANSACTION_LOCAL_DATA_MESSAGES = objectMessages(
 );
 
 const CORE_TRANSACTION_MESSAGES = objectMessages("core.transactions", {
-  "legacyDelegation.title": "NFTDelegation (legacy)",
-  "legacyDelegation.description":
-    "Syncs and repairs Ethereum NFT delegation history through the freeze block.",
+  "delegationSnapshot.title": "NFTDelegation snapshot",
+  "delegationSnapshot.description":
+    "Restores Ethereum NFT delegation and consolidation data from the bundled snapshot at block 26,517,182.",
+  "delegationSnapshot.failed": "Import failed",
+  "delegationSnapshot.retry": "Retry import",
+  "delegationSnapshot.retryError": "Could not retry the snapshot import.",
   "actions.reconcile": "Reconcile",
   "actions.rebuildOwnership": "Rebuild Ownership",
   "actions.resetToBlock": "Reset to Block",
