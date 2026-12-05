@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DataSource } from "typeorm";
@@ -61,10 +61,12 @@ const syncNativeDelegations = (
 import { DelegationStateReader } from "./delegation-registration-expiry";
 import { retryReplayTransaction } from "./replay-transaction";
 import { repairStagedDelegationsAtFreeze } from "./delegation-freeze-repair";
+import { restoreFrozenDelegationSnapshot } from "./delegation-freeze-snapshot";
 import {
   DELEGATION_ALL_ADDRESS,
   DELEGATION_CONTRACT,
   NATIVE_DELEGATION_INDEX_VERSION,
+  NFT_DELEGATION_FREEZE_BLOCK,
 } from "../../../../electron-constants";
 
 async function resolveFixtureGroups(db: DataSource, block: number) {
@@ -156,6 +158,11 @@ const scan = (
   ],
 });
 
+const frozenSnapshotFile = join(
+  __dirname,
+  "../../../../config/nftdelegation-ethereum-26517182.json.gz",
+);
+
 describe("native delegation persistence and resumable atomic replay", () => {
   let db: DataSource;
   let temporaryDirectory: string | undefined;
@@ -214,6 +221,123 @@ describe("native delegation persistence and resumable atomic replay", () => {
       rmSync(temporaryDirectory, { recursive: true, force: true });
       temporaryDirectory = undefined;
     }
+  });
+
+  it("publishes the bundled freeze over post-freeze state and skips a verified second run", async () => {
+    const laterBlock = NFT_DELEGATION_FREEZE_BLOCK + 100;
+    await db.getRepository(NFTDelegationBlock).update(1, {
+      block: laterBlock,
+      block_hash: "old-checkpoint",
+      index_version: NATIVE_DELEGATION_INDEX_VERSION,
+    });
+    await prepareNativeDelegationReplay(db);
+    await db.getRepository(NFTDelegationRecoveryPoint).insert({
+      block: laterBlock,
+      block_hash: "old-checkpoint",
+      state: "{}",
+    });
+
+    assert.equal(
+      await restoreFrozenDelegationSnapshot(db, undefined, frozenSnapshotFile),
+      true,
+    );
+    const frozen = await db
+      .getRepository(NFTDelegationBlock)
+      .findOneByOrFail({ id: 1 });
+    assert.equal(frozen.block, NFT_DELEGATION_FREEZE_BLOCK);
+    assert.equal(
+      frozen.block_hash,
+      "0xec5cead25cdcdf79c35f98abd8d34fcec0b1f0d1f5c6eeadcd917c57f9afaf0f",
+    );
+    assert.equal(frozen.index_version, NATIVE_DELEGATION_INDEX_VERSION);
+    assert.equal(await db.getRepository(Consolidation).count(), 1458);
+    assert.equal(await db.getRepository(Delegation).count(), 1683);
+    assert.equal(
+      await db.getRepository(NativeDelegationRegistration).count(),
+      1684,
+    );
+    assert.equal(
+      await db.getRepository(Consolidation).existsBy({ wallet1: "old" }),
+      false,
+    );
+    assert.equal(await db.getRepository(NFTDelegationReplayBlock).count(), 0);
+    assert.equal(await db.getRepository(NFTDelegationRecoveryPoint).count(), 0);
+    const transactionBlock = db.getRepository(TransactionBlock);
+    assert.equal(
+      (await transactionBlock.findOneByOrFail({ id: 1 }))
+        .tdh_needs_recalculation,
+      true,
+    );
+
+    await transactionBlock.update(1, { tdh_needs_recalculation: false });
+    assert.equal(
+      await restoreFrozenDelegationSnapshot(db, undefined, "unused.gz"),
+      false,
+    );
+    assert.equal(
+      (await transactionBlock.findOneByOrFail({ id: 1 }))
+        .tdh_needs_recalculation,
+      false,
+    );
+  });
+
+  it("rejects corrupted snapshot bytes and preserves the existing delegation checkpoint", async () => {
+    temporaryDirectory = mkdtempSync(join(tmpdir(), "classic-invalid-freeze-"));
+    const file = join(temporaryDirectory, "snapshot.gz");
+    writeFileSync(file, "corrupted snapshot");
+
+    await assert.rejects(
+      restoreFrozenDelegationSnapshot(db, undefined, file),
+      /checksum mismatch/,
+    );
+    assert.equal(
+      (await db.getRepository(NFTDelegationBlock).findOneByOrFail({ id: 1 }))
+        .block,
+      10,
+    );
+    assert.equal(
+      await db.getRepository(Consolidation).existsBy({ wallet1: "old" }),
+      true,
+    );
+  });
+
+  it("rolls back the snapshot import if publishing its checkpoint fails", async () => {
+    await prepareNativeDelegationReplay(db);
+    const replay = await db
+      .getRepository(NFTDelegationReplayBlock)
+      .findOneByOrFail({ id: 1 });
+    await db.query(`CREATE TRIGGER reject_freeze BEFORE UPDATE ON nft_delegation_blocks
+      WHEN NEW.block = ${NFT_DELEGATION_FREEZE_BLOCK}
+      BEGIN SELECT RAISE(ABORT, 'test checkpoint failure'); END`);
+
+    await assert.rejects(
+      restoreFrozenDelegationSnapshot(db, undefined, frozenSnapshotFile),
+      /test checkpoint failure/,
+    );
+    assert.equal(
+      (await db.getRepository(NFTDelegationBlock).findOneByOrFail({ id: 1 }))
+        .block,
+      10,
+    );
+    assert.deepEqual(
+      await db
+        .getRepository(NFTDelegationReplayBlock)
+        .findOneByOrFail({ id: 1 }),
+      replay,
+    );
+    assert.equal(
+      await db.getRepository(Consolidation).existsBy({ wallet1: "old" }),
+      true,
+    );
+    assert.equal(
+      await db.getRepository(ReplayNativeDelegationRegistration).count(),
+      0,
+    );
+    assert.equal(
+      (await db.getRepository(TransactionBlock).findOneByOrFail({ id: 1 }))
+        .tdh_needs_recalculation,
+      false,
+    );
   });
 
   it("repairs a later checkpoint with shared historical windows and shuffled logs", async () => {
