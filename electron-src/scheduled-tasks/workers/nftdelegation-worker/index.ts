@@ -1,6 +1,6 @@
 import {
   completeTdhConsolidations,
-  getPendingTdhConsolidations,
+  getPendingPartialTdhConsolidations,
 } from "../../../db/tdh-recalculation";
 import { loadConsolidationPolicy } from "../tdh-worker/consolidation-policy";
 import { parentPort, workerData } from "worker_threads";
@@ -110,10 +110,11 @@ class NFTDelegationWorker extends CoreWorker {
       !data.consolidationSettingsRequest?.chainConfigurationError;
     let pending: PendingTdhConsolidations | null = null;
     if (handlesLegacyConsolidations) {
-      pending = await getPendingTdhConsolidations(this.getDb().manager);
-      if (pending && !imported) {
+      const manager = this.getDb().manager;
+      pending = await getPendingPartialTdhConsolidations(manager);
+      if (pending) {
         await this.reconsolidateWallets(pending);
-        pending = await getPendingTdhConsolidations(this.getDb().manager);
+        pending = await getPendingPartialTdhConsolidations(manager);
       }
     }
 

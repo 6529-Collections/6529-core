@@ -80,15 +80,18 @@ accepting its expiry. The ledger retains same-block entries and full uint256
 token IDs. The legacy projection still uses its existing key and token range.
 
 The next TDH run rebuilds all wallet and group results after the upgrade. Classic
-continues to display the previous result until TDH finishes. Once the Ethereum
-delegation snapshot is ready, select **Recalculate TDH Now** to start the
-recalculation before the daily schedule.
+continues to display the previous result until TDH finishes. Any queued legacy
+wallet recalculations wait for that full run. Once the Ethereum delegation
+snapshot is ready, select **Recalculate TDH Now** to start the recalculation
+before the daily schedule.
 
 ## RPC and storage limits
 
-The bundled freeze import reads from the installed app and its local database.
-Ethereum archive access was used during snapshot generation. The Transactions
-worker still uses the selected Ethereum RPC for its own logs and block headers.
+Select an active Ethereum RPC provider in **ETH Transactions → Providers List**
+to start the snapshot worker. The import itself reads from the installed app
+and its local database. Archive access was used to generate the bundle, and a
+standard Ethereum RPC provider is sufficient for the installed app. The
+Transactions worker uses the selected provider for its own logs and block headers.
 
 Core preserves backend #2151's representation: all-token scope stores token zero;
 false/zero values are written explicitly; zero or beyond-safe-integer expiry maps

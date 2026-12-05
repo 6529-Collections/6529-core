@@ -23,6 +23,7 @@ import {
 import { TransactionBlock } from "../../../db/entities/ITransaction";
 import {
   completeTdhConsolidations,
+  getPendingPartialTdhConsolidations,
   getPendingTdhConsolidations,
   needsTdhRecalculation,
 } from "../../../db/tdh-recalculation";
@@ -278,6 +279,36 @@ describe("native delegation persistence and resumable atomic replay", () => {
       (await transactionBlock.findOneByOrFail({ id: 1 }))
         .tdh_needs_recalculation,
       false,
+    );
+  });
+
+  it("leaves queued consolidations for full TDH after restoring the snapshot", async () => {
+    await persistNftDelegations(db, 100, 2000, scan());
+    const pending = await getPendingTdhConsolidations(db.manager);
+    assert.deepEqual(pending?.wallets, ["a", "b"]);
+    assert.deepEqual(
+      await getPendingPartialTdhConsolidations(db.manager),
+      pending,
+    );
+
+    await restoreFrozenDelegationSnapshot(db, undefined, frozenSnapshotFile);
+    assert.equal(
+      await restoreFrozenDelegationSnapshot(db, undefined, "unused.gz"),
+      false,
+    );
+    assert.equal(await getPendingPartialTdhConsolidations(db.manager), null);
+    assert.deepEqual(await getPendingTdhConsolidations(db.manager), pending);
+
+    const transactionBlock = db.getRepository(TransactionBlock);
+    await transactionBlock.update(1, {
+      tdh_needs_recalculation: false,
+      tdh_run_incomplete: true,
+    });
+    assert.equal(await getPendingPartialTdhConsolidations(db.manager), null);
+    await transactionBlock.update(1, { tdh_run_incomplete: false });
+    assert.deepEqual(
+      await getPendingPartialTdhConsolidations(db.manager),
+      pending,
     );
   });
 
