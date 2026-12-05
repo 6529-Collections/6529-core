@@ -45,7 +45,7 @@ export enum ScheduledWorkerNames {
 
 export enum ScheduledWorkerDisplay {
   TRANSACTIONS_WORKER = "Transactions",
-  NFT_DELEGATION_WORKER = "NFTDelegation",
+  NFT_DELEGATION_WORKER = "Ethereum delegation snapshot",
   NFTS_WORKER = "NFTs",
   TDH_WORKER = "TDH",
 }

@@ -89,8 +89,7 @@ class NFTDelegationWorker extends CoreWorker {
       sendStatusUpdate(parentPort, {
         update: {
           status: ScheduledWorkerStatus.COMPLETED,
-          message:
-            "Delegation replay reset; run NFTDelegation to restore the frozen index",
+          message: "Delegation snapshot marked for reimport",
         },
       });
       return;
@@ -101,7 +100,7 @@ class NFTDelegationWorker extends CoreWorker {
         sendStatusUpdate(parentPort, {
           update: {
             status: ScheduledWorkerStatus.RUNNING,
-            message: "Repairing delegation history",
+            message: "Importing",
             ...(waiting && { action: "Waiting for database" }),
           },
         }),

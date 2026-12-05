@@ -17,6 +17,15 @@ Classic links after upgrading. The `core6529://` scheme belongs to the new
 6529 Desktop app. For browser Connect Device on staging, use a Classic
 Staging build configured for the test backend.
 
+## Ethereum delegation snapshot
+
+Classic automatically imports its bundled Ethereum delegation and consolidation
+snapshot when the local index needs it. In **ETH Transactions → App Workers**,
+expand **Ethereum delegation snapshot** below **NFTs** to see logs or retry a
+failed import. The collapsed row shows the import status and the freeze block
+once ready. TDH fetches its own finalized 6529 Chain snapshot during calculation.
+[Snapshot and TDH details](ops/docs/native-four-wallet-consolidation.md#ethereum-delegation-snapshot)
+
 ## Native notification previews
 
 Desktop notifications on Windows, macOS, and Linux show readable plain text

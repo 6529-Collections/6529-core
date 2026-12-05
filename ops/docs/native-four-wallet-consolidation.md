@@ -16,22 +16,23 @@ revocation filter and oversized-token state-read placeholder fixes, preserving
 parity with Core for manager rows and same-block expiry resolution. This change requires no renderer subtree sync or desktop
 version change.
 
-## Ethereum NFTDelegation freeze
+## Ethereum delegation snapshot
 
-**ETH Transactions > App Workers > NFTDelegation (legacy)** appears below NFTs
-and starts collapsed. Its header shows **Repairing delegation history** during
-import and **Frozen at block 26,517,182** after publication. Expand the card to
-access **Logs** and **Advanced Options**.
+The **Ethereum delegation snapshot** row appears below **NFTs** in
+**ETH Transactions → App Workers** and starts collapsed. The row shows
+**Importing** while loading the snapshot and **Frozen at block 26,517,182**
+once it is ready. Expand the row for **Logs**. If the row shows **Import failed**,
+expand it to see the error and select **Retry import**.
 
-The first worker run on a fresh install or an out-of-date index restores the
-bundled snapshot. Core skips the import when the saved index matches the freeze
-block, hash, and index version and has no unfinished replay. **Run Now** checks
-that checkpoint again. **Reset** marks the index unready and clears replay
-progress, so the next run restores the snapshot. With 6529 Chain disabled,
-pending legacy reconsolidation can also keep retries active.
+The worker automatically restores the bundled snapshot on a fresh install or
+when it finds an out-of-date index. Core skips the import when the saved index
+matches the freeze block, hash, and index version and has no unfinished replay.
+With 6529 Chain disabled, pending legacy reconsolidation may still need a later run.
 
-For TDH blocks at or after the freeze, NFTDelegation only needs to reach
-26,517,182. The Transactions worker still needs to reach the TDH Ethereum block.
+For TDH blocks at or after the freeze, the Ethereum delegation snapshot supplies
+the required checkpoint at 26,517,182. The Transactions worker still needs to
+reach the TDH Ethereum block. TDH fetches the finalized 6529 Chain snapshot
+during its own run and reports that snapshot on the TDH card.
 
 ## Legacy Ethereum grouping contract
 
@@ -78,10 +79,10 @@ scope against archived contract state at the canonical freeze hash before
 accepting its expiry. The ledger retains same-block entries and full uint256
 token IDs. The legacy projection still uses its existing key and token range.
 
-The ordinary scheduled/manual TDH run rebuilds all wallet/group results after
-upgrade. Existing displayed TDH can remain stale until that run; operators can
-manually start TDH after replay rather than wait for its daily schedule. If
-NFTDelegation is disabled, enable or manually run it to perform the upgrade.
+The next TDH run rebuilds all wallet and group results after the upgrade. Classic
+continues to display the previous result until TDH finishes. Once the Ethereum
+delegation snapshot is ready, select **Recalculate TDH Now** to start the
+recalculation before the daily schedule.
 
 ## RPC and storage limits
 

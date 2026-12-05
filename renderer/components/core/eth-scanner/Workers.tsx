@@ -24,7 +24,6 @@ import {
 } from "@/electron";
 import useIsMobileScreen from "@/hooks/isMobileScreen";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
-import { formatPercent } from "@/i18n/format";
 import { t } from "@/i18n/messages";
 import {
   ScheduledWorkerNames,
@@ -32,7 +31,7 @@ import {
   TRANSACTIONS_START_BLOCK,
 } from "@/shared/types";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Tooltip } from "react-tooltip";
 import NftLocalData from "./NftLocalData";
 import { RPCProvider } from "./RpcProviders";
@@ -156,7 +155,7 @@ export function WorkerCards({
   readonly rpcProviders: RPCProvider[];
   readonly tasks: Task[];
 }) {
-  const legacyDelegation = tasks.find(
+  const delegationSnapshot = tasks.find(
     (task) => task.namespace === ScheduledWorkerNames.NFT_DELEGATION_WORKER
   );
   return (
@@ -171,10 +170,10 @@ export function WorkerCards({
             .map((task) => (
               <WorkerCard key={task.namespace} task={task} />
             ))}
-          {legacyDelegation && (
-            <WorkerCard
-              key={legacyDelegation.namespace}
-              task={legacyDelegation}
+          {delegationSnapshot && (
+            <DelegationSnapshotCard
+              key={delegationSnapshot.namespace}
+              task={delegationSnapshot}
             />
           )}
         </>
@@ -185,30 +184,39 @@ export function WorkerCards({
   );
 }
 
-function LegacyDelegationCard({
-  task,
-  isActive,
-  children,
-}: {
-  readonly task: Task;
-  readonly isActive: boolean;
-  readonly children: ReactNode;
-}) {
+function DelegationSnapshotCard({ task }: { readonly task: Task }) {
   const locale = useBrowserLocale();
-  const progress =
-    task.status?.status === ScheduledWorkerStatus.RUNNING
-      ? task.status.statusPercentage
-      : undefined;
+  const { showToast } = useToast();
+  const [retrying, setRetrying] = useState(false);
+  const isActive =
+    task.status?.status === ScheduledWorkerStatus.STARTING ||
+    task.status?.status === ScheduledWorkerStatus.RUNNING;
+  const hasFailed = task.status?.status === ScheduledWorkerStatus.ERROR;
+
+  async function retryImport() {
+    setRetrying(true);
+    try {
+      const result = await manualStartWorker(task.namespace);
+      showToast(result.data, result.error ? "error" : "success");
+    } catch {
+      showToast(
+        t(locale, "core.transactions.delegationSnapshot.retryError"),
+        "error"
+      );
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   return (
-    <details className="tw-group tw-overflow-hidden tw-rounded-xl tw-bg-iron-950 tw-ring-1 tw-ring-inset tw-ring-iron-800">
+    <details className="tw-group tw-mb-4 tw-overflow-hidden tw-rounded-xl tw-bg-iron-950 tw-ring-1 tw-ring-inset tw-ring-iron-800">
       <summary className="tw-flex tw-cursor-pointer tw-list-none tw-flex-wrap tw-items-center tw-justify-between tw-gap-x-4 tw-gap-y-2 tw-rounded-xl tw-px-5 tw-py-3 focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-inset focus-visible:tw-ring-iron-500 desktop-hover:hover:tw-bg-iron-900 [&::-webkit-details-marker]:tw-hidden">
         <span className="tw-flex tw-min-w-0 tw-items-center tw-gap-2 tw-font-semibold tw-text-white">
           <ChevronRightIcon
             aria-hidden="true"
             className="tw-size-4 tw-shrink-0 tw-transition-transform group-open:tw-rotate-90 motion-reduce:tw-transition-none"
           />
-          {t(locale, "core.transactions.legacyDelegation.title")}
+          {t(locale, "core.transactions.delegationSnapshot.title")}
         </span>
         <span className="tw-flex tw-min-w-0 tw-flex-wrap tw-items-center tw-gap-2 tw-text-sm tw-text-iron-400 [overflow-wrap:anywhere]">
           {isActive && (
@@ -216,24 +224,38 @@ function LegacyDelegationCard({
               <CircleLoader size={CircleLoaderSize.SMALL} />
             </span>
           )}
-          <span role="status">{task.status?.message}</span>
-          {progress !== undefined && Number.isFinite(progress) && (
-            <span className="tw-tabular-nums">
-              {formatPercent(locale, Math.floor(progress * 100) / 10_000, 2)}
-            </span>
-          )}
+          <span role="status">
+            {hasFailed
+              ? t(locale, "core.transactions.delegationSnapshot.failed")
+              : task.status?.message}
+          </span>
         </span>
       </summary>
       <div className="tw-border-t tw-border-iron-800 tw-px-5 tw-pb-5 tw-pt-3">
         <p className="tw-m-0 tw-text-sm tw-text-iron-400">
-          {t(locale, "core.transactions.legacyDelegation.description")}
+          {t(locale, "core.transactions.delegationSnapshot.description")}
         </p>
         {task.status?.action && (
           <p className="tw-mb-0 tw-mt-1 tw-text-sm tw-text-iron-400">
             {task.status.action}
           </p>
         )}
-        {children}
+        {hasFailed && (
+          <div className="tw-mt-3">
+            <p className="tw-mb-3 tw-text-sm tw-text-iron-400 [overflow-wrap:anywhere]">
+              {task.status?.message}
+            </p>
+            <WorkerActionButton
+              disabled={retrying}
+              onClick={() => void retryImport()}
+            >
+              {t(locale, "core.transactions.delegationSnapshot.retry")}
+            </WorkerActionButton>
+          </div>
+        )}
+        <div className="tw-mt-3">
+          <LogsViewer filePath={task.logFile} />
+        </div>
       </div>
     </details>
   );
@@ -621,13 +643,7 @@ export function WorkerCard({
 
   return (
     <div className="tw-pb-4">
-      {task.namespace === ScheduledWorkerNames.NFT_DELEGATION_WORKER ? (
-        <LegacyDelegationCard task={task} isActive={isWorkerActive}>
-          {workerTools}
-        </LegacyDelegationCard>
-      ) : (
-        workerPanel
-      )}
+      {workerPanel}
       {task.namespace === ScheduledWorkerNames.TRANSACTIONS_WORKER && (
         <>
           <ReconcileTransactionsConfirm
