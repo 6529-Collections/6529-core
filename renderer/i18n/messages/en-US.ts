@@ -3126,7 +3126,7 @@ const CORE_TRANSACTION_LOCAL_DATA_MESSAGES = objectMessages(
 );
 
 const CORE_TRANSACTION_MESSAGES = objectMessages("core.transactions", {
-  "delegationSnapshot.title": "Ethereum delegation snapshot",
+  "delegationSnapshot.title": "NFTDelegation snapshot",
   "delegationSnapshot.description":
     "Restores Ethereum NFT delegation and consolidation data from the bundled snapshot at block 26,517,182.",
   "delegationSnapshot.failed": "Import failed",

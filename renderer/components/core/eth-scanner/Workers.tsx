@@ -254,7 +254,7 @@ function DelegationSnapshotCard({ task }: { readonly task: Task }) {
           </div>
         )}
         <div className="tw-mt-3">
-          <LogsViewer filePath={task.logFile} />
+          <LogsViewer filePath={task.logFile} compactTrigger />
         </div>
       </div>
     </details>

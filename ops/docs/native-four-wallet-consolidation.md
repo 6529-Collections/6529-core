@@ -16,9 +16,9 @@ revocation filter and oversized-token state-read placeholder fixes, preserving
 parity with Core for manager rows and same-block expiry resolution. This change requires no renderer subtree sync or desktop
 version change.
 
-## Ethereum delegation snapshot
+## NFTDelegation snapshot
 
-The **Ethereum delegation snapshot** row appears below **NFTs** in
+The **NFTDelegation snapshot** row appears below **NFTs** in
 **ETH Transactions → App Workers** and starts collapsed. The row shows
 **Importing** while loading the snapshot and **Frozen at block 26,517,182**
 once it is ready. Expand the row for **Logs**. If the row shows **Import failed**,
