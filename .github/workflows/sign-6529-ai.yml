@@ -90,7 +90,20 @@
 #   app, gets an entitlement: the other 6529 AI programs are compiled ahead of
 #   time (Rust, and C++ with Metal shaders that Apple's own compiler service
 #   builds for the GPU), Kubo is Go, and nothing loads another team's
-#   library. Any other program or library in the app is refused.
+#   library. Any other program or library in the app is refused, but for
+#   the MLX engine's:
+#     Contents/Resources/6529-ai/engines/mlx/...         io.6529.ai.mlx.<path>
+#   From 0.1.0-rc.10 the app carries MLX, which runs chat models on Apple
+#   silicon, as a folder: a Python runtime (bin/python3 and
+#   lib/libpython3.12.dylib) and the extension modules and libraries of the
+#   Python packages it runs, mlx's own among them, 36 Mach-O files in all.
+#   Each Mach-O file under engines/mlx/ is signed as the programs above
+#   are: arm64 alone, the hardened runtime, a secure timestamp and no
+#   entitlement, under an identifier made from its path under engines/mlx/,
+#   each / as a dot and any character but a letter, a digit, a dot, - or _
+#   as -. Signed by the same Developer ID, they pass the hardened runtime's
+#   library validation when Python loads them. An app with engines/mlx/
+#   must hold the program engines/mlx/bin/python3.
 #   The app may also carry the sessions' guest, as data, by path:
 #     Contents/Resources/6529-ai/guest/Image             the guest's Linux kernel
 #     Contents/Resources/6529-ai/guest/rootfs.ext4       the guest's root file system
@@ -354,6 +367,11 @@ jobs:
           known=("$tree/bin/6529-ai" "$tree/bin/6529-ai-cli" "$tree/engines/llama-server" "$tree/engines/whisper-server"
             "$tree/engines/sd-server" "$tree/kubo/ipfs" "$tree/bin/6529-ai-vm")
           is_known() { local k; for k in "${known[@]}"; do [ "$k" = "$1" ] && return 0; done; return 1; }
+          # The MLX engine's folder: every Mach-O file under it, each with
+          # an identifier made from its path there.
+          mlx="$tree/engines/mlx"
+          is_mlx() { case "$1" in "$mlx"/*) return 0 ;; esac; return 1; }
+          mlx_id() { printf 'io.6529.ai.mlx.%s' "$(printf '%s' "${1#"$mlx"/}" | tr '/' '.' | LC_ALL=C sed 's/[^A-Za-z0-9._-]/-/g')"; }
           # The sessions' guest, data by path: never a program, never signed.
           data=("$tree/guest/Image" "$tree/guest/rootfs.ext4" "$tree/guest/manifest.txt")
           is_data() { local k; for k in "${data[@]}"; do [ "$k" = "$1" ] && return 0; done; return 1; }
@@ -400,14 +418,23 @@ jobs:
             [ "$(lipo -archs "$f")" = arm64 ] || { echo "::error::$rel is not an arm64 program ($(lipo -archs "$f"))"; exit 1; }
             # The app's program is signed with the app, below.
             [ "$rel" = "$APP_EXE" ] && continue
-            is_known "$rel" || { echo "::error::$rel is a program this workflow does not know ($desc); refusing to sign it"; exit 1; }
+            # programs.txt holds one line per program, its fields separated by tabs.
+            case "$rel" in *$'\t'* | *$'\n'*) echo "::error::a program's path holds a tab or a line break"; exit 1 ;; esac
             if [ "$rel" = "$vm" ]; then
               printf '%s\tio.6529.ai.vm\tvirtualization\n' "$rel" >> "$RUNNER_TEMP/programs.txt"
-            else
+            elif is_known "$rel"; then
               printf '%s\tio.6529.ai.%s\t-\n' "$rel" "$(basename "$rel")" >> "$RUNNER_TEMP/programs.txt"
+            elif is_mlx "$rel"; then
+              printf '%s\t%s\t-\n' "$rel" "$(mlx_id "$rel")" >> "$RUNNER_TEMP/programs.txt"
+            else
+              echo "::error::$rel is a program this workflow does not know ($desc); refusing to sign it"; exit 1
             fi
           done < <(find "$APP" -type f -print0)
           listed=$(cut -f1 "$RUNNER_TEMP/programs.txt")
+          if [ -e "$APP/$mlx" ]; then
+            grep -qxF "$mlx/bin/python3" <<< "$listed" || { echo "::error::the app has $mlx but no $mlx/bin/python3 program"; exit 1; }
+            echo "the MLX engine: $(grep -c "^$mlx/" <<< "$listed") programs and libraries under $mlx"
+          fi
           for p in "${known[@]}"; do
             grep -qxF "$p" <<< "$listed" || { echo "::error::the app has no $p"; exit 1; }
           done
