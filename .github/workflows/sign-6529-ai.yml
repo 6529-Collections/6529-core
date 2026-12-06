@@ -90,7 +90,23 @@
 #   app, gets an entitlement: the other 6529 AI programs are compiled ahead of
 #   time (Rust, and C++ with Metal shaders that Apple's own compiler service
 #   builds for the GPU), Kubo is Go, and nothing loads another team's
-#   library. Any other program or library in the app is refused.
+#   library. Any other program or library in the app is refused, but for
+#   the MLX engine's:
+#     Contents/Resources/6529-ai/engines/mlx/...         io.6529.ai.mlx.<path>
+#   From 0.1.0-rc.10 the app carries MLX, which runs chat models on Apple
+#   silicon, as a folder: a Python runtime (bin/python3 and
+#   lib/libpython3.12.dylib) and the extension modules and libraries of the
+#   Python packages it runs, mlx's own among them, 36 Mach-O files in all.
+#   The macOS job lists the 36 by path. Each is signed as the programs
+#   above are: arm64 alone, the hardened runtime, a secure timestamp and no
+#   entitlement, under an identifier made from its path under engines/mlx/,
+#   each / as a dot and any character but a letter, a digit, a dot, - or _
+#   as -. Only bin/python3 may be a program; the others must be libraries
+#   or bundles. A Mach-O file under engines/mlx/ that the list doesn't name
+#   is refused, and so is an app with engines/mlx/ that lacks one it names,
+#   or two programs that would share an identifier. Signed by the same
+#   Developer ID, they pass the hardened runtime's library validation when
+#   Python loads them.
 #   The app may also carry the sessions' guest, as data, by path:
 #     Contents/Resources/6529-ai/guest/Image             the guest's Linux kernel
 #     Contents/Resources/6529-ai/guest/rootfs.ext4       the guest's root file system
@@ -354,6 +370,41 @@ jobs:
           known=("$tree/bin/6529-ai" "$tree/bin/6529-ai-cli" "$tree/engines/llama-server" "$tree/engines/whisper-server"
             "$tree/engines/sd-server" "$tree/kubo/ipfs" "$tree/bin/6529-ai-vm")
           is_known() { local k; for k in "${known[@]}"; do [ "$k" = "$1" ] && return 0; done; return 1; }
+          # The MLX engine's Mach-O files, by path under engines/mlx/: Python's
+          # runtime and the libraries of the wheels 6529-ai's pins/mlx.tsv
+          # pins, as its build installs them. Each gets an identifier made
+          # from its path. A Mach-O file under engines/mlx/ that this list
+          # doesn't name is refused, and so is a listed one that is missing:
+          # a change to the wheels changes this list, here.
+          mlx="$tree/engines/mlx"
+          sp=lib/python3.12/site-packages
+          mlx_files=(bin/python3 lib/libpython3.12.dylib
+            lib/python3.12/lib-dynload/_crypt.cpython-312-darwin.so lib/python3.12/lib-dynload/_dbm.cpython-312-darwin.so
+            $sp/google/_upb/_message.abi3.so $sp/hf_xet/hf_xet.abi3.so $sp/kernels/_rust.abi3.so
+            $sp/markupsafe/_speedups.cpython-312-darwin.so
+            $sp/mlx/core.cpython-312-darwin.so $sp/mlx/lib/libjaccl.dylib $sp/mlx/lib/libmlx.dylib
+            $sp/numpy/_core/_multiarray_tests.cpython-312-darwin.so $sp/numpy/_core/_multiarray_umath.cpython-312-darwin.so
+            $sp/numpy/_core/_operand_flag_tests.cpython-312-darwin.so $sp/numpy/_core/_rational_tests.cpython-312-darwin.so
+            $sp/numpy/_core/_simd.cpython-312-darwin.so $sp/numpy/_core/_struct_ufunc_tests.cpython-312-darwin.so
+            $sp/numpy/_core/_umath_tests.cpython-312-darwin.so $sp/numpy/fft/_pocketfft_umath.cpython-312-darwin.so
+            $sp/numpy/linalg/_umath_linalg.cpython-312-darwin.so $sp/numpy/linalg/lapack_lite.cpython-312-darwin.so
+            $sp/numpy/random/_bounded_integers.cpython-312-darwin.so $sp/numpy/random/_common.cpython-312-darwin.so
+            $sp/numpy/random/_generator.cpython-312-darwin.so $sp/numpy/random/_mt19937.cpython-312-darwin.so
+            $sp/numpy/random/_pcg64.cpython-312-darwin.so $sp/numpy/random/_philox.cpython-312-darwin.so
+            $sp/numpy/random/_sfc64.cpython-312-darwin.so $sp/numpy/random/bit_generator.cpython-312-darwin.so
+            $sp/numpy/random/mtrand.cpython-312-darwin.so $sp/pydantic_core/_pydantic_core.cpython-312-darwin.so
+            $sp/regex/_regex.cpython-312-darwin.so $sp/safetensors/_safetensors_rust.abi3.so
+            $sp/sentencepiece/_sentencepiece.cpython-312-darwin.so $sp/tokenizers/tokenizers.abi3.so
+            $sp/yaml/_yaml.cpython-312-darwin.so)
+          [ "${#mlx_files[@]}" = 36 ] || { echo "::error::the list of MLX files has ${#mlx_files[@]} entries, not 36"; exit 1; }
+          is_mlx() { local k; for k in "${mlx_files[@]}"; do [ "$mlx/$k" = "$1" ] && return 0; done; return 1; }
+          mlx_id() { printf 'io.6529.ai.mlx.%s' "$(printf '%s' "${1#"$mlx"/}" | tr '/' '.' | LC_ALL=C sed 's/[^A-Za-z0-9._-]/-/g')"; }
+          # Only bin/python3 is a program; every other MLX file is a library
+          # or a bundle Python loads.
+          mlx_kind_ok() { # REL DESC
+            if [ "$1" = "$mlx/bin/python3" ]; then [[ "$2" == "Mach-O 64-bit executable arm64"* ]]
+            else [[ "$2" == "Mach-O 64-bit dynamically linked shared library arm64"* || "$2" == "Mach-O 64-bit bundle arm64"* ]]; fi
+          }
           # The sessions' guest, data by path: never a program, never signed.
           data=("$tree/guest/Image" "$tree/guest/rootfs.ext4" "$tree/guest/manifest.txt")
           is_data() { local k; for k in "${data[@]}"; do [ "$k" = "$1" ] && return 0; done; return 1; }
@@ -400,14 +451,30 @@ jobs:
             [ "$(lipo -archs "$f")" = arm64 ] || { echo "::error::$rel is not an arm64 program ($(lipo -archs "$f"))"; exit 1; }
             # The app's program is signed with the app, below.
             [ "$rel" = "$APP_EXE" ] && continue
-            is_known "$rel" || { echo "::error::$rel is a program this workflow does not know ($desc); refusing to sign it"; exit 1; }
+            # programs.txt holds one line per program, its fields separated by tabs.
+            case "$rel" in *$'\t'* | *$'\n'*) echo "::error::a program's path holds a tab or a line break"; exit 1 ;; esac
             if [ "$rel" = "$vm" ]; then
               printf '%s\tio.6529.ai.vm\tvirtualization\n' "$rel" >> "$RUNNER_TEMP/programs.txt"
-            else
+            elif is_known "$rel"; then
               printf '%s\tio.6529.ai.%s\t-\n' "$rel" "$(basename "$rel")" >> "$RUNNER_TEMP/programs.txt"
+            elif is_mlx "$rel"; then
+              mlx_kind_ok "$rel" "$desc" || { echo "::error::$rel is $desc, not the kind of file this workflow signs there"; exit 1; }
+              printf '%s\t%s\t-\n' "$rel" "$(mlx_id "$rel")" >> "$RUNNER_TEMP/programs.txt"
+            else
+              echo "::error::$rel is a program this workflow does not know ($desc); refusing to sign it"; exit 1
             fi
           done < <(find "$APP" -type f -print0)
           listed=$(cut -f1 "$RUNNER_TEMP/programs.txt")
+          if [ -e "$APP/$mlx" ]; then
+            for k in "${mlx_files[@]}"; do
+              grep -qxF "$mlx/$k" <<< "$listed" || { echo "::error::the app has $mlx but no $mlx/$k"; exit 1; }
+            done
+            echo "the MLX engine: $(grep -c "^$mlx/" <<< "$listed") programs and libraries under $mlx"
+          fi
+          # Two files under one identifier would each satisfy a requirement
+          # that names it.
+          dups=$(cut -f2 "$RUNNER_TEMP/programs.txt" | LC_ALL=C sort | uniq -d)
+          [ -z "$dups" ] || { echo "::error::two programs would share an identifier: $dups"; exit 1; }
           for p in "${known[@]}"; do
             grep -qxF "$p" <<< "$listed" || { echo "::error::the app has no $p"; exit 1; }
           done
