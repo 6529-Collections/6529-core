@@ -79,23 +79,40 @@ export async function createKeystoreJson(
   return json;
 }
 
+/** The file calls `writePrivateFile` makes, so tests can check their order. */
+export interface PrivateFileSystem {
+  open(
+    filePath: string,
+    flags: string,
+    mode: number,
+  ): Promise<{
+    chmod(mode: number): Promise<void>;
+    writeFile(contents: string, encoding: "utf8"): Promise<void>;
+    sync(): Promise<void>;
+    close(): Promise<void>;
+  }>;
+}
+
 /**
  * Writes `contents` to `filePath` readable by its owner only on macOS and
- * Linux (0600, also when the file already existed). On Windows the file
- * takes the folder's permissions, normally the user's own.
+ * Linux (0600). The mode is set before anything is written, also when the
+ * file already existed with a wider mode. On Windows the file takes the
+ * folder's permissions, normally the user's own.
  */
 export async function writePrivateFile(
   filePath: string,
   contents: string,
+  platform: NodeJS.Platform = process.platform,
+  files: PrivateFileSystem = fs,
 ): Promise<void> {
-  const handle = await fs.open(filePath, "w", 0o600);
+  const handle = await files.open(filePath, "w", 0o600);
   try {
+    if (platform !== "win32") await handle.chmod(0o600);
     await handle.writeFile(contents, "utf8");
     await handle.sync();
   } finally {
     await handle.close();
   }
-  if (process.platform !== "win32") await fs.chmod(filePath, 0o600);
 }
 
 export interface KeystoreExportSteps {

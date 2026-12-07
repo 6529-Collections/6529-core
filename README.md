@@ -222,8 +222,10 @@ says so in a notice and lets seed-wallet users take their keys out.
   characters, typed twice). The main process checks the wallet password, shows
   a native warning and Save dialog, then writes a Web3 Secret Storage v3 file
   (scrypt N=2^17, r=8, p=1; aes-128-ctr; lowercase `crypto`, no `x-ethers`),
-  checked by decrypting it again, with mode 0600 under geth's
-  `UTC--<time>--<address>.json` name. The renderer receives only the file name.
+  checked by decrypting it again, under geth's `UTC--<time>--<address>.json`
+  name. On macOS and Linux the file gets mode 0600 before anything is written
+  to it; on Windows it takes the folder's permissions. The renderer receives
+  only the file name.
 - **Recovery phrase.** Shown once in a dialog after the wallet password and the
   native warning: no copy button, copy/cut/drag/context menu blocked, closed
   with **Done** after confirming the words were written down.

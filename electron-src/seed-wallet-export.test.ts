@@ -24,6 +24,8 @@ import {
   exportSeedWalletKeystore,
   keystoreFileName,
   type KeystoreExportSteps,
+  type PrivateFileSystem,
+  writePrivateFile,
 } from "./seed-wallet-export";
 import { SeedWalletSession } from "./seed-wallet-session";
 
@@ -379,8 +381,47 @@ describe("exportSeedWalletKeystore", () => {
 });
 
 describe("writePrivateFile", () => {
+  function recordingFiles() {
+    const calls: string[] = [];
+    const files: PrivateFileSystem = {
+      open: async (_filePath, flags, mode) => {
+        calls.push(`open ${flags} ${mode.toString(8)}`);
+        return {
+          chmod: async (value) => {
+            calls.push(`chmod ${value.toString(8)}`);
+          },
+          writeFile: async () => {
+            calls.push("write");
+          },
+          sync: async () => {
+            calls.push("sync");
+          },
+          close: async () => {
+            calls.push("close");
+          },
+        };
+      },
+    };
+    return { calls, files };
+  }
+
+  it("narrows the mode before writing on macOS and Linux", async () => {
+    for (const platform of ["darwin", "linux"] as const) {
+      const { calls, files } = recordingFiles();
+      await writePrivateFile("keystore.json", "{}", platform, files);
+      assert.deepEqual(calls, ["open w 600", "chmod 600", "write", "sync", "close"]);
+    }
+  });
+
+  it("leaves Windows permissions to the folder", async () => {
+    const { calls, files } = recordingFiles();
+    await writePrivateFile("keystore.json", "{}", "win32", files);
+    assert.deepEqual(calls, ["open w 600", "write", "sync", "close"]);
+  });
+
+  // Runs on macOS and Linux (the Linux pull-request build and the macOS
+  // release build run these tests); Windows has no POSIX modes.
   it("writes the file readable by its owner only", { skip: process.platform === "win32" }, async () => {
-    const { writePrivateFile } = await import("./seed-wallet-export");
     const dir = tempDir();
     const target = path.join(dir, "keystore.json");
     try {
