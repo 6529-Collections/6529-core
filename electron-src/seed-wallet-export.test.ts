@@ -381,17 +381,37 @@ describe("exportSeedWalletKeystore", () => {
 });
 
 describe("writePrivateFile", () => {
-  function recordingFiles() {
+  const USER = 501;
+
+  function errno(code: string): Error {
+    return Object.assign(new Error(code), { code });
+  }
+
+  function recordingFiles(
+    options: {
+      exists?: boolean;
+      chmodError?: string;
+      owner?: number;
+      writeError?: string;
+    } = {},
+  ) {
     const calls: string[] = [];
     const files: PrivateFileSystem = {
       open: async (_filePath, flags, mode) => {
         calls.push(`open ${flags} ${mode.toString(8)}`);
+        if (flags === "wx" && options.exists) throw errno("EEXIST");
         return {
           chmod: async (value) => {
             calls.push(`chmod ${value.toString(8)}`);
+            if (options.chmodError) throw errno(options.chmodError);
+          },
+          stat: async () => {
+            calls.push("stat");
+            return { uid: options.owner ?? USER };
           },
           writeFile: async () => {
             calls.push("write");
+            if (options.writeError) throw errno(options.writeError);
           },
           sync: async () => {
             calls.push("sync");
@@ -401,6 +421,9 @@ describe("writePrivateFile", () => {
           },
         };
       },
+      unlink: async () => {
+        calls.push("unlink");
+      },
     };
     return { calls, files };
   }
@@ -408,15 +431,74 @@ describe("writePrivateFile", () => {
   it("narrows the mode before writing on macOS and Linux", async () => {
     for (const platform of ["darwin", "linux"] as const) {
       const { calls, files } = recordingFiles();
-      await writePrivateFile("keystore.json", "{}", platform, files);
-      assert.deepEqual(calls, ["open w 600", "chmod 600", "write", "sync", "close"]);
+      await writePrivateFile("keystore.json", "{}", { platform, files, uid: USER });
+      assert.deepEqual(calls, ["open wx 600", "chmod 600", "write", "sync", "close"]);
     }
+  });
+
+  it("narrows the mode of an existing file before overwriting it", async () => {
+    const { calls, files } = recordingFiles({ exists: true });
+    await writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER });
+    assert.deepEqual(calls, [
+      "open wx 600",
+      "open w 600",
+      "chmod 600",
+      "write",
+      "sync",
+      "close",
+    ]);
   });
 
   it("leaves Windows permissions to the folder", async () => {
     const { calls, files } = recordingFiles();
-    await writePrivateFile("keystore.json", "{}", "win32", files);
-    assert.deepEqual(calls, ["open w 600", "write", "sync", "close"]);
+    await writePrivateFile("keystore.json", "{}", { platform: "win32", files });
+    assert.deepEqual(calls, ["open wx 600", "write", "sync", "close"]);
+  });
+
+  it("saves to a file system without Unix modes, such as a FAT or exFAT USB stick", async () => {
+    for (const chmodError of ["EPERM", "ENOTSUP", "EINVAL"]) {
+      const { calls, files } = recordingFiles({ chmodError });
+      await writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER });
+      assert.ok(calls.includes("write"), `${chmodError}: written`);
+      assert.ok(!calls.includes("unlink"), `${chmodError}: kept`);
+    }
+  });
+
+  it("does not write into someone else's file that refuses the mode change", async () => {
+    const { calls, files } = recordingFiles({
+      exists: true,
+      chmodError: "EPERM",
+      owner: USER + 1,
+    });
+    await assert.rejects(
+      writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER }),
+      /EPERM/,
+    );
+    assert.deepEqual(calls, ["open wx 600", "open w 600", "chmod 600", "stat", "close"]);
+  });
+
+  it("removes a file it created when the write fails, and keeps a file that was there before", async () => {
+    const fresh = recordingFiles({ writeError: "ENOSPC" });
+    await assert.rejects(
+      writePrivateFile("keystore.json", "{}", { platform: "linux", files: fresh.files, uid: USER }),
+      /ENOSPC/,
+    );
+    assert.deepEqual(fresh.calls.slice(-2), ["close", "unlink"]);
+
+    const failedMode = recordingFiles({ chmodError: "EACCES" });
+    await assert.rejects(
+      writePrivateFile("keystore.json", "{}", { platform: "darwin", files: failedMode.files, uid: USER }),
+      /EACCES/,
+    );
+    assert.ok(!failedMode.calls.includes("write"));
+    assert.deepEqual(failedMode.calls.slice(-2), ["close", "unlink"]);
+
+    const existing = recordingFiles({ exists: true, writeError: "ENOSPC" });
+    await assert.rejects(
+      writePrivateFile("keystore.json", "{}", { platform: "linux", files: existing.files, uid: USER }),
+      /ENOSPC/,
+    );
+    assert.ok(!existing.calls.includes("unlink"));
   });
 
   // Runs on macOS and Linux (the Linux pull-request build and the macOS

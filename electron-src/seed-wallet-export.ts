@@ -79,39 +79,92 @@ export async function createKeystoreJson(
   return json;
 }
 
-/** The file calls `writePrivateFile` makes, so tests can check their order. */
+/** The calls `writePrivateFile` makes on an open file. */
+export interface PrivateFileHandle {
+  chmod(mode: number): Promise<void>;
+  stat(): Promise<{ readonly uid: number }>;
+  writeFile(contents: string, encoding: "utf8"): Promise<void>;
+  sync(): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** The file system calls `writePrivateFile` makes, so tests can check them. */
 export interface PrivateFileSystem {
-  open(
-    filePath: string,
-    flags: string,
-    mode: number,
-  ): Promise<{
-    chmod(mode: number): Promise<void>;
-    writeFile(contents: string, encoding: "utf8"): Promise<void>;
-    sync(): Promise<void>;
-    close(): Promise<void>;
-  }>;
+  open(filePath: string, flags: string, mode: number): Promise<PrivateFileHandle>;
+  unlink(filePath: string): Promise<void>;
+}
+
+export interface PrivateFileOptions {
+  readonly platform?: NodeJS.Platform;
+  readonly files?: PrivateFileSystem;
+  /** The current user's id (macOS and Linux). */
+  readonly uid?: number;
+}
+
+function errorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return undefined;
+  }
+  return typeof error.code === "string" ? error.code : undefined;
+}
+
+/**
+ * Sets 0600 on an open file. A file system without Unix modes, such as a FAT
+ * or exFAT USB stick on Linux, refuses; the file then keeps the mode the
+ * mount gives it. EPERM counts as that refusal only for a file this user
+ * owns: for someone else's file it stops the write.
+ */
+async function narrowMode(
+  handle: PrivateFileHandle,
+  uid: number | undefined,
+): Promise<void> {
+  try {
+    await handle.chmod(0o600);
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ENOTSUP" || code === "EINVAL") return;
+    if (code === "EPERM" && uid !== undefined && (await handle.stat()).uid === uid) {
+      return;
+    }
+    throw error;
+  }
 }
 
 /**
  * Writes `contents` to `filePath` readable by its owner only on macOS and
- * Linux (0600). The mode is set before anything is written, also when the
- * file already existed with a wider mode. On Windows the file takes the
- * folder's permissions, normally the user's own.
+ * Linux (0600) where the file system supports it. The mode is set before
+ * anything is written, also when the file already existed with a wider
+ * mode. On Windows the file takes the folder's permissions, normally the
+ * user's own. When the write fails, a file this call created is removed.
  */
 export async function writePrivateFile(
   filePath: string,
   contents: string,
-  platform: NodeJS.Platform = process.platform,
-  files: PrivateFileSystem = fs,
+  options: PrivateFileOptions = {},
 ): Promise<void> {
-  const handle = await files.open(filePath, "w", 0o600);
+  const platform = options.platform ?? process.platform;
+  const files = options.files ?? fs;
+  const uid = options.uid ?? process.getuid?.();
+  let created = true;
+  let handle: PrivateFileHandle;
   try {
-    if (platform !== "win32") await handle.chmod(0o600);
-    await handle.writeFile(contents, "utf8");
-    await handle.sync();
-  } finally {
-    await handle.close();
+    handle = await files.open(filePath, "wx", 0o600);
+  } catch (error) {
+    if (errorCode(error) !== "EEXIST") throw error;
+    created = false;
+    handle = await files.open(filePath, "w", 0o600);
+  }
+  try {
+    try {
+      if (platform !== "win32") await narrowMode(handle, uid);
+      await handle.writeFile(contents, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    if (created) await files.unlink(filePath).catch(() => undefined);
+    throw error;
   }
 }
 
