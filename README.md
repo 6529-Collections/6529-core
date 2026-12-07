@@ -224,9 +224,10 @@ says so in a notice and lets seed-wallet users take their keys out.
   (scrypt N=2^17, r=8, p=1; aes-128-ctr; lowercase `crypto`, no `x-ethers`),
   checked by decrypting it again, under geth's `UTC--<time>--<address>.json`
   name. On macOS and Linux the file gets mode 0600 before anything is written
-  to it; on Windows, and on drives without Unix modes such as FAT or exFAT USB
-  sticks, it takes the folder's or the drive's permissions. If the write
-  fails, a file the save created is removed. The renderer receives only the
+  to it; on Windows, and on drives that do not keep Unix modes (FAT or exFAT
+  USB sticks, network shares), it takes the folder's or the drive's
+  permissions. A file being replaced is emptied only after its mode is set. If
+  the save fails, a file it created is removed. The renderer receives only the
   file name.
 - **Recovery phrase and private key.** Each is shown once in its own dialog
   after the wallet password and the native warning, with copy/cut/drag/context

@@ -409,6 +409,9 @@ describe("writePrivateFile", () => {
             calls.push("stat");
             return { uid: options.owner ?? USER };
           },
+          truncate: async (length) => {
+            calls.push(`truncate ${length}`);
+          },
           writeFile: async () => {
             calls.push("write");
             if (options.writeError) throw errno(options.writeError);
@@ -436,13 +439,14 @@ describe("writePrivateFile", () => {
     }
   });
 
-  it("narrows the mode of an existing file before overwriting it", async () => {
+  it("narrows the mode of an existing file before emptying and overwriting it", async () => {
     const { calls, files } = recordingFiles({ exists: true });
     await writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER });
     assert.deepEqual(calls, [
       "open wx 600",
-      "open w 600",
+      "open r+ 600",
       "chmod 600",
+      "truncate 0",
       "write",
       "sync",
       "close",
@@ -455,26 +459,42 @@ describe("writePrivateFile", () => {
     assert.deepEqual(calls, ["open wx 600", "write", "sync", "close"]);
   });
 
-  it("saves to a file system without Unix modes, such as a FAT or exFAT USB stick", async () => {
+  it("saves to a file system that refuses mode changes, for a file this user owns", async () => {
     for (const chmodError of ["EPERM", "ENOTSUP", "EINVAL"]) {
       const { calls, files } = recordingFiles({ chmodError });
       await writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER });
+      assert.ok(calls.includes("stat"), `${chmodError}: owner checked`);
       assert.ok(calls.includes("write"), `${chmodError}: written`);
       assert.ok(!calls.includes("unlink"), `${chmodError}: kept`);
     }
   });
 
-  it("does not write into someone else's file that refuses the mode change", async () => {
-    const { calls, files } = recordingFiles({
-      exists: true,
-      chmodError: "EPERM",
-      owner: USER + 1,
-    });
+  it("leaves someone else's file whole when it refuses the mode change", async () => {
+    for (const chmodError of ["EPERM", "ENOTSUP", "EINVAL"]) {
+      const { calls, files } = recordingFiles({
+        exists: true,
+        chmodError,
+        owner: USER + 1,
+      });
+      await assert.rejects(
+        writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER }),
+        new RegExp(chmodError),
+      );
+      assert.deepEqual(
+        calls,
+        ["open wx 600", "open r+ 600", "chmod 600", "stat", "close"],
+        `${chmodError}: not emptied, not written, not removed`,
+      );
+    }
+  });
+
+  it("removes a new file whose owner check fails", async () => {
+    const { calls, files } = recordingFiles({ chmodError: "EPERM", owner: USER + 1 });
     await assert.rejects(
       writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER }),
       /EPERM/,
     );
-    assert.deepEqual(calls, ["open wx 600", "open w 600", "chmod 600", "stat", "close"]);
+    assert.deepEqual(calls, ["open wx 600", "chmod 600", "stat", "close", "unlink"]);
   });
 
   it("removes a file it created when the write fails, and keeps a file that was there before", async () => {
@@ -499,6 +519,18 @@ describe("writePrivateFile", () => {
       /ENOSPC/,
     );
     assert.ok(!existing.calls.includes("unlink"));
+  });
+
+  it("replaces a longer existing file completely", async () => {
+    const dir = tempDir();
+    const target = path.join(dir, "keystore.json");
+    try {
+      fs.writeFileSync(target, "x".repeat(4096));
+      await writePrivateFile(target, "{}");
+      assert.equal(fs.readFileSync(target, "utf8"), "{}");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   // Runs on macOS and Linux (the Linux pull-request build and the macOS

@@ -83,6 +83,7 @@ export async function createKeystoreJson(
 export interface PrivateFileHandle {
   chmod(mode: number): Promise<void>;
   stat(): Promise<{ readonly uid: number }>;
+  truncate(length: number): Promise<void>;
   writeFile(contents: string, encoding: "utf8"): Promise<void>;
   sync(): Promise<void>;
   close(): Promise<void>;
@@ -108,11 +109,15 @@ function errorCode(error: unknown): string | undefined {
   return typeof error.code === "string" ? error.code : undefined;
 }
 
+/** Codes a file system gives when it cannot store a mode change. */
+const MODE_REFUSALS = new Set(["EPERM", "ENOTSUP", "EINVAL"]);
+
 /**
- * Sets 0600 on an open file. A file system without Unix modes, such as a FAT
- * or exFAT USB stick on Linux, refuses; the file then keeps the mode the
- * mount gives it. EPERM counts as that refusal only for a file this user
- * owns: for someone else's file it stops the write.
+ * Sets 0600 on an open file. Some file systems refuse a mode change, such
+ * as CIFS network shares, ntfs-3g and other FUSE mounts (the kernel FAT and
+ * exFAT drivers usually accept it and keep the mount's mode). A refusal on a
+ * file this user owns lets the save go on with the mode the file system
+ * gives; on someone else's file it stops the save.
  */
 async function narrowMode(
   handle: PrivateFileHandle,
@@ -121,9 +126,8 @@ async function narrowMode(
   try {
     await handle.chmod(0o600);
   } catch (error) {
-    const code = errorCode(error);
-    if (code === "ENOTSUP" || code === "EINVAL") return;
-    if (code === "EPERM" && uid !== undefined && (await handle.stat()).uid === uid) {
+    const refused = MODE_REFUSALS.has(errorCode(error) ?? "");
+    if (refused && uid !== undefined && (await handle.stat()).uid === uid) {
       return;
     }
     throw error;
@@ -133,9 +137,10 @@ async function narrowMode(
 /**
  * Writes `contents` to `filePath` readable by its owner only on macOS and
  * Linux (0600) where the file system supports it. The mode is set before
- * anything is written, also when the file already existed with a wider
- * mode. On Windows the file takes the folder's permissions, normally the
- * user's own. When the write fails, a file this call created is removed.
+ * anything is written. An existing file is opened without emptying it, and
+ * emptied only after its mode is set, so a refusal leaves it as it was. On
+ * Windows the file takes the folder's permissions, normally the user's own.
+ * When the save fails, a file this call created is removed.
  */
 export async function writePrivateFile(
   filePath: string,
@@ -152,11 +157,12 @@ export async function writePrivateFile(
   } catch (error) {
     if (errorCode(error) !== "EEXIST") throw error;
     created = false;
-    handle = await files.open(filePath, "w", 0o600);
+    handle = await files.open(filePath, "r+", 0o600);
   }
   try {
     try {
       if (platform !== "win32") await narrowMode(handle, uid);
+      if (!created) await handle.truncate(0);
       await handle.writeFile(contents, "utf8");
       await handle.sync();
     } finally {
