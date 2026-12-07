@@ -15,10 +15,14 @@ on:
       defer_update_feed:
         type: boolean
         default: false
+      phase:
+        type: string
+        default: all
 
 jobs:
   build-mac-arm64:
     name: ${{ inputs.should_run && 'Build & Sign (arm64)' || 'Skipped' }}
+    if: inputs.phase == 'all' || inputs.phase == 'arm64'
     runs-on: macos-latest
 
     env:
@@ -152,7 +156,7 @@ jobs:
 
   build-mac-x64:
     name: ${{ inputs.should_run && 'Build & Sign (x64)' || 'Skipped' }}
-    if: ${{ inputs.env == 'Production' }}
+    if: inputs.env == 'Production' && (inputs.phase == 'all' || inputs.phase == 'x64')
     runs-on: macos-latest
 
     env:
@@ -281,7 +285,10 @@ jobs:
   merge-and-publish:
     name: Merge & Publish latest-mac.yml
     needs: [build-mac-arm64, build-mac-x64]
-    if: ${{ inputs.should_run && inputs.env == 'Production' }}
+    if: >-
+      !cancelled() && inputs.should_run && inputs.env == 'Production' &&
+      (inputs.phase == 'prepare-manifest' ||
+       (inputs.phase == 'all' && needs.build-mac-arm64.result == 'success' && needs.build-mac-x64.result == 'success'))
     runs-on: macos-latest
 
     steps:

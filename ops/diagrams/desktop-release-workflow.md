@@ -11,7 +11,7 @@ flowchart LR
     accDescr: Build All runs Mac, Windows, and Linux. Staging publishes each platform separately and Production waits for all three. MacOS, Windows, and Linux publish individually. Sign Windows signs existing ZIPs. Publish and Invalidate CloudFront are Production-only.
     Run["Choose a flow"] --> All["Build All"]
     All -->|Staging| StageAll["Build all three in parallel<br/>Publish each update feed as its platform succeeds"]
-    All -->|Production| ProdAll["Build all three in parallel<br/>Verify all uploads, then publish the update feeds<br/>Finish with pages, mirrors, and HTML cache invalidation"]
+    All -->|Production| ProdAll["Build all targets in parallel<br/>Stop remaining builds if one fails<br/>Verify all uploads, then publish the update feeds"]
     Run --> Mac["MacOS"] --> MacUpdate["Build, sign, and notarize<br/>Upload Mac installers and update feed"]
     Run --> Win["Windows"] --> WinUpdate["Build unsigned ZIPs and sign installers<br/>Upload Windows installers and update feed"]
     Run --> Sign["Sign Windows"] --> SignUpdate["Sign existing unsigned ZIPs from S3<br/>Upload Windows installers and update feed"]
@@ -30,21 +30,26 @@ feed, while **Invalidate CloudFront** uses the version entered at dispatch.
 ```mermaid
 flowchart TD
     accTitle: Classic Production Build All
-    accDescr: Mac, Windows, and Linux build in parallel. The update feeds advance only after all three jobs pass and their uploads are verified. Download pages and mirrors follow in a separate job.
-    Start["Production · Build All"] --> Mac["macOS · build, sign, notarize, upload"]
+    accDescr: Apple silicon, Intel Mac, Windows, and Linux build in parallel. A failed build cancels the remaining builds. All builds and their uploads must pass verification before the update feeds advance.
+    Start["Production · Build All"] --> MacArm["macOS Apple silicon · build, sign, notarize"]
+    Start --> MacIntel["macOS Intel · build, sign, notarize"]
     Start --> Windows["Windows · build, sign, upload"]
     Start --> Linux["Linux · build and upload"]
-    Mac --> Gate{"All three jobs passed and uploads verified?"}
-    Windows --> Gate
-    Linux --> Gate
-    Gate -->|No| Previous["Previous update feeds stay live"]
-    Gate -->|Yes| Update["Back up and advance all three update feeds"]
+    MacArm --> Builds{"All four builds passed?"}
+    MacIntel --> Builds
+    Windows --> Builds
+    Linux --> Builds
+    Builds -->|No| Failed["Cancel remaining builds<br/>Notify CI wave and Discord"]
+    Builds -->|Yes| Mac["Prepare macOS manifest and upload packages"]
+    Mac --> Update["Verify all uploads, back up feeds, and advance them"]
     Update --> Links["Publish download pages and Arweave mirrors"]
     Links --> Cache["Invalidate cached HTML pages"]
 ```
 
-The three update feeds are written separately. Use **Re-run failed jobs** on
-the same run if a feed write or the download-page and mirror job fails. A feed
+Failures while preparing macOS artifacts or promoting update feeds also notify
+the CI wave and Discord. The three update feeds are written separately. Use
+**Re-run failed jobs** on the same run if a feed write or the download-page and
+mirror job fails. A feed
 retry skips updates already applied and keeps the original rollback copies.
 Once any update feed has advanced to that version, a fresh **Build All** run
 for the same version stops before uploading replacement artifacts.

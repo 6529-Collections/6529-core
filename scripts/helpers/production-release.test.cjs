@@ -13,7 +13,7 @@ const releaseFiles = {
   win: ["latest.yml", ["x64.exe", "arm64.exe"]],
   linux: [
     "latest-linux.yml",
-    ["x64.AppImage", "x64.deb", "x64.rpm", "x64.zip"],
+    ["x86_64.AppImage", "amd64.deb", "x86_64.rpm", "x64.zip"],
   ],
 };
 
@@ -131,7 +131,7 @@ function fixture(t) {
 
 test("verifies Linux uploads before any production feed is written", async (t) => {
   const release = fixture(t);
-  const linuxApp = `6529-core-app/linux/6529-DESKTOP-linux-x64-${version}.AppImage`;
+  const linuxApp = `6529-core-app/linux/6529-DESKTOP-linux-x86_64-${version}.AppImage`;
   release.objects.get(linuxApp).sha512 = "wrong";
   await assert.rejects(
     release.promote(),

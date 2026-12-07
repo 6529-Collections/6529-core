@@ -20,6 +20,11 @@ const PLATFORMS = {
   win: { feed: "latest.yml", suffixes: ["", ".blockmap"] },
   linux: { feed: "latest-linux.yml", suffixes: [""] },
 };
+const LINUX_X64_ARTIFACT_ARCH = {
+  AppImage: "x86_64",
+  deb: "amd64",
+  rpm: "x86_64",
+};
 
 function versionParts(version) {
   assert(
@@ -43,12 +48,16 @@ function objectKey(platform, file) {
 function expectedFiles(platform, version) {
   const { artifactName, target: targets } = productionConfig[platform];
   return targets.flatMap(({ target, arch }) =>
-    arch.map((architecture) =>
-      artifactName
-        .replace("${arch}", architecture)
+    arch.map((architecture) => {
+      const artifactArch =
+        platform === "linux" && architecture === "x64"
+          ? (LINUX_X64_ARTIFACT_ARCH[target] ?? architecture)
+          : architecture;
+      return artifactName
+        .replace("${arch}", artifactArch)
         .replace("${version}", version)
-        .replace("${ext}", target === "nsis" ? "exe" : target),
-    ),
+        .replace("${ext}", target === "nsis" ? "exe" : target);
+    }),
   );
 }
 
