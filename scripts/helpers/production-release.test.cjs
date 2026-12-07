@@ -55,11 +55,16 @@ function fixture(t) {
       path.join(directory, `${platform}-assets.json`),
       JSON.stringify(assets),
     );
+    const manifestFiles = platform === "linux"
+      ? files.filter(({ url }) => !url.endsWith(".zip")).flatMap((file) =>
+          file.url.endsWith(".AppImage") ? [file] : [file, { ...file }],
+        )
+      : files;
     fs.writeFileSync(
       path.join(directory, feed),
       yaml.dump({
         version,
-        files,
+        files: manifestFiles,
         path: files[0].url,
         sha512: files[0].sha512,
       }),
@@ -113,6 +118,7 @@ function fixture(t) {
     objects,
     writes,
     liveKeys,
+    linuxManifest: path.join(directory, releaseFiles.linux[0]),
     putLive,
     promote: () => promoteFeeds(s3, directory, version, "456"),
     stage: (platform, locations) =>
@@ -136,6 +142,23 @@ test("verifies Linux uploads before any production feed is written", async (t) =
   await assert.rejects(
     release.promote(),
     /Uploaded checksum metadata mismatch/,
+  );
+  assert.deepEqual(release.writes, []);
+});
+
+test("rejects conflicting duplicate Linux entries before staging or promotion", async (t) => {
+  const release = fixture(t);
+  const manifest = yaml.load(fs.readFileSync(release.linuxManifest, "utf8"));
+  manifest.files.findLast(({ url }) => url.endsWith(".deb")).size++;
+  fs.writeFileSync(release.linuxManifest, yaml.dump(manifest));
+
+  await assert.rejects(
+    release.stage("linux", new Map()),
+    /Invalid duplicate linux manifest entry: .*\.deb/,
+  );
+  await assert.rejects(
+    release.promote(),
+    /Invalid duplicate linux manifest entry: .*\.deb/,
   );
   assert.deepEqual(release.writes, []);
 });

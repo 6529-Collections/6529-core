@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const { isDeepStrictEqual } = require("node:util");
 const yaml = require("js-yaml");
 const {
   S3Client,
@@ -78,7 +79,7 @@ function readCandidate(platform, version, manifestPath) {
   const files = new Map();
   for (const file of manifest.files) {
     assert(
-      expected.includes(file.url) && !files.has(file.url),
+      expected.includes(file.url),
       `Unexpected ${platform} manifest entry: ${file.url}`,
     );
     assert(
@@ -89,6 +90,15 @@ function readCandidate(platform, version, manifestPath) {
       /^[A-Za-z0-9+/]{86}==$/.test(file.sha512),
       `Invalid SHA-512 for ${file.url}`,
     );
+    const previous = files.get(file.url);
+    if (previous) {
+      // Electron Builder can list the same DEB and RPM packages twice.
+      assert(
+        platform === "linux" && isDeepStrictEqual(previous, file),
+        `Invalid duplicate ${platform} manifest entry: ${file.url}`,
+      );
+      continue;
+    }
     files.set(file.url, file);
   }
   const required =
