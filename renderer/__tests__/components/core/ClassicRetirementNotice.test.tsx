@@ -50,8 +50,9 @@ it("shows until dismissed and opens the 6529 Desktop download page", async () =>
     await screen.findByRole("region", { name: TITLE })
   ).toBeInTheDocument();
   expect(
-    screen.getByText(/This is the last update of 6529 Desktop Classic/)
+    screen.getByText("This is the last planned update of 6529 Desktop Classic.")
   ).toBeInTheDocument();
+  expect(screen.queryByText(/security fixes|6529 AI/)).not.toBeInTheDocument();
   expect(
     screen.getByText(/Your identity, waves and drops/)
   ).toBeInTheDocument();

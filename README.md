@@ -212,7 +212,7 @@ says so in a notice and lets seed-wallet users take their keys out.
 - **Notice.** A card names https://6529.io/desktop, what carries over (the
   identity, waves and drops, through signing in with the same wallet) and what
   does not (Classic's seed wallets, local IPFS node, pins and indexers), and
-  that this is the last update. **Remind me later** hides it for three days,
+  that this is the last planned update. **Remind me later** hides it for three days,
   stored in the main-process store; a yellow title-bar button reopens it at any
   time. The wallet lines and **Export wallets** appear only when the user has
   Classic seed wallets. Standalone routes, including the browser connector,

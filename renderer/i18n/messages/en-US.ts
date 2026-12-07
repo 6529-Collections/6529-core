@@ -3648,7 +3648,7 @@ export const EN_US_ROOT_MESSAGES = {
     "6529 never asks for your recovery phrase, private key or wallet file. Never type them into a website.",
   "desktop.walletExport.keystoreTitle": "Save encrypted wallet file",
   "desktop.walletExport.keystoreIntro":
-    "Classic saves the private key of “{name}” to a file on this computer, encrypted with the new password you choose here. Nothing is sent anywhere.",
+    "Classic saves the private key of “{name}” to a file on this computer, encrypted with the new password you choose here. Classic does not send it anywhere. To keep it off the internet, save it in a folder that is not synced to a cloud service.",
   "desktop.walletExport.filePassword": "New password for the file",
   "desktop.walletExport.filePasswordConfirm": "New password again",
   "desktop.walletExport.filePasswordHelp":
@@ -3684,7 +3684,7 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.walletExport.copyKeyFailed": "Could not copy the private key.",
   "desktop.classicRetirement.title": "6529 Desktop replaces 6529 Desktop Classic",
   "desktop.classicRetirement.lastUpdate":
-    "This is the last update of 6529 Desktop Classic. Classic gets no more updates, including security fixes.",
+    "This is the last planned update of 6529 Desktop Classic.",
   "desktop.classicRetirement.download": "Download 6529 Desktop from {link}.",
   "desktop.classicRetirement.carriesTitle": "Carries over",
   "desktop.classicRetirement.carries":
@@ -3693,11 +3693,10 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.classicRetirement.notCarriedWallets":
     "Wallets created or imported in Classic. 6529 Desktop has no built-in wallet, so export each one and add it to a wallet app first.",
   "desktop.classicRetirement.notCarriedIpfs":
-    "Classic’s local IPFS node, its pins, and its indexers (TDH calculation and transaction scanner). They are not part of 6529 Desktop; they are planned for 6529 AI. Nothing is deleted from this computer.",
+    "Classic’s local IPFS node, its pins, and its indexers (TDH calculation and transaction scanner). They are not part of 6529 Desktop. Nothing is deleted from this computer.",
   "desktop.classicRetirement.getDesktop": "Get 6529 Desktop",
   "desktop.classicRetirement.exportWallets": "Export wallets",
   "desktop.classicRetirement.remindLater": "Remind me later",
-  "desktop.classicRetirement.titlebarButton": "Get 6529 Desktop",
   "desktop.classicRetirement.titlebarButtonLabel":
     "6529 Desktop replaces Classic. Show what to do",
   "desktop.localIpfs.title": "Local IPFS",
