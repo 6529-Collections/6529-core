@@ -12,7 +12,7 @@ export type WalletPasswordResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly code: WalletPasswordError };
 
-export type WalletRecoveryField = "mnemonic" | "privateKey" | "both";
+export type WalletRecoveryField = "mnemonic" | "privateKey";
 
 export interface WalletRecoveryResult {
   readonly mnemonic?: string;
@@ -43,6 +43,12 @@ export interface ElectronWalletPasswords {
     savedPasswordAttempt?: string,
   ): Promise<WalletPasswordResult<null>>;
   lock(): Promise<void>;
+  /**
+   * The recovery phrase or private key, after the wallet password and a
+   * native warning. Main turns on screen-capture protection before it
+   * returns the secret; call `releaseWindowProtection` once for every
+   * successful result, when that secret has left the screen.
+   */
   recover(
     address: string,
     field: WalletRecoveryField,
@@ -64,8 +70,11 @@ export interface ElectronWalletPasswords {
    * if it still holds it. False when the text is not a private key.
    */
   copyPrivateKey(privateKey: string): Promise<boolean>;
-  /** Asks the window to block screen capture while a secret is on screen. */
-  protectWindow(protect: boolean): Promise<void>;
+  /**
+   * A secret `recover` returned has left the screen. Main allows screen
+   * capture again once no secret is on screen.
+   */
+  releaseWindowProtection(): Promise<void>;
   offerSave(
     address: string,
     password: string,

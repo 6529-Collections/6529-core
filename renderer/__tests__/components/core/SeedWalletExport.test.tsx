@@ -1,8 +1,17 @@
 import {
   ExportKeystoreModal,
+  PrivateKeyDialog,
   RecoveryPhraseDialog,
+  useRevealedSecret,
 } from "@/components/core/core-wallet/SeedWalletExport";
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const showToast = jest.fn();
@@ -10,14 +19,25 @@ jest.mock("@/contexts/ToastContext", () => ({
   useToast: () => ({ showToast }),
 }));
 
+const showConfirm = jest.fn(
+  (_title: string, _message: string, onConfirm: () => void) => onConfirm()
+);
+jest.mock("@/contexts/ConfirmContext", () => ({
+  useConfirm: () => ({ showConfirm }),
+}));
+
 const ADDRESS = "0x123456789012345678901234567890123456abcd";
 const FILE_PASSWORD = "correct horse battery";
 // The public BIP-39 test vector, not anyone's wallet.
 const WORDS = [...Array(11).fill("abandon"), "about"];
+// Not anyone's key: 32 bytes of 0x11.
+const PRIVATE_KEY = `0x${"11".repeat(32)}`;
+const FIVE_MINUTES = 5 * 60_000;
 
 function installBridge() {
   const exportKeystore = jest.fn();
-  const protectWindow = jest.fn().mockResolvedValue(undefined);
+  const copyPrivateKey = jest.fn().mockResolvedValue(true);
+  const releaseWindowProtection = jest.fn().mockResolvedValue(undefined);
   window.walletPasswords = {
     isAvailable: jest.fn(),
     generate: jest.fn(),
@@ -28,17 +48,30 @@ function installBridge() {
     lock: jest.fn(),
     recover: jest.fn(),
     exportKeystore,
-    copyPrivateKey: jest.fn(),
-    protectWindow,
+    copyPrivateKey,
+    releaseWindowProtection,
     offerSave: jest.fn(),
     setupWithKeychain: jest.fn(),
     forget: jest.fn(),
   };
-  return { exportKeystore, protectWindow };
+  return { exportKeystore, copyPrivateKey, releaseWindowProtection };
+}
+
+function setVisibility(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => state,
+  });
+  fireEvent(document, new Event("visibilitychange"));
 }
 
 afterEach(() => {
   delete window.walletPasswords;
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => "visible",
+  });
+  jest.useRealTimers();
   jest.clearAllMocks();
 });
 
@@ -143,25 +176,30 @@ it("says nothing when the user cancels a native dialog", async () => {
   expect(onHide).not.toHaveBeenCalled();
 });
 
-it("shows the recovery phrase once, in order, with copying blocked and capture protection", async () => {
-  const { protectWindow } = installBridge();
+it("shows the recovery phrase once, in order, with copying blocked anywhere in the dialog", async () => {
+  installBridge();
   const onClose = jest.fn();
   const user = userEvent.setup();
   const { rerender } = render(
     <RecoveryPhraseDialog words={WORDS} name="Test" onClose={onClose} />
   );
-  expect(protectWindow).toHaveBeenCalledWith(true);
   const items = screen.getAllByRole("listitem");
   expect(items).toHaveLength(12);
   expect(items[11]).toHaveTextContent("12about");
   expect(
     screen.queryByRole("button", { name: /copy/i })
   ).not.toBeInTheDocument();
+  expect(screen.getByText(/closes by itself after 5 minutes/)).toBeInTheDocument();
 
   const list = screen.getByRole("list");
   expect(fireEvent.copy(list)).toBe(false);
   expect(fireEvent.contextMenu(list)).toBe(false);
   expect(screen.getByText(/Copying is turned off/)).toBeInTheDocument();
+  // A selection that starts outside the list is blocked too.
+  const dialog = screen.getByRole("dialog");
+  expect(fireEvent.copy(dialog)).toBe(false);
+  expect(fireEvent.cut(screen.getByRole("heading"))).toBe(false);
+  expect(fireEvent.dragStart(list.firstElementChild ?? list)).toBe(false);
 
   const done = screen.getByRole("button", { name: "Done" });
   expect(done).toBeDisabled();
@@ -175,5 +213,134 @@ it("shows the recovery phrase once, in order, with copying blocked and capture p
 
   rerender(<RecoveryPhraseDialog words={null} name="Test" onClose={onClose} />);
   expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
-  expect(protectWindow).toHaveBeenLastCalledWith(false);
+  // Copying works again once the dialog is closed.
+  expect(fireEvent.copy(document.body)).toBe(true);
+});
+
+it("closes the recovery phrase after five minutes", () => {
+  jest.useFakeTimers();
+  installBridge();
+  const onClose = jest.fn();
+  render(<RecoveryPhraseDialog words={WORDS} name="Test" onClose={onClose} />);
+  act(() => {
+    jest.advanceTimersByTime(FIVE_MINUTES - 1);
+  });
+  expect(onClose).not.toHaveBeenCalled();
+  act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("closes the recovery phrase when the window is hidden or minimized", () => {
+  installBridge();
+  const onClose = jest.fn();
+  render(<RecoveryPhraseDialog words={WORDS} name="Test" onClose={onClose} />);
+  setVisibility("visible");
+  expect(onClose).not.toHaveBeenCalled();
+  setVisibility("hidden");
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("shows the private key once, copies it only after the confirmation, and blocks other copying", async () => {
+  const { copyPrivateKey } = installBridge();
+  const onClose = jest.fn();
+  const user = userEvent.setup();
+  const { rerender } = render(
+    <PrivateKeyDialog privateKey={PRIVATE_KEY} name="Test" onClose={onClose} />
+  );
+  expect(screen.getByText(PRIVATE_KEY)).toBeInTheDocument();
+  expect(fireEvent.copy(screen.getByText(PRIVATE_KEY))).toBe(false);
+  expect(screen.getByText(/Selecting and copying the key is turned off/)).toBeInTheDocument();
+  expect(copyPrivateKey).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Copy private key" }));
+  expect(showConfirm).toHaveBeenCalledWith(
+    "Copy private key?",
+    expect.stringContaining("if it is still there"),
+    expect.any(Function)
+  );
+  expect(copyPrivateKey).toHaveBeenCalledWith(PRIVATE_KEY);
+  await waitFor(() =>
+    expect(showToast).toHaveBeenCalledWith(
+      expect.stringContaining("Private key copied"),
+      "success",
+      true
+    )
+  );
+
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  expect(onClose).toHaveBeenCalled();
+  rerender(<PrivateKeyDialog privateKey={null} name="Test" onClose={onClose} />);
+  expect(screen.queryByText(PRIVATE_KEY)).not.toBeInTheDocument();
+});
+
+it("does not copy a key whose dialog closed while the confirmation was open", async () => {
+  const { copyPrivateKey } = installBridge();
+  let confirm: (() => void) | undefined;
+  showConfirm.mockImplementationOnce((_title, _message, onConfirm) => {
+    confirm = onConfirm;
+  });
+  const onClose = jest.fn();
+  const user = userEvent.setup();
+  const { rerender } = render(
+    <PrivateKeyDialog privateKey={PRIVATE_KEY} name="Test" onClose={onClose} />
+  );
+  await user.click(screen.getByRole("button", { name: "Copy private key" }));
+  rerender(<PrivateKeyDialog privateKey={null} name="Test" onClose={onClose} />);
+  act(() => confirm?.());
+  expect(copyPrivateKey).not.toHaveBeenCalled();
+});
+
+it("closes the private key after five minutes or when the window is hidden", () => {
+  jest.useFakeTimers();
+  installBridge();
+  const onClose = jest.fn();
+  const { unmount } = render(
+    <PrivateKeyDialog privateKey={PRIVATE_KEY} name="Test" onClose={onClose} />
+  );
+  act(() => {
+    jest.advanceTimersByTime(FIVE_MINUTES);
+  });
+  expect(onClose).toHaveBeenCalledTimes(1);
+  unmount();
+
+  const onHiddenClose = jest.fn();
+  render(
+    <PrivateKeyDialog
+      privateKey={PRIVATE_KEY}
+      name="Test"
+      onClose={onHiddenClose}
+    />
+  );
+  setVisibility("hidden");
+  expect(onHiddenClose).toHaveBeenCalledTimes(1);
+});
+
+it("never turns capture protection on itself and releases it once per revealed secret", () => {
+  const { releaseWindowProtection } = installBridge();
+  const { result, unmount } = renderHook(() => useRevealedSecret<string[]>());
+
+  // Main counted a result without the secret; it is released at once.
+  act(() => result.current.open(undefined));
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(1);
+  expect(result.current.secret).toBeNull();
+
+  act(() => result.current.open(WORDS));
+  expect(result.current.secret).toEqual(WORDS);
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(1);
+  act(() => result.current.close());
+  expect(result.current.secret).toBeNull();
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(2);
+  act(() => result.current.close());
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(2);
+
+  // A secret still on screen when the page goes is released on unmount.
+  act(() => result.current.open(WORDS));
+  unmount();
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(3);
+
+  // A secret that arrives after unmount is released at once.
+  act(() => result.current.open(WORDS));
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(4);
 });

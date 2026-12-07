@@ -79,8 +79,8 @@ const walletPasswords: ElectronWalletPasswords = {
     ),
   copyPrivateKey: (privateKey) =>
     ipcRenderer.invoke("wallet-passwords:copy-private-key", privateKey),
-  protectWindow: (protect) =>
-    ipcRenderer.invoke("wallet-passwords:protect-window", protect),
+  releaseWindowProtection: () =>
+    ipcRenderer.invoke("wallet-passwords:release-window-protection"),
   offerSave: (address, password) =>
     ipcRenderer.invoke("wallet-passwords:offer-save", address, password),
   setupWithKeychain: (name, password, source) =>

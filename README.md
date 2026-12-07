@@ -226,16 +226,20 @@ says so in a notice and lets seed-wallet users take their keys out.
   name. On macOS and Linux the file gets mode 0600 before anything is written
   to it; on Windows it takes the folder's permissions. The renderer receives
   only the file name.
-- **Recovery phrase.** Shown once in a dialog after the wallet password and the
-  native warning: no copy button, copy/cut/drag/context menu blocked, closed
-  with **Done** after confirming the words were written down.
-- **No clipboard by default.** The phrase cannot be copied. Copying a revealed
-  private key needs a confirmation; the main process clears the clipboard a
-  minute later if it still holds the key, and at quit. The old plain-text
-  recovery file download is gone.
-- **Screen capture.** While a phrase or private key is visible the window asks
-  Windows and macOS to keep it out of screenshots and screen sharing (Linux
-  ignores this).
+- **Recovery phrase and private key.** Each is shown once in its own dialog
+  after the wallet password and the native warning, with copy/cut/drag/context
+  menu blocked on the whole page. The phrase dialog has no copy button and
+  closes with **Done** after confirming the words were written down. Both
+  close after five minutes, or when the window is minimized or hidden; seeing
+  a secret again needs the password again.
+- **No clipboard by default.** The phrase cannot be copied. The private key
+  dialog's **Copy private key** needs a confirmation; the main process clears
+  the clipboard a minute later if it still holds the key, and at quit. The old
+  plain-text recovery file download is gone.
+- **Screen capture.** The main process asks Windows and macOS to keep the
+  window out of screenshots and screen sharing before it returns a phrase or
+  private key to the page, and allows capture again shortly after the last one
+  closes or the page navigates (Linux ignores this).
 
 Users without seed wallets see only the notice.
 

@@ -3676,11 +3676,22 @@ export const EN_US_ROOT_MESSAGES = {
     "Copying is turned off for the recovery phrase. Write the words down.",
   "desktop.walletExport.phraseConfirm": "I wrote down all {count} words, in order.",
   "desktop.walletExport.done": "Done",
+  "desktop.walletExport.closesSoon":
+    "This closes by itself after {minutes} minutes, or when Classic’s window is minimized or hidden.",
+  "desktop.walletExport.keyButton": "Show private key",
+  "desktop.walletExport.keyTitle": "Private key for “{name}”",
+  "desktop.walletExport.keyWarning":
+    "Anyone who has this key can take everything in this wallet. Make sure no one can see your screen. Use it only in a wallet app you installed yourself, and never type it into a website.",
+  "desktop.walletExport.keyOnce":
+    "Shown once. To see the key again you need your wallet password.",
+  "desktop.walletExport.keyCopy": "Copy private key",
+  "desktop.walletExport.keyCopyBlocked":
+    "Selecting and copying the key is turned off. Use Copy private key.",
   "desktop.walletExport.copyKeyTitle": "Copy private key?",
   "desktop.walletExport.copyKeyMessage":
-    "Other apps on this computer can read the clipboard. Paste the key only into a wallet app you trust. Classic clears the clipboard after one minute.",
+    "Other apps on this computer can read the clipboard, and clipboard history can keep a copy. Paste the key only into a wallet app you trust. After one minute Classic removes it from the clipboard if it is still there.",
   "desktop.walletExport.copyKeyDone":
-    "Private key copied. Classic clears the clipboard in one minute.",
+    "Private key copied. After one minute Classic removes it from the clipboard if it is still there.",
   "desktop.walletExport.copyKeyFailed": "Could not copy the private key.",
   "desktop.classicRetirement.title": "6529 Desktop replaces 6529 Desktop Classic",
   "desktop.classicRetirement.lastUpdate":

@@ -34,7 +34,7 @@ async function generatePassword() {
     recover: jest.fn(),
     exportKeystore: jest.fn(),
     copyPrivateKey: jest.fn(),
-    protectWindow: jest.fn(),
+    releaseWindowProtection: jest.fn(),
     offerSave,
     setupWithKeychain,
     forget: jest.fn(),
