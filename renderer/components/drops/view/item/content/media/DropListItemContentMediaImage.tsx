@@ -353,7 +353,7 @@ function DropListItemContentMediaImageContent({
     disableModal,
   });
   const usesGiphyVideo = giphyVideo !== null;
-  const { downloadMedia, isDownloading, openLabel, openMedia } =
+  const { downloadMedia, shareMedia, isDownloading, openLabel, openMedia } =
     useMediaActions({
       url: src,
       fallbackFileName: downloadFileName,
@@ -612,6 +612,7 @@ function DropListItemContentMediaImageContent({
                       onOpen={openMedia}
                       openLabel={openLabel}
                       onDownload={downloadMedia}
+                      onShare={shareMedia}
                       isDownloading={isDownloading}
                       onFullscreen={handleFullScreen}
                       fullscreenTargetAvailable={
@@ -650,6 +651,7 @@ function DropListItemContentMediaImageContent({
           onOpen={openMedia}
           openLabel={openLabel}
           onDownload={downloadMedia}
+          onShare={shareMedia}
           isDownloading={isDownloading}
           onFullscreen={handleFullScreen}
           fullscreenTargetAvailable={!isCapacitor}

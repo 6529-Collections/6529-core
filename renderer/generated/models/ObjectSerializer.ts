@@ -285,6 +285,7 @@ export * from '../models/ApiCompetitionDropVoteSummary';
 export * from '../models/ApiCompetitionEntry';
 export * from '../models/ApiCompetitionEntryContext';
 export * from '../models/ApiCompetitionEntryContextPage';
+export * from '../models/ApiCompetitionEntryEditError';
 export * from '../models/ApiCompetitionEntryPage';
 export * from '../models/ApiCompetitionEntryStatus';
 export * from '../models/ApiCompetitionEntryVote';
@@ -441,6 +442,7 @@ export * from '../models/ApiDropForgeJobRequest';
 export * from '../models/ApiDropForgeLaunch';
 export * from '../models/ApiDropForgeListPage';
 export * from '../models/ApiDropForgeListPageRowsInner';
+export * from '../models/ApiDropForgeManualProgress';
 export * from '../models/ApiDropForgeManualRequest';
 export * from '../models/ApiDropForgeManualResponse';
 export * from '../models/ApiDropForgePhase';
@@ -971,6 +973,7 @@ export * from '../models/ApiUndiscoveredDrop';
 export * from '../models/ApiUndiscoveredDrops';
 export * from '../models/ApiUnpublishProfileCmsPackageRequest';
 export * from '../models/ApiUpcomingMemeSubscriptionStatus';
+export * from '../models/ApiUpdateCompetitionEntryContentRequest';
 export * from '../models/ApiUpdateCompetitionRequest';
 export * from '../models/ApiUpdateDropRequest';
 export * from '../models/ApiUpdatePinnedWaveOrder';
@@ -1446,6 +1449,7 @@ import { ApiCompetitionDropVoteSummary } from '../models/ApiCompetitionDropVoteS
 import { ApiCompetitionEntry             } from '../models/ApiCompetitionEntry';
 import { ApiCompetitionEntryContext } from '../models/ApiCompetitionEntryContext';
 import { ApiCompetitionEntryContextPage } from '../models/ApiCompetitionEntryContextPage';
+import { ApiCompetitionEntryEditError } from '../models/ApiCompetitionEntryEditError';
 import { ApiCompetitionEntryPage } from '../models/ApiCompetitionEntryPage';
 import { ApiCompetitionEntryStatus } from '../models/ApiCompetitionEntryStatus';
 import { ApiCompetitionEntryVote } from '../models/ApiCompetitionEntryVote';
@@ -1593,7 +1597,7 @@ import { ApiDropCompetitionEntryReference } from '../models/ApiDropCompetitionEn
 import { ApiDropContextProfileContext } from '../models/ApiDropContextProfileContext';
 import { ApiDropCuration } from '../models/ApiDropCuration';
 import { ApiDropCurationRequest } from '../models/ApiDropCurationRequest';
-import { ApiDropForgeAction              , ApiDropForgeActionKindEnum  , ApiDropForgeActionStateEnum          } from '../models/ApiDropForgeAction';
+import { ApiDropForgeAction } from '../models/ApiDropForgeAction';
 import { ApiDropForgeControlRequest , ApiDropForgeControlRequestOperationEnum   } from '../models/ApiDropForgeControlRequest';
 import { ApiDropForgeFundingRequest } from '../models/ApiDropForgeFundingRequest';
 import { ApiDropForgeFundingResponse } from '../models/ApiDropForgeFundingResponse';
@@ -1602,6 +1606,7 @@ import { ApiDropForgeJobRequest  , ApiDropForgeJobRequestKindEnum     } from '..
 import { ApiDropForgeLaunch    , ApiDropForgeLaunchStateEnum             } from '../models/ApiDropForgeLaunch';
 import { ApiDropForgeListPage } from '../models/ApiDropForgeListPage';
 import { ApiDropForgeListPageRowsInner } from '../models/ApiDropForgeListPageRowsInner';
+import { ApiDropForgeManualProgress } from '../models/ApiDropForgeManualProgress';
 import { ApiDropForgeManualRequest, ApiDropForgeManualRequestActionEnum  , ApiDropForgeManualRequestOperationEnum     } from '../models/ApiDropForgeManualRequest';
 import { ApiDropForgeManualResponse } from '../models/ApiDropForgeManualResponse';
 import { ApiDropForgePhase } from '../models/ApiDropForgePhase';
@@ -2132,6 +2137,7 @@ import { ApiUndiscoveredDrop } from '../models/ApiUndiscoveredDrop';
 import { ApiUndiscoveredDrops } from '../models/ApiUndiscoveredDrops';
 import { ApiUnpublishProfileCmsPackageRequest } from '../models/ApiUnpublishProfileCmsPackageRequest';
 import { ApiUpcomingMemeSubscriptionStatus   , ApiUpcomingMemeSubscriptionStatusSourceEnum   } from '../models/ApiUpcomingMemeSubscriptionStatus';
+import { ApiUpdateCompetitionEntryContentRequest } from '../models/ApiUpdateCompetitionEntryContentRequest';
 import { ApiUpdateCompetitionRequest } from '../models/ApiUpdateCompetitionRequest';
 import { ApiUpdateDropRequest } from '../models/ApiUpdateDropRequest';
 import { ApiUpdatePinnedWaveOrder } from '../models/ApiUpdatePinnedWaveOrder';
@@ -2476,6 +2482,7 @@ let enumsMap: Set<string> = new Set<string>([
     "ApiDropForgeJobStatusEnum",
     "ApiDropForgeJobRequestKindEnum",
     "ApiDropForgeLaunchStateEnum",
+    "ApiDropForgeManualProgressStateEnum",
     "ApiDropForgeManualRequestActionEnum",
     "ApiDropForgeManualRequestOperationEnum",
     "ApiDropForgePreparationModeEnum",
@@ -2965,6 +2972,7 @@ let typeMap: {[index: string]: any} = {
     "ApiCompetitionEntry": ApiCompetitionEntry,
     "ApiCompetitionEntryContext": ApiCompetitionEntryContext,
     "ApiCompetitionEntryContextPage": ApiCompetitionEntryContextPage,
+    "ApiCompetitionEntryEditError": ApiCompetitionEntryEditError,
     "ApiCompetitionEntryPage": ApiCompetitionEntryPage,
     "ApiCompetitionEntryVote": ApiCompetitionEntryVote,
     "ApiCompetitionEntryVotePage": ApiCompetitionEntryVotePage,
@@ -3108,6 +3116,7 @@ let typeMap: {[index: string]: any} = {
     "ApiDropForgeLaunch": ApiDropForgeLaunch,
     "ApiDropForgeListPage": ApiDropForgeListPage,
     "ApiDropForgeListPageRowsInner": ApiDropForgeListPageRowsInner,
+    "ApiDropForgeManualProgress": ApiDropForgeManualProgress,
     "ApiDropForgeManualRequest": ApiDropForgeManualRequest,
     "ApiDropForgeManualResponse": ApiDropForgeManualResponse,
     "ApiDropForgePhase": ApiDropForgePhase,
@@ -3596,6 +3605,7 @@ let typeMap: {[index: string]: any} = {
     "ApiUndiscoveredDrops": ApiUndiscoveredDrops,
     "ApiUnpublishProfileCmsPackageRequest": ApiUnpublishProfileCmsPackageRequest,
     "ApiUpcomingMemeSubscriptionStatus": ApiUpcomingMemeSubscriptionStatus,
+    "ApiUpdateCompetitionEntryContentRequest": ApiUpdateCompetitionEntryContentRequest,
     "ApiUpdateCompetitionRequest": ApiUpdateCompetitionRequest,
     "ApiUpdateDropRequest": ApiUpdateDropRequest,
     "ApiUpdatePinnedWaveOrder": ApiUpdatePinnedWaveOrder,
