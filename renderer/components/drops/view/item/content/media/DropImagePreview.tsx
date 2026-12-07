@@ -1,5 +1,6 @@
 "use client";
 
+import { rememberMediaAspectRatio } from "./mediaAspectRatioCache";
 import { useLocalImagePreviewSource } from "./LocalImagePreviewContext";
 import { getGiphyVideoRendition } from "@/app/api/og-metadata/_lib/giphyRenditions";
 import { isAllowedOgImageSourceUrl } from "@/app/api/og-metadata/_lib/imageProxyPolicy";
@@ -7,7 +8,7 @@ import { resolveIpfsUrlSync } from "@/components/ipfs/IPFSContext";
 import { getMediaGatewayFallbackUrls } from "@/components/nft-image/utils/gateway-fallback";
 import { parseDecentralizedMediaRef } from "@/lib/media/decentralized-media";
 import { getScaledImageUri, ImageScale } from "@/helpers/image.helpers";
-import { IMAGE_RESIZE_CDN_ORIGIN } from "@/helpers/image-resize-cdn";
+import { isFirstPartyMediaOrigin } from "@/lib/media/first-party-media";
 import {
   getAnimatedImagePreviewUri,
   isGifImageUrl,
@@ -128,7 +129,7 @@ function getHighQualityArtworkImageSrc(src: string): string | null {
   try {
     const url = new URL(original);
     if (
-      url.origin === IMAGE_RESIZE_CDN_ORIGIN &&
+      isFirstPartyMediaOrigin(url.origin) &&
       url.pathname.startsWith("/drops/") &&
       /\.(jpe?g|png|webp|avif)$/i.test(url.pathname)
     )
@@ -222,6 +223,12 @@ const PreviewAttempt = forwardRef<HTMLImageElement, Props>(
             unoptimized={source !== highQualitySrc}
             {...optimizationProps}
             onLoad={(event) => {
+              const { naturalWidth, naturalHeight } = event.currentTarget;
+              rememberMediaAspectRatio(
+                originalSrc,
+                naturalWidth,
+                naturalHeight
+              );
               onLoad?.(event);
               // Legacy and external previews can be stills. Only the versioned
               // GIF contract guarantees animation without inspecting the bytes.

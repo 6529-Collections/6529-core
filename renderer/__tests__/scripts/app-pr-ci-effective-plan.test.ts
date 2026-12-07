@@ -117,13 +117,23 @@ describe("effective App PR CI plan", () => {
     "hooks/useRepAllocation.ts",
     "tests/social/profile-rep-edit-sandbox.spec.ts",
     "tests/social/profile-about-sandbox.spec.ts",
+    "tests/social/profile-xtdh-sandbox.spec.ts",
+    "tests/social/profile-proxy-sandbox.spec.ts",
+    "components/user/proxy/proxy/list/ProxyActionRowDataMode.tsx",
+    "components/user/xtdh/UserPageXtdh.tsx",
+    "components/xtdh/received/index.tsx",
     "components/user/user-page-header/about/UserPageHeaderAbout.tsx",
     "components/user/user-page-header/UserPageHeaderClient.tsx",
+    "components/user/brain/UserPageBrainSidebarMobileStrip.tsx",
+    "components/user/waves/UserPageProfileWaveShared.tsx",
+    "components/waves/WaveChip.tsx",
+    "components/utils/button/iconButtonLayouts.ts",
     "components/user/user-page-header/UserPageHeaderEditProfile.tsx",
     "components/user/user-page-header/UserPageHeaderEditProfileDesktop.tsx",
     "components/user/user-page-header/UserPageHeaderProfileEditor.tsx",
     "components/user/user-page-header/useProfileEditor.ts",
     "components/user/settings/UserSettingsBackground.tsx",
+    "tests/support/composerSandboxServer.cjs",
   ])("selects the profile dialog browser pack for %s", (file) => {
     const input = plan([file]);
     input.checks.playwright_critical_shell = {
@@ -213,6 +223,8 @@ describe("effective App PR CI plan", () => {
     "helpers/gif-preview.helpers.ts",
     "tests/social/wave-switch-loading.spec.ts",
     "tests/social/wave-media-processing-sandbox.spec.ts",
+    "tests/social/wave-time-zone-sandbox.spec.ts",
+    "lib/display-time-zone/displayTimeZoneStore.ts",
     "components/waves/drops/wave-drops-all/hooks/useDeferredNewestDrops.ts",
     "components/waves/drops/wave-drops-all/index.tsx",
     "helpers/waves/drop-media-reconciliation.ts",
@@ -233,6 +245,11 @@ describe("effective App PR CI plan", () => {
     "components/navigation/AndroidBackNavigation.tsx",
     "services/capacitor/android-back-layers.ts",
     "components/brain/mobile/useWaveListSwipeBack.ts",
+    "components/brain/mobile/useWaveNavigationTransition.ts",
+    "helpers/waves/wave-navigation-transition.ts",
+    "components/mobile-navigation/PhoneListLayoutProvider.tsx",
+    "styles/wave-navigation-transition.css",
+    "components/community-curations/CommunityCurationsMasonry.tsx",
     "components/brain/my-stream/MyStreamWaveChat.tsx",
     "components/waves/drops/wave-drops-all/hooks/useWaveDropsSerialScroll.ts",
     "components/waves/drops/wave-drops-all/utils/observeSerialScrollTarget.ts",
@@ -273,6 +290,11 @@ describe("effective App PR CI plan", () => {
   });
   it.each([
     "components/waves/leaderboard/WaveMySubmissions.tsx",
+    "components/brain/my-stream/votes/MyVotesInput.tsx",
+    "components/brain/my-stream/votes/MyStreamWaveMyVote.tsx",
+    "components/brain/my-stream/votes/useMyVoteLongPress.ts",
+    "__tests__/components/brain/my-stream/votes/MyVotesInput.test.tsx",
+    "helpers/vote-haptics.ts",
     "components/waves/leaderboard/MySubmissionsButton.tsx",
     "components/waves/leaderboard/MySubmissionsDialog.tsx",
     "components/waves/leaderboard/SubmissionConfirmation.tsx",
@@ -288,6 +310,8 @@ describe("effective App PR CI plan", () => {
     "components/waves/leaderboard/header/useLeaderboardHeaderControlMeasurements.ts",
     "components/waves/leaderboard/header/waveLeaderboardHeaderLayout.ts",
     "__tests__/components/waves/leaderboard/WaveMySubmissions.test.tsx",
+    "components/waves/winners/drops/MemesWaveWinnerDrop.tsx",
+    "__tests__/components/waves/winners/WaveWinnersTimeline.test.tsx",
     "components/waves/drops/WaveDropActionsOpen.tsx",
     "__tests__/components/waves/drops/WaveDropActionsOpen.test.tsx",
     "components/waves/drops/WaveDropMobileMenuOpen.tsx",
@@ -295,8 +319,11 @@ describe("effective App PR CI plan", () => {
     "components/waves/drops/AdditionalActionPromiseBadge.tsx",
     "components/waves/drops/ArtistActiveSubmissionContent.tsx",
     "__tests__/components/waves/drops/ArtistActiveSubmissionContent.test.tsx",
+    "components/waves/drops/ArtistPreviewModalContent.tsx",
+    "__tests__/components/waves/drops/ArtistPreviewModalContent.test.tsx",
     "components/utils/tooltip/BodyPortalTooltip.tsx",
     "components/waves/header/WaveJoinCta.tsx",
+    "components/waves/header/WaveHeaderTrustStats.tsx",
     "components/waves/specs/wave-notification-settings/WaveNotificationPreferenceButtons.tsx",
     "components/brain/mobile/WaveInformationPanelContext.ts",
     "components/brain/right-sidebar/BrainRightSidebar.tsx",
@@ -311,7 +338,18 @@ describe("effective App PR CI plan", () => {
     "tests/social/wave-notification-settings-sandbox.spec.ts",
     "components/header/AppHeader.tsx",
     "components/brain/mobile/WaveInformationSheet.tsx",
+    "components/brain/my-stream/tabs/PhoneWaveTabs.tsx",
+    "components/mobile-navigation/MobileNavigationView.tsx",
+    "components/mobile-navigation/SpringNavigationSurface.tsx",
+    "components/mobile-navigation/MobilePageContext.tsx",
+    "components/mobile-navigation/useMobileFormHistory.ts",
+    "components/waves/specs/WaveSettingSwitch.tsx",
     "components/brain/left-sidebar/waves/BrainLeftSidebarWavePin.tsx",
+    "hooks/useWaveRowTouchGestures.ts",
+    "hooks/useSidebarWavePin.ts",
+    "components/brain/left-sidebar/waves/SidebarWaveTouchActions.tsx",
+    "components/brain/left-sidebar/waves/PinnedWaveTouchSensor.ts",
+    "components/brain/left-sidebar/waves/SidebarPinnedWaves.tsx",
     "components\\waves\\leaderboard\\MySubmissionsDialog.tsx",
   ])(
     "selects native competition browser evidence for shared surface %s",
@@ -567,6 +605,7 @@ it.each([
   "config/securityHeaders.ts",
   "tests/media/pdf-attachment-preview-sandbox.spec.ts",
   "tests/fixtures/pdf/one-page.pdf",
+  "tests/support/composerSandboxServer.cjs",
 ])("selects PDF attachment WebKit coverage for %s", (file) => {
   expect(executePlan([file]).checks.playwright_pdf_attachments.required).toBe(
     true
@@ -713,6 +752,46 @@ describe("Wave link-preview browser lane selection", () => {
           ({ lane }) => lane === "playwright-wave-link-preview"
         )
       ).toBe(selected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Composer control browser selection", () => {
+  const workflow = YAML.parse(
+    fs.readFileSync(".github/workflows/app-pr-ci.yml", "utf8")
+  );
+  const publish = requireRunStep(
+    workflow.jobs.plan.steps as WorkflowStep[],
+    ({ id }) => id === "plan_outputs",
+    "Publish CI plan outputs"
+  );
+
+  it.each([
+    ["components/waves/ChatItemHrefButtons.tsx", true],
+    ["components/drops/create/lexical/nodes/ImageComponent.tsx", true],
+    ["components/waves/CreateDrop.tsx", true],
+    ["README.md", false],
+  ] as const)("selects composer checks for %s: %s", (file, selected) => {
+    const root = fs.mkdtempSync(
+      path.join(os.tmpdir(), "composer-control-plan-")
+    );
+    const planDir = path.join(root, "test-results/app-pr-ci");
+    try {
+      fs.mkdirSync(planDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(planDir, "ci-plan.json"),
+        JSON.stringify({ ...executePlan([file]), risk: { computed_floor: 2 } })
+      );
+      const result = runWorkflowScript(publish.run, root, {
+        DEFAULT_CI_RUNNER: "ubuntu-latest",
+        BUILD_CI_RUNNER: "ubuntu-latest",
+      });
+      expect(result.status).toBe(0);
+      expect(result.output.split("\n")).toContain(
+        `composer_browser_required=${selected}`
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -1015,6 +1094,10 @@ it.each([
   "components/waves/drops/WaveDropReactions.tsx",
   "components/waves/drops/WaveDropReaction.tsx",
   "components/waves/drops/WaveDropReactionsDetailDialog.tsx",
+  "components/waves/CreateDropEmojiPicker.tsx",
+  "components/waves/drops/WaveDropActionsAddReaction.tsx",
+  "components/waves/drops/WaveDropMobileMenu.tsx",
+  "components/waves/drops/WaveDropMobileMenuReactionPicker.tsx",
   "hooks/drops/useDropReaction.ts",
   "services/api/wave-drop-reactions-v2-api.ts",
   "tests/social/wave-reaction-sandbox.spec.ts",
@@ -1047,6 +1130,21 @@ it.each([
     ).toBe(true);
   }
 );
+
+it.each([
+  "contexts/NavigationHistoryContext.tsx",
+  "helpers/navigation-scroll-restoration.ts",
+  "components/navigation/BackButton.tsx",
+  "components/community/CommunityMembers.tsx",
+  "components/community/members-table/CommunityMembersTable.tsx",
+  "tests/critical-shell/profile-navigation-readonly.spec.ts",
+])("selects Back navigation browser coverage for %s", (file) => {
+  const input = plan([file]);
+  input.checks.playwright_critical_shell.required = false;
+  expect(executeRawPlan(input).checks.playwright_critical_shell?.required).toBe(
+    true
+  );
+});
 
 it("selects the artwork and viewer lane for image viewer geometry coverage", () => {
   expect(

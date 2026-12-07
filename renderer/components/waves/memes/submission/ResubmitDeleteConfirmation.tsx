@@ -3,17 +3,90 @@
 import PrimaryButton from "@/components/utils/button/PrimaryButton";
 import SecondaryButton from "@/components/utils/button/SecondaryButton";
 import type { ApiDrop } from "@/generated/models/ApiDrop";
+import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { ChainStageDetail } from "@/components/chain-waves/ChainStageDetail";
+import { t, type MessageKey } from "@/i18n/messages";
+import { inBlockWords } from "@/lib/chain-waves/inBlockWords";
+import "@/i18n/namespaces/chain-identity";
+
+/**
+ * What happens to the original: 6529.io deletes it ("delete"); on the 6529
+ * Network its author withdraws it ("withdraw"), or, while the new version
+ * isn't final yet, nothing is offered: it is in a block, its block not
+ * final yet ("in_block"), or no block took it yet ("pending"); nor once a
+ * final block refused it ("failed").
+ */
+export type ResubmitOriginalAction =
+  | "delete"
+  | "withdraw"
+  | "in_block"
+  | "pending"
+  | "failed";
 
 interface ResubmitDeleteConfirmationProps {
   readonly originalDrop: ApiDrop;
-  readonly replacementDrop: ApiDrop;
+  readonly replacementDrop: Pick<ApiDrop, "title" | "metadata">;
+  readonly action?: ResubmitOriginalAction | undefined;
   readonly isDeleting: boolean;
   readonly error: string | null;
   readonly onDeleteOriginal: () => void;
   readonly onKeepBoth: () => void;
 }
 
-const getDropTitle = (drop: ApiDrop, fallback: string): string => {
+const COPY: Record<
+  ResubmitOriginalAction,
+  {
+    readonly eyebrow: string;
+    readonly heading: string;
+    readonly description: string;
+    readonly confirm: string | null;
+    readonly keep: string;
+  }
+> = {
+  delete: {
+    eyebrow: "New version submitted",
+    heading: "Delete the original submission?",
+    description:
+      "Your edited submission is live. Delete the original to finish the resubmit flow, or keep both submissions for now.",
+    confirm: "Delete Original",
+    keep: "Keep Both for Now",
+  },
+  withdraw: {
+    eyebrow: "New version sent",
+    heading: "Withdraw the original submission?",
+    description:
+      "Your new version is on the 6529 Network and shows here once 6529.io lists it. Withdraw the original to finish, or keep both for now.",
+    confirm: "Withdraw Original",
+    keep: "Keep Both for Now",
+  },
+  in_block: {
+    eyebrow: "New version sent",
+    heading: "chainIdentity.waves.inBlock.resubmit.inBlockHeading",
+    description: "chainIdentity.waves.inBlock.resubmit.inBlockText",
+    confirm: null,
+    keep: "Close",
+  },
+  failed: {
+    eyebrow: "New version sent",
+    heading: "chainIdentity.waves.inBlock.resubmit.failedHeading",
+    description: "chainIdentity.waves.inBlock.resubmit.failedText",
+    confirm: null,
+    keep: "Close",
+  },
+  pending: {
+    eyebrow: "New version sent",
+    heading: "Your new version isn't final yet",
+    description:
+      "It was sent to the 6529 Network and may still land. Your original stays in the running. Check in a few minutes, and once the new version shows, withdraw the original from its menu.",
+    confirm: null,
+    keep: "Close",
+  },
+};
+
+const getDropTitle = (
+  drop: Pick<ApiDrop, "title" | "metadata">,
+  fallback: string
+): string => {
   const metadataTitle = drop.metadata.find(
     (metadata) => metadata.data_key === "title"
   )?.data_value;
@@ -24,6 +97,7 @@ const getDropTitle = (drop: ApiDrop, fallback: string): string => {
 export function ResubmitDeleteConfirmation({
   originalDrop,
   replacementDrop,
+  action = "delete",
   isDeleting,
   error,
   onDeleteOriginal,
@@ -31,20 +105,36 @@ export function ResubmitDeleteConfirmation({
 }: ResubmitDeleteConfirmationProps) {
   const originalTitle = getDropTitle(originalDrop, "Original submission");
   const replacementTitle = getDropTitle(replacementDrop, "New submission");
+  const locale = useBrowserLocale();
+  const copy = COPY[action];
+  // The 6529 Network's held and refused versions say it in the agreed,
+  // translatable words.
+  const keyed = action === "in_block" || action === "failed";
+  const heading = keyed ? t(locale, copy.heading as MessageKey) : copy.heading;
+  const description = keyed
+    ? t(locale, copy.description as MessageKey)
+    : copy.description;
 
   return (
     <div className="tw-flex tw-h-full tw-items-center tw-justify-center tw-px-4 tw-py-8 md:tw-px-8">
       <div className="tw-w-full tw-max-w-xl">
         <div className="tw-mb-6 tw-flex tw-flex-col tw-gap-y-2">
           <span className="tw-text-xs tw-font-semibold tw-uppercase tw-leading-4 tw-tracking-wide tw-text-primary-300">
-            New version submitted
+            {copy.eyebrow}
           </span>
           <h4 className="tw-mb-0 tw-mt-0 tw-text-pretty tw-text-2xl tw-font-semibold tw-leading-8 tw-text-iron-100">
-            Delete the original submission?
+            <ChainStageDetail
+              detail={
+                action === "in_block"
+                  ? inBlockWords(locale).detailInBlock
+                  : null
+              }
+            >
+              {heading}
+            </ChainStageDetail>
           </h4>
           <p className="tw-mb-0 tw-mt-0 tw-text-pretty tw-text-sm tw-leading-6 tw-text-iron-400">
-            Your edited submission is live. Delete the original to finish the
-            resubmit flow, or keep both submissions for now.
+            {description}
           </p>
         </div>
 
@@ -77,15 +167,17 @@ export function ResubmitDeleteConfirmation({
 
         <div className="tw-flex tw-flex-col-reverse tw-gap-3 sm:tw-flex-row sm:tw-justify-end">
           <SecondaryButton onClicked={onKeepBoth} disabled={isDeleting}>
-            Keep Both for Now
+            {copy.keep}
           </SecondaryButton>
-          <PrimaryButton
-            onClicked={onDeleteOriginal}
-            disabled={false}
-            loading={isDeleting}
-          >
-            Delete Original
-          </PrimaryButton>
+          {copy.confirm !== null && (
+            <PrimaryButton
+              onClicked={onDeleteOriginal}
+              disabled={false}
+              loading={isDeleting}
+            >
+              {copy.confirm}
+            </PrimaryButton>
+          )}
         </div>
       </div>
     </div>

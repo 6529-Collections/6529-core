@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { HTMLAttributes, TouchEvent } from "react";
 
-const DISMISS_DRAG_DISTANCE_PX = 44;
-const DISMISS_DRAG_FLICK_DISTANCE_PX = 18;
-const DISMISS_DRAG_FLICK_VELOCITY_PX_MS = 0.42;
+const COMMIT_DRAG_DISTANCE_PX = 44;
+const COMMIT_DRAG_FLICK_DISTANCE_PX = 18;
+const COMMIT_DRAG_FLICK_VELOCITY_PX_MS = 0.42;
 const DISMISS_DRAG_SETTLE_MS = 150;
 const MAX_DRAG_OFFSET_PX = 260;
 const TABLET_MODAL_DESKTOP_QUERY = "(min-width: 768px)";
@@ -18,17 +24,19 @@ type MobileDialogDragOptions = {
   readonly enableDragToClose?: boolean | undefined;
   readonly tabletModal?: boolean | undefined;
   readonly onClose: () => void;
+  readonly onBeforeDragClose?: (() => boolean) | undefined;
+  readonly onExpand?: (() => void) | undefined;
   readonly onAfterLeave?: (() => void) | undefined;
 };
 
-function shouldDismissDrag(releasedOffset: number, startedAt: number): boolean {
+function shouldCommitDrag(releasedOffset: number, startedAt: number): boolean {
   const elapsed = Math.max(performance.now() - startedAt, 1);
   const velocity = releasedOffset / elapsed;
 
   return (
-    releasedOffset >= DISMISS_DRAG_DISTANCE_PX ||
-    (releasedOffset >= DISMISS_DRAG_FLICK_DISTANCE_PX &&
-      velocity >= DISMISS_DRAG_FLICK_VELOCITY_PX_MS)
+    releasedOffset >= COMMIT_DRAG_DISTANCE_PX ||
+    (releasedOffset >= COMMIT_DRAG_FLICK_DISTANCE_PX &&
+      velocity >= COMMIT_DRAG_FLICK_VELOCITY_PX_MS)
   );
 }
 
@@ -82,8 +90,12 @@ function useDragOffsetState() {
   }, []);
 
   const setClampedDragOffset = useCallback(
-    (offset: number) => {
-      const clampedOffset = Math.min(Math.max(offset, 0), MAX_DRAG_OFFSET_PX);
+    (offset: number, canExpand = false) => {
+      const minOffset = canExpand ? -globalThis.innerHeight / 2 : 0;
+      const clampedOffset = Math.min(
+        Math.max(offset, minOffset),
+        MAX_DRAG_OFFSET_PX
+      );
       if (dragOffsetRef.current === clampedOffset) {
         return;
       }
@@ -114,6 +126,8 @@ export function useMobileDialogDrag({
   enableDragToClose,
   tabletModal,
   onClose,
+  onBeforeDragClose,
+  onExpand,
   onAfterLeave,
 }: MobileDialogDragOptions) {
   const [isDragging, setIsDragging] = useState(false);
@@ -121,6 +135,7 @@ export function useMobileDialogDrag({
   const dragStartYRef = useRef<number | null>(null);
   const dragStartedAtRef = useRef(0);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleDismissRef = useRef<(() => void) | null>(null);
   const {
     cancelScheduledDragFrame,
     dragOffset,
@@ -160,6 +175,16 @@ export function useMobileDialogDrag({
     setImmediateDragOffset,
   ]);
 
+  useLayoutEffect(() => {
+    settleDismissRef.current = () => {
+      if (onBeforeDragClose?.() === false) {
+        resetDrag();
+        return;
+      }
+      handleClose();
+    };
+  }, [handleClose, onBeforeDragClose, resetDrag]);
+
   useEffect(() => {
     if (dismissible || dismissTimerRef.current === null) return;
     // Cancelling this external timer must also undo its animated gesture offset.
@@ -190,7 +215,7 @@ export function useMobileDialogDrag({
         !(event.target instanceof Element) ||
         !event.currentTarget.contains(event.target) ||
         event.target.closest(
-          'a, button, input, select, textarea, [contenteditable], [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"])'
+          'a, button:not([data-mobile-dialog-resize-handle]), input, select, textarea, [contenteditable], [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"])'
         )
       ) {
         return;
@@ -224,9 +249,9 @@ export function useMobileDialogDrag({
 
       // The header owns vertical touch gestures through touch-action. Content
       // below it keeps normal scrolling, including when already scrolled down.
-      setClampedDragOffset(nextOffset);
+      setClampedDragOffset(nextOffset, Boolean(onExpand));
     },
-    [canDragToClose, resetDrag, setClampedDragOffset]
+    [canDragToClose, onExpand, resetDrag, setClampedDragOffset]
   );
 
   const handleDragEnd = useCallback(() => {
@@ -242,12 +267,26 @@ export function useMobileDialogDrag({
     dragStartedAtRef.current = 0;
     cancelScheduledDragFrame();
 
-    if (shouldDismissDrag(releasedOffset, startedAt)) {
+    if (
+      releasedOffset < 0 &&
+      onExpand &&
+      shouldCommitDrag(-releasedOffset, startedAt)
+    ) {
+      onExpand();
+      resetDrag();
+      return;
+    }
+
+    if (shouldCommitDrag(releasedOffset, startedAt)) {
+      if (onBeforeDragClose?.() === false) {
+        resetDrag();
+        return;
+      }
       setImmediateDragOffset(getDismissDragOffset());
       setIsDragging(false);
       dismissTimerRef.current = globalThis.setTimeout(() => {
         dismissTimerRef.current = null;
-        handleClose();
+        settleDismissRef.current?.();
       }, DISMISS_DRAG_SETTLE_MS);
       return;
     }
@@ -258,7 +297,8 @@ export function useMobileDialogDrag({
     canDragToClose,
     cancelScheduledDragFrame,
     getCurrentDragOffset,
-    handleClose,
+    onBeforeDragClose,
+    onExpand,
     resetDrag,
     setImmediateDragOffset,
   ]);

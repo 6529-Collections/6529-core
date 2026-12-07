@@ -16,6 +16,7 @@ import {
 } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
+import { getPreferencesHref } from "@/helpers/preferences-navigation";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t } from "@/i18n/messages";
 import type { E2eeMessage } from "@/lib/e2ee/types";
@@ -48,6 +49,11 @@ export interface E2eeMessageActions {
     | undefined;
   /** D172: ask to delete an own unsent message from this device. */
   readonly onDiscardUnsent?: ((message: E2eeMessage) => void) | undefined;
+  /**
+   * Open the chat's safety code, to compare in person after a device
+   * notice (D258). Device notices offer "Verify" only when this is set.
+   */
+  readonly onVerifySafetyCode?: (() => void) | undefined;
 }
 
 function ActionMenuItem({
@@ -119,7 +125,10 @@ function SafetyMenuItems({
         </ActionMenuItem>
       ) : null}
       <MenuItem>
-        <Link href="/preferences" className={MENU_ITEM_CLASS}>
+        <Link
+          href={getPreferencesHref({ tab: "messages" })}
+          className={MENU_ITEM_CLASS}
+        >
           <ChatBubbleLeftEllipsisIcon
             aria-hidden="true"
             className={iconClass}
@@ -245,14 +254,19 @@ export function E2eeMessageActionsMenu({
           )}
           {isOwn && canAct ? (
             <>
-              <ActionMenuItem
-                onClick={() => actions.onEdit(message)}
-                icon={
-                  <PencilSquareIcon aria-hidden="true" className={iconClass} />
-                }
-              >
-                {t(locale, "e2ee.message.edit")}
-              </ActionMenuItem>
+              {!message.poll && (
+                <ActionMenuItem
+                  onClick={() => actions.onEdit(message)}
+                  icon={
+                    <PencilSquareIcon
+                      aria-hidden="true"
+                      className={iconClass}
+                    />
+                  }
+                >
+                  {t(locale, "e2ee.message.edit")}
+                </ActionMenuItem>
+              )}
               <ActionMenuItem
                 tone="danger"
                 onClick={() => actions.onDelete(message)}

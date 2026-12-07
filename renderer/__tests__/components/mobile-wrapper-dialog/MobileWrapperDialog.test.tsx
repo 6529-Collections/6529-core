@@ -9,9 +9,10 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRef, useState } from "react";
+import { createRef, useRef, useState } from "react";
 
 jest.mock("@/hooks/useIsMobileLayoutViewport");
 jest.mock("@/hooks/useIsTouchDevice");
@@ -77,6 +78,51 @@ describe("MobileWrapperDialog", () => {
   });
 
   describe("rendering", () => {
+    it.each([false, true])(
+      "keeps the explicit content target when title focus is %s",
+      async (focusTitleOnOpen) => {
+        const initialFocusRef = createRef<HTMLInputElement>();
+        render(
+          <MobileWrapperDialog
+            isOpen
+            title="Add post"
+            onClose={jest.fn()}
+            initialFocusRef={initialFocusRef}
+            focusTitleOnOpen={focusTitleOnOpen}
+          >
+            <input aria-label="Message" ref={initialFocusRef} />
+          </MobileWrapperDialog>
+        );
+        const focusTitle = jest.spyOn(
+          screen.getByRole("heading", { name: "Add post" }),
+          "focus"
+        );
+        act(() => screen.getByRole("dialog", { name: "Add post" }).focus());
+        await act(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => resolve())
+            )
+        );
+        await waitFor(() =>
+          expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus()
+        );
+        expect(focusTitle).not.toHaveBeenCalled();
+      }
+    );
+    it("supports an optional subtitle without changing the shared close control", () => {
+      render(
+        <MobileWrapperDialog
+          {...defaultProps}
+          isOpen
+          title="Add post"
+          subtitle="to My Curation"
+        />
+      );
+      const dialog = screen.getByRole("dialog", { name: "Add post" });
+      expect(dialog).toHaveAccessibleDescription("to My Curation");
+      expect(screen.getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    });
     it("does not render children when closed", () => {
       render(<MobileWrapperDialog {...defaultProps} isOpen={false} />);
 
@@ -259,17 +305,17 @@ describe("MobileWrapperDialog", () => {
       );
       expect(container?.style.transform).toBe("");
       expect(container?.style.transition).toBe(
-        "bottom var(--native-keyboard-layout-transition-duration, 0ms) ease-out"
+        "bottom var(--native-keyboard-layout-transition-duration, 0ms) var(--native-keyboard-layout-transition-easing, ease-out)"
       );
       expect(surface?.style.maxHeight).toBe(
         "min(var(--mobile-wrapper-dialog-resting-height, calc(min(100vh, 100svh) - 10rem)), var(--mobile-wrapper-dialog-available-height, max(0px, calc(min(100vh, 100svh) - var(--mobile-wrapper-dialog-viewport-reserve, 4rem) - var(--mobile-wrapper-dialog-keyboard-inset, 0px)))))"
       );
       expect(surface?.style.transition).toBe(
-        "max-height var(--native-keyboard-layout-transition-duration, 0ms) ease-out"
+        "max-height var(--native-keyboard-layout-transition-duration, 0ms) var(--native-keyboard-layout-transition-easing, ease-out)"
       );
     });
 
-    it("fits an opted-in browser sheet to the visible keyboard viewport", async () => {
+    it("fits browser sheets to the visible keyboard viewport by default", async () => {
       const realViewport = globalThis.visualViewport;
       const viewport = Object.assign(new EventTarget(), {
         height: globalThis.innerHeight,
@@ -283,7 +329,7 @@ describe("MobileWrapperDialog", () => {
       const removeListener = jest.spyOn(viewport, "removeEventListener");
       try {
         const { unmount } = render(
-          <MobileWrapperDialog {...defaultProps} isOpen fitVisualViewport />
+          <MobileWrapperDialog {...defaultProps} isOpen />
         );
         const container = document.querySelector<HTMLElement>(
           ".tw-pointer-events-none.tw-fixed.tw-inset-x-0"
@@ -353,6 +399,47 @@ describe("MobileWrapperDialog", () => {
       }
     });
 
+    it("preserves an explicit browser viewport-fit opt-out", () => {
+      const original = globalThis.visualViewport;
+      const viewport = Object.assign(new EventTarget(), {
+        height: globalThis.innerHeight - 300,
+        offsetTop: 0,
+      });
+      Object.defineProperty(globalThis, "visualViewport", {
+        configurable: true,
+        value: viewport,
+      });
+      try {
+        render(
+          <MobileWrapperDialog
+            {...defaultProps}
+            isOpen
+            fitVisualViewport={false}
+          />
+        );
+        const container = document.querySelector<HTMLElement>(
+          ".tw-pointer-events-none.tw-fixed.tw-inset-x-0"
+        );
+        act(() => viewport.dispatchEvent(new Event("resize")));
+        expect(container).not.toBeNull();
+        expect(
+          container!.style.getPropertyValue(
+            "--mobile-wrapper-dialog-available-height"
+          )
+        ).toBe("");
+        expect(
+          container!.style.getPropertyValue(
+            "--mobile-wrapper-dialog-keyboard-inset"
+          )
+        ).toBe("");
+      } finally {
+        Object.defineProperty(globalThis, "visualViewport", {
+          configurable: true,
+          value: original,
+        });
+      }
+    });
+
     it("animates keyboard resizing for fixed-height sheets", () => {
       render(
         <MobileWrapperDialog
@@ -368,7 +455,7 @@ describe("MobileWrapperDialog", () => {
         "var(--mobile-wrapper-dialog-keyboard-inset, 0px)"
       );
       expect(surface?.style.transition).toBe(
-        "height var(--native-keyboard-layout-transition-duration, 0ms) ease-out"
+        "height var(--native-keyboard-layout-transition-duration, 0ms) var(--native-keyboard-layout-transition-easing, ease-out)"
       );
     });
 
@@ -501,6 +588,79 @@ describe("MobileWrapperDialog", () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
+    it("expands an opted-in sheet with an upward grip drag and collapses it with the keyboard", async () => {
+      const onClose = jest.fn();
+      render(
+        <MobileWrapperDialog
+          {...defaultProps}
+          isOpen
+          expandableHeight
+          onClose={onClose}
+        />
+      );
+      const grip = screen.getByRole("button", { name: "Expand sheet" });
+      fireTouch(grip, "touchstart", 200);
+      fireTouch(grip, "touchmove", 120);
+      fireTouch(grip, "touchend");
+      expect(grip).toHaveAccessibleName("Collapse sheet");
+      expect(onClose).not.toHaveBeenCalled();
+
+      grip.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(grip).toHaveAccessibleName("Expand sheet");
+      expect(grip).toHaveFocus();
+      expect(screen.getByTestId("child-content")).toBeVisible();
+    });
+
+    it("restores the expanded sheet after leaving a subview and still dismisses on a downward drag", async () => {
+      const onClose = jest.fn();
+      const user = userEvent.setup();
+
+      function Sheet() {
+        const [editing, setEditing] = useState(false);
+        const back = editing ? () => setEditing(false) : undefined;
+        return (
+          <MobileWrapperDialog
+            isOpen
+            title={editing ? "Edit wave" : "About wave"}
+            expandableHeight={!editing}
+            onClose={onClose}
+            onBack={back}
+            onEscape={back}
+          >
+            {editing ? (
+              <input aria-label="Wave name" />
+            ) : (
+              <button type="button" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            )}
+          </MobileWrapperDialog>
+        );
+      }
+
+      render(<Sheet />);
+      await user.click(screen.getByRole("button", { name: "Expand sheet" }));
+      await user.click(screen.getByRole("button", { name: "Edit" }));
+      expect(screen.getByRole("dialog", { name: "Edit wave" })).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "Collapse sheet" })
+      ).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("textbox", { name: "Wave name" }));
+      await user.keyboard("{Escape}");
+      expect(
+        screen.getByRole("button", { name: "Collapse sheet" })
+      ).toBeVisible();
+      expect(onClose).not.toHaveBeenCalled();
+
+      const header = screen.getByTestId("mobile-dialog-header");
+      fireTouch(header, "touchstart", 20);
+      fireTouch(header, "touchmove", 110);
+      fireTouch(header, "touchend");
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+
     it("closes a default sheet with a downward header swipe", async () => {
       const onClose = jest.fn();
       render(
@@ -558,6 +718,27 @@ describe("MobileWrapperDialog", () => {
       fireTouch(header, "touchcancel");
       fireTouch(header, "touchend");
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+
+    it("checks the updated close guard after the swipe settles", async () => {
+      const onClose = jest.fn();
+      const props = { ...defaultProps, isOpen: true, onClose };
+      const { rerender } = render(
+        <MobileWrapperDialog {...props} onBeforeDragClose={() => true} />
+      );
+      const header = screen.getByTestId("mobile-dialog-header");
+      fireTouch(header, "touchstart", 20);
+      fireTouch(header, "touchmove", 100);
+      fireTouch(header, "touchend");
+
+      const keepOpen = jest.fn(() => false);
+      rerender(<MobileWrapperDialog {...props} onBeforeDragClose={keepOpen} />);
+
+      await waitFor(() => expect(keepOpen).toHaveBeenCalledTimes(1));
+      expect(onClose).not.toHaveBeenCalled();
+      expect(
+        header.closest<HTMLElement>(".mobile-wrapper-dialog")?.style.transform
+      ).toBe("translate3d(0, 0px, 0)");
     });
 
     it.each(["busy", "non-dismissible"])(
@@ -974,6 +1155,7 @@ describe("MobileWrapperDialog", () => {
           );
           expect(container.inert).toBe(true);
           expect(container).toHaveAttribute("aria-hidden", "true");
+          expect(screen.getByRole("heading", { name: "Review" })).toHaveFocus();
         });
 
         await user.keyboard("{Escape}");
@@ -1061,6 +1243,7 @@ describe("MobileWrapperDialog", () => {
         value: PendingTransition,
       });
       const pending: PendingTransition[] = [];
+      const elements: Element[] = [];
       const byElement = new WeakMap<Element, PendingTransition>();
       // Keep real Headless UI transitions; JSDOM has no CSS animation engine.
       // Supply only the browser animation boundary that Headless UI awaits.
@@ -1075,12 +1258,14 @@ describe("MobileWrapperDialog", () => {
             transition = new PendingTransition();
             byElement.set(this, transition);
             pending.push(transition);
+            elements.push(this);
           }
           return [transition] as unknown as Animation[];
         });
 
       return {
         pending,
+        elements,
         restore() {
           animations.mockRestore();
           if (originalTransition) {
@@ -1163,6 +1348,110 @@ describe("MobileWrapperDialog", () => {
         animations.restore();
       }
     });
+
+    it.each([
+      { finishedFirst: "panel", floatingClose: false, centered: false },
+      { finishedFirst: "overlay", floatingClose: false, centered: false },
+      { finishedFirst: "panel", floatingClose: true, centered: false },
+      { finishedFirst: "overlay", floatingClose: true, centered: false },
+      // Centered dialogs run their leave cleanup from the panel, not the overlay.
+      { finishedFirst: "panel", floatingClose: false, centered: true },
+    ] as const)(
+      "brings the $finishedFirst back when reopened after it finished leaving but the dialog has not (floating close: $floatingClose, centered: $centered)",
+      async ({ finishedFirst, floatingClose, centered }) => {
+        const onAfterLeave = jest.fn();
+        const props = {
+          ...defaultProps,
+          title: "Wave options",
+          onAfterLeave,
+          showHeaderCloseButton: !floatingClose,
+          centered,
+        };
+        const animations = controlLeaveAnimations();
+
+        try {
+          const { rerender } = render(
+            <MobileWrapperDialog {...props} isOpen />
+          );
+          await finishEntering();
+          const content = screen.getByTestId("child-content");
+          rerender(<MobileWrapperDialog {...props} isOpen={false} />);
+          await waitFor(() =>
+            expect(animations.pending).toHaveLength(floatingClose ? 3 : 2)
+          );
+          const { elements } = animations;
+          const panelIndex = elements.findIndex((element) =>
+            element.contains(content)
+          );
+          // The floating close button sits inside the panel.
+          const floatingIndex = elements.findIndex(
+            (element, index) =>
+              index !== panelIndex &&
+              element.querySelector('button[aria-label="Close"]') !== null
+          );
+          const overlayIndex = elements.findIndex(
+            (_, index) => index !== panelIndex && index !== floatingIndex
+          );
+          expect(panelIndex).not.toBe(-1);
+          expect(overlayIndex).not.toBe(-1);
+          expect(floatingIndex === -1).toBe(!floatingClose);
+          // The panel's leave ends only after its floating close button's.
+          const finishedIndexes =
+            finishedFirst === "panel"
+              ? [panelIndex, floatingIndex].filter((index) => index !== -1)
+              : [overlayIndex];
+
+          // One part has finished leaving while the other is still running, so
+          // the dialog itself is still on screen when it is reopened.
+          await act(async () => {
+            finishedIndexes.forEach((index) =>
+              animations.pending[index]?.finish()
+            );
+          });
+          await waitFor(() => {
+            for (const index of finishedIndexes) {
+              const finished = elements[index] as HTMLElement;
+              expect(!finished.isConnected || finished.hidden).toBe(true);
+            }
+          });
+          expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+          rerender(<MobileWrapperDialog {...props} isOpen />);
+          await act(async () => {
+            animations.pending.forEach((animation) => animation.finish());
+          });
+          await finishEntering();
+          const dialog = screen.getByRole("dialog", { name: "Wave options" });
+          expect(
+            within(dialog).getByRole("heading", { name: "Wave options" })
+          ).toBeVisible();
+          expect(within(dialog).getByTestId("child-content")).toBeVisible();
+          const overlay = dialog.querySelector(".tw-bg-gray-700\\/60");
+          expect(overlay).not.toBeNull();
+          expect(overlay).toBeVisible();
+          if (floatingClose) {
+            expect(
+              within(dialog).getByRole("button", { name: "Close" })
+            ).toBeVisible();
+          }
+
+          // The recovered sheet still cleans up once when it finally closes.
+          const cleanups = onAfterLeave.mock.calls.length;
+          rerender(<MobileWrapperDialog {...props} isOpen={false} />);
+          await act(async () => {
+            animations.pending.forEach((animation) => animation.finish());
+          });
+          await waitFor(() => {
+            expect(onAfterLeave).toHaveBeenCalledTimes(cleanups + 1);
+            expect(
+              screen.queryByTestId("child-content")
+            ).not.toBeInTheDocument();
+          });
+        } finally {
+          animations.restore();
+        }
+      }
+    );
 
     it("cleans up once per completed close when reduced motion leaves no animations", async () => {
       const onAfterLeave = jest.fn();

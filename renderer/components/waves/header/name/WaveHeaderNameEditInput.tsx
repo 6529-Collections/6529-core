@@ -1,11 +1,17 @@
+import type { Ref } from "react";
+
 const INPUT_ID = "wave-header-name-edit";
 
 export default function WaveHeaderNameEditInput({
   name,
   setName,
+  autoFocus = true,
+  inputRef,
 }: {
   readonly name: string;
   readonly setName: (newName: string) => void;
+  readonly autoFocus?: boolean;
+  readonly inputRef?: Ref<HTMLInputElement> | undefined;
 }) {
   return (
     <div>
@@ -17,16 +23,14 @@ export default function WaveHeaderNameEditInput({
       </label>
       <div className="tw-relative tw-mt-2">
         <input
+          ref={inputRef}
           id={INPUT_ID}
           type="text"
           name="name"
           required
           autoComplete="off"
-          // headless-ui picks initial focus from data-autofocus; the dialog now
-          // keeps the field clear of the keyboard, so opening straight into it
-          // saves a tap.
-          autoFocus
-          data-autofocus
+          autoFocus={autoFocus}
+          data-autofocus={autoFocus || undefined}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Please select a name"

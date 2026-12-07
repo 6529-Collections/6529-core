@@ -1,4 +1,7 @@
 "use client";
+import useDialogKeyboard from "@/hooks/useDialogKeyboard";
+
+import IconButton from "@/components/utils/button/IconButton";
 
 import { CompactModeProvider } from "@/contexts/CompactModeContext";
 import videoFrameStyles from "@/components/drops/view/item/content/media/SeizeVideoFrame.module.css";
@@ -6,8 +9,10 @@ import { CORE_TITLEBAR_HEIGHT_PX } from "@/components/header/titlebar/titlebar.c
 import clsx from "clsx";
 import type { ApiDrop } from "@/generated/models/ApiDrop";
 import type { ApiWave } from "@/generated/models/ApiWave";
+import { useHorizontalSwipe } from "@/hooks/useHorizontalSwipe";
 import useIsMobileLayoutViewport from "@/hooks/useIsMobileLayoutViewport";
 import { isElectron } from "@/helpers";
+import { Capacitor } from "@capacitor/core";
 import {
   Dialog,
   DialogPanel,
@@ -23,6 +28,7 @@ import React, {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -51,8 +57,11 @@ interface SingleWaveDropWrapperProps {
 const mobileChatPanelStyle: React.CSSProperties = {
   bottom: "var(--native-keyboard-inset-bottom, 0px)",
   transition:
-    "bottom var(--native-keyboard-layout-transition-duration, 0ms) ease-out",
+    "bottom var(--native-keyboard-layout-transition-duration, 0ms) var(--native-keyboard-layout-transition-easing, ease-out)",
 };
+const CHAT_SWIPE_EDGE_WIDTH = 32;
+const CHAT_SWIPE_OFFSET = "--drop-chat-swipe-x";
+const CHAT_SWIPING_ATTRIBUTE = "data-swiping";
 
 export const SingleWaveDropWrapper: React.FC<SingleWaveDropWrapperProps> = ({
   drop,
@@ -67,16 +76,146 @@ export const SingleWaveDropWrapper: React.FC<SingleWaveDropWrapperProps> = ({
   const locale = useBrowserLocale();
   const [isChatOpen, setIsChatOpen] = useState(false);
   const isCompactLayout = useIsMobileLayoutViewport();
+  const keyboardViewportRef = useDialogKeyboard(isChatOpen && isCompactLayout);
   const readyKeyRef = useRef<string | null>(null);
   const chatDialogRef = useRef<HTMLDivElement>(null);
+  const chatPanelRef = useRef<HTMLDivElement>(null);
+  const chatBackdropRef = useRef<HTMLDivElement>(null);
+  const chatPanelWidth = useRef(0);
+  const chatExit = useRef<Animation | null>(null);
 
   const toggleChat = useCallback(() => {
+    chatPanelRef.current?.style.removeProperty(CHAT_SWIPE_OFFSET);
+    chatBackdropRef.current?.style.removeProperty("opacity");
     setIsChatOpen((prev) => !prev);
   }, []);
 
-  const closeChat = useCallback(() => {
-    setIsChatOpen(false);
+  const dismissChat = useCallback((velocity: number) => {
+    if (chatExit.current) return;
+    const panel = chatPanelRef.current;
+    if (
+      !panel ||
+      Capacitor.getPlatform() !== "ios" ||
+      panel.hasAttribute("data-transition") ||
+      typeof panel.animate !== "function" ||
+      globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      panel?.removeAttribute(CHAT_SWIPING_ATTRIBUTE);
+      setIsChatOpen(false);
+      return;
+    }
+
+    const width = panel.clientWidth;
+    const offset = Number.parseFloat(
+      panel.style.getPropertyValue(CHAT_SWIPE_OFFSET)
+    );
+    const start = Math.min(width, Math.max(0, offset || 0));
+    const duration = Math.min(
+      180,
+      Math.max(60, (width - start) / Math.max(1, velocity / 1000))
+    );
+    const options: KeyframeAnimationOptions = {
+      duration,
+      easing: "ease-out",
+      fill: "both",
+    };
+    const backdrop = chatBackdropRef.current;
+
+    // Keep the dialog mounted until the panel and its backdrop have finished moving.
+    panel.setAttribute(CHAT_SWIPING_ATTRIBUTE, "");
+    const exit = panel.animate(
+      [
+        { transform: `translate3d(${start}px, 0, 0)` },
+        { transform: `translate3d(${width}px, 0, 0)` },
+      ],
+      options
+    );
+    const fade = backdrop?.animate([{ opacity: 1 }, { opacity: 0 }], options);
+    panel.style.setProperty(CHAT_SWIPE_OFFSET, "100%");
+    if (backdrop) backdrop.style.opacity = "0";
+    chatExit.current = exit;
+
+    const finish = () => {
+      fade?.cancel();
+      if (chatExit.current !== exit) return;
+      chatExit.current = null;
+      exit.cancel();
+      panel.removeAttribute(CHAT_SWIPING_ATTRIBUTE);
+      setIsChatOpen(false);
+    };
+    void exit.finished.then(finish, finish);
   }, []);
+
+  const closeChat = useCallback(() => dismissChat(0), [dismissChat]);
+
+  useLayoutEffect(
+    () => () => {
+      const exit = chatExit.current;
+      if (!exit) return;
+      chatExit.current = null;
+      exit.cancel();
+      const panel = chatPanelRef.current;
+      panel?.style.removeProperty(CHAT_SWIPE_OFFSET);
+      panel?.removeAttribute(CHAT_SWIPING_ATTRIBUTE);
+      chatBackdropRef.current?.style.removeProperty("opacity");
+    },
+    [drop.id, isChatOpen, isCompactLayout]
+  );
+
+  const startChatSwipe = useHorizontalSwipe(
+    {
+      enabled: isChatOpen && isCompactLayout,
+      direction: 1,
+      threshold: () => chatPanelWidth.current / 2,
+      intentRatio: 1.2,
+      flick: true,
+      velocityWindowMs: 120,
+      allowReverse: true,
+      priorityLeftEdgeWidth: CHAT_SWIPE_EDGE_WIDTH,
+      onStart: () => {
+        const panel = chatPanelRef.current;
+        if (!panel) return;
+        chatPanelWidth.current = panel.clientWidth;
+        panel.setAttribute(CHAT_SWIPING_ATTRIBUTE, "");
+      },
+      onMove: (distance) => {
+        if (chatExit.current) return;
+        const offset = Math.min(chatPanelWidth.current, Math.max(0, distance));
+        chatPanelRef.current?.style.setProperty(
+          CHAT_SWIPE_OFFSET,
+          `${offset}px`
+        );
+      },
+      onEnd: (committed, _distance, velocity) => {
+        const panel = chatPanelRef.current;
+        if (!panel || chatExit.current) return;
+        if (committed) {
+          dismissChat(velocity);
+          return;
+        }
+        panel.removeAttribute(CHAT_SWIPING_ATTRIBUTE);
+        if (isChatOpen && isCompactLayout)
+          panel.style.removeProperty(CHAT_SWIPE_OFFSET);
+      },
+    },
+    drop.id
+  );
+
+  const handleChatTouchStart = (
+    event: React.TouchEvent<HTMLDivElement>,
+    zone: "edge" | "content"
+  ) => {
+    const startsAtEdge =
+      (event.touches[0]?.clientX ?? Infinity) <= CHAT_SWIPE_EDGE_WIDTH;
+    if (
+      startsAtEdge === (zone === "edge") &&
+      Capacitor.getPlatform() === "ios" &&
+      !chatExit.current &&
+      !event.currentTarget.hasAttribute("data-transition")
+    ) {
+      startChatSwipe(event);
+    }
+  };
   useAndroidBackLayer(isChatOpen && isCompactLayout, chatDialogRef, closeChat);
 
   useEffect(() => {
@@ -113,7 +252,10 @@ export const SingleWaveDropWrapper: React.FC<SingleWaveDropWrapperProps> = ({
       )}
     >
       <div className="@container tw-relative tw-h-full tw-flex-1 tw-overflow-hidden">
-        <header className="tw-absolute tw-inset-x-0 tw-top-0 tw-z-30 tw-bg-iron-950/55 tw-bg-gradient-to-b tw-from-iron-950/75 tw-via-iron-950/55 tw-to-iron-950/10 tw-px-4 tw-pb-2 tw-pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] tw-backdrop-blur-sm sm:tw-px-6 lg:tw-px-8">
+        <header
+          data-single-drop-header
+          className="tw-absolute tw-inset-x-0 tw-top-0 tw-z-30 tw-bg-iron-950/55 tw-bg-gradient-to-b tw-from-iron-950/75 tw-via-iron-950/55 tw-to-iron-950/10 tw-px-4 tw-pb-2 tw-pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] tw-backdrop-blur-sm sm:tw-px-6 lg:tw-px-8"
+        >
           <div className="tw-flex tw-w-full tw-items-center tw-justify-between">
             <div className="tw-flex tw-items-center tw-gap-6">
               <button
@@ -157,7 +299,10 @@ export const SingleWaveDropWrapper: React.FC<SingleWaveDropWrapperProps> = ({
           </div>
         </header>
 
-        <div className="tw-[scrollbar-gutter:stable] tw-h-full tw-overflow-y-auto tw-overscroll-contain tw-scrollbar-thin tw-scrollbar-track-iron-800 tw-scrollbar-thumb-iron-500 desktop-hover:hover:tw-scrollbar-thumb-iron-300">
+        <div
+          data-single-drop-scroll
+          className="tw-[scrollbar-gutter:stable] tw-h-full tw-overflow-y-auto tw-overscroll-contain tw-scrollbar-thin tw-scrollbar-track-iron-800 tw-scrollbar-thumb-iron-500 desktop-hover:hover:tw-scrollbar-thumb-iron-300"
+        >
           <div
             className="tw-h-[var(--video-header-reserve)] tw-shrink-0"
             aria-hidden="true"
@@ -205,6 +350,7 @@ export const SingleWaveDropWrapper: React.FC<SingleWaveDropWrapperProps> = ({
             aria-label={t(locale, "singleDrop.chatLabel")}
           >
             <div
+              ref={keyboardViewportRef}
               className="tw-fixed tw-left-[var(--left-rail,0px)] tw-right-0 tw-top-0 tw-max-h-[100dvh] tw-overflow-hidden tw-overscroll-none"
               style={{
                 ...mobileChatPanelStyle,
@@ -220,46 +366,50 @@ export const SingleWaveDropWrapper: React.FC<SingleWaveDropWrapperProps> = ({
                 leaveFrom="tw-opacity-100"
                 leaveTo="tw-opacity-0"
               >
-                <div className="tw-absolute tw-inset-0 tw-bg-black/60" />
+                <div
+                  ref={chatBackdropRef}
+                  className="tw-absolute tw-inset-0 tw-bg-black/60"
+                />
               </TransitionChild>
-              <TransitionChild
-                as={Fragment}
-                enter="tw-transform tw-transition-transform tw-duration-[220ms] tw-ease-out motion-reduce:tw-transform-none motion-reduce:tw-transition-none"
-                enterFrom="tw-translate-x-full motion-reduce:tw-translate-x-0"
-                enterTo="tw-translate-x-0"
-                leave="tw-transform tw-transition-transform tw-duration-[180ms] tw-ease-in motion-reduce:tw-transform-none motion-reduce:tw-transition-none"
-                leaveFrom="tw-translate-x-0"
-                leaveTo="tw-translate-x-full motion-reduce:tw-translate-x-0"
+              <DialogPanel
+                ref={chatPanelRef}
+                transition
+                data-testid="drop-chat-panel"
+                onTouchStartCapture={(event) =>
+                  handleChatTouchStart(event, "edge")
+                }
+                onTouchStart={(event) => handleChatTouchStart(event, "content")}
+                className="@container tw-absolute tw-inset-0 tw-z-[100] tw-flex tw-h-full tw-min-h-0 tw-translate-x-[var(--drop-chat-swipe-x,0px)] tw-transform-gpu tw-flex-col tw-overflow-hidden tw-overscroll-none tw-bg-iron-950 tw-transition-transform tw-duration-[180ms] tw-ease-out tw-will-change-transform data-[closed]:tw-translate-x-full data-[swiping]:tw-transition-none data-[enter]:tw-duration-[220ms] data-[leave]:tw-ease-in motion-reduce:tw-transform-none motion-reduce:tw-transition-none lg:tw-hidden"
               >
-                <DialogPanel className="@container tw-absolute tw-inset-0 tw-z-[100] tw-flex tw-h-full tw-min-h-0 tw-transform-gpu tw-flex-col tw-overflow-hidden tw-overscroll-none tw-bg-iron-950 tw-will-change-transform lg:tw-hidden">
-                  <div className="tw-relative tw-z-10 tw-flex tw-flex-none tw-items-center tw-px-4 tw-pb-2 tw-pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] sm:tw-px-6 lg:tw-px-8">
-                    <button
-                      type="button"
-                      onClick={closeChat}
-                      aria-label={t(locale, "singleDrop.closeChat")}
-                      className="tw-flex tw-size-11 tw-items-center tw-justify-center tw-rounded-full tw-border tw-border-solid tw-border-iron-700 tw-bg-iron-950 tw-text-iron-300 tw-transition-colors focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400 desktop-hover:hover:tw-text-white motion-reduce:tw-transition-none"
-                    >
-                      <ArrowLeftIcon className="tw-h-5 tw-w-5 tw-flex-shrink-0" />
-                    </button>
-                  </div>
+                <div className="tw-relative tw-z-10 tw-flex tw-flex-none tw-items-center tw-px-4 tw-pb-2 tw-pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] sm:tw-px-6 lg:tw-px-8">
+                  <IconButton
+                    type="button"
+                    onClick={closeChat}
+                    aria-label={t(locale, "singleDrop.closeChat")}
+                    size={44}
+                    variant="contrast"
+                    shape="circle"
+                  >
+                    <ArrowLeftIcon className="tw-h-5 tw-w-5 tw-flex-shrink-0" />
+                  </IconButton>
+                </div>
 
-                  <div className="@container tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-overflow-hidden">
-                    {isCompactLayout && (
-                      <SingleWaveDropChat
-                        key={drop.id}
-                        wave={wave}
-                        drop={drop}
-                        winningThreshold={winningThreshold}
-                        winningThresholdMinDurationMs={
-                          winningThresholdMinDurationMs
-                        }
-                        isVotingClosed={isVotingClosed}
-                        isVotingControlsLocked={isVotingControlsLocked}
-                      />
-                    )}
-                  </div>
-                </DialogPanel>
-              </TransitionChild>
+                <div className="@container tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-overflow-hidden">
+                  {isCompactLayout && (
+                    <SingleWaveDropChat
+                      key={drop.id}
+                      wave={wave}
+                      drop={drop}
+                      winningThreshold={winningThreshold}
+                      winningThresholdMinDurationMs={
+                        winningThresholdMinDurationMs
+                      }
+                      isVotingClosed={isVotingClosed}
+                      isVotingControlsLocked={isVotingControlsLocked}
+                    />
+                  )}
+                </div>
+              </DialogPanel>
             </div>
           </Dialog>
         </Transition>

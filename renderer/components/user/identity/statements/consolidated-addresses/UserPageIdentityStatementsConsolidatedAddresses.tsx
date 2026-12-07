@@ -2,23 +2,23 @@
 
 import { getSafeCollectingSectionPath } from "@/components/delegation/safe-collecting-routes";
 
-import type { WalletConsolidationState } from "@/entities/IProfile";
 import { useContext, useMemo, useState } from "react";
 
 import { AuthContext } from "@/components/auth/Auth";
 import { useSeizeConnectContext } from "@/components/auth/SeizeConnectContext";
 import { QueryKey } from "@/components/react-query-wrapper/ReactQueryWrapper";
 import ButtonLink from "@/components/utils/button/ButtonLink";
+import type { ApiConsolidationRegistrationsPage } from "@/generated/models/ApiConsolidationRegistrationsPage";
 import type { ApiIdentity } from "@/generated/models/ApiIdentity";
 import type { ApiWallet } from "@/generated/models/ApiWallet";
 import { amIUser, createPossessionStr } from "@/helpers/Helpers";
-import type { Page } from "@/helpers/Types";
 import { commonApiFetch } from "@/services/api/common-api";
 import { useQueries } from "@tanstack/react-query";
 import { AnimatePresence } from "framer-motion";
 import UserPageIdentityStatementsConsolidatedAddressesItem from "./UserPageIdentityStatementsConsolidatedAddressesItem";
 import { useConsolidationPolicy } from "@/hooks/useConsolidationPolicy";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { useIdentityEditingPaused } from "@/hooks/useIdentityMovePhase";
 import { formatInteger } from "@/i18n/format";
 import { t } from "@/i18n/messages";
 import { DelegationCenterSection } from "@/types/enums";
@@ -81,7 +81,13 @@ export default function UserPageIdentityStatementsConsolidatedAddresses({
   const { limits } = useConsolidationPolicy();
   const { address } = useSeizeConnectContext();
   const { activeProfileProxy } = useContext(AuthContext);
-  const canEdit = amIUser({ profile, address }) && !activeProfileProxy;
+  // Setting the primary wallet and adding a wallet register on NFTDelegation,
+  // which stops counting for 6529 at the move to the 6529 Network.
+  const identityEditingPaused = useIdentityEditingPaused();
+  const canEdit =
+    amIUser({ profile, address }) &&
+    !activeProfileProxy &&
+    !identityEditingPaused;
   const primaryAddress = getPrimaryAddress(profile);
   const walletCount = profile.wallets?.length ?? 0;
   const atWalletLimit = !!limits && walletCount >= limits.maxWallets;
@@ -102,7 +108,7 @@ export default function UserPageIdentityStatementsConsolidatedAddresses({
         wallet.wallet.toLowerCase(),
       ],
       queryFn: () =>
-        commonApiFetch<Page<WalletConsolidationState>>({
+        commonApiFetch<ApiConsolidationRegistrationsPage>({
           endpoint: `consolidations/${wallet.wallet.toLowerCase()}`,
           params: {
             show_incomplete: "true",

@@ -3,10 +3,14 @@
 import { isAuthResolving } from "@/components/auth/authResolution";
 import AuthLoadingPlaceholder from "@/components/auth/AuthLoadingPlaceholder";
 import { E2eeMessagesSection } from "@/components/e2ee/sidebar/E2eeMessagesSection";
+import { useLegacyDmClosed } from "@/components/e2ee/legacy/useLegacyDmClosed";
+import PreferencesGearLink from "@/components/preferences/PreferencesGearLink";
 import { isE2eeEnabled } from "@/config/e2eeEnv";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t } from "@/i18n/messages";
 import useCreateModalState from "@/hooks/useCreateModalState";
+import { usePhoneMessagesLayout } from "@/hooks/usePhoneMessagesLayout";
+import { usePathname } from "next/navigation";
 import useIsTouchDevice from "@/hooks/useIsTouchDevice";
 import { faPaperPlane } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -38,6 +42,9 @@ const WebDirectMessagesList: React.FC<WebDirectMessagesListProps> = ({
   const { connectedProfile, fetchingProfile } = useContext(AuthContext);
   const { openDirectMessage, isApp } = useCreateModalState();
   const isTouchDevice = useIsTouchDevice();
+  const phone = usePhoneMessagesLayout();
+  const pathname = usePathname();
+  const phoneRows = phone && pathname === "/messages" && !isCollapsed;
   const locale = useBrowserLocale();
   const unifiedCompose = isE2eeEnabled();
   const createLabel = t(
@@ -67,9 +74,14 @@ const WebDirectMessagesList: React.FC<WebDirectMessagesListProps> = ({
   const haveDirectMessages = directMessages.list.length > 0;
   const isEmpty = !directMessages.isFetching && !haveDirectMessages;
   const isInitialLoad = directMessages.isFetching && !haveDirectMessages;
+  // Closed unencrypted DMs are deleted: no list and no empty state, only the
+  // encrypted chats above.
+  const legacyDmsClosed = useLegacyDmClosed();
 
   let listContent: ReactNode;
-  if (isInitialLoad) {
+  if (legacyDmsClosed) {
+    listContent = null;
+  } else if (isInitialLoad) {
     listContent = (
       <UnifiedWavesListLoader isFetching={true} isFetchingNextPage={false} />
     );
@@ -94,6 +106,7 @@ const WebDirectMessagesList: React.FC<WebDirectMessagesListProps> = ({
         basePath="/messages"
         isCollapsed={isCollapsed}
         isDirectMessage={true}
+        phoneRows={phoneRows}
         sentinelRef={sentinelRef}
       />
     );
@@ -168,9 +181,17 @@ const WebDirectMessagesList: React.FC<WebDirectMessagesListProps> = ({
             }`}
           >
             {!isCollapsed && (
-              <span className="tw-text-xl tw-font-semibold tw-text-iron-50">
-                {t(locale, "quickDm.listTitle")}
-              </span>
+              <div className="tw-flex tw-min-w-0 tw-items-center tw-gap-1">
+                {!phoneRows && (
+                  <span className="tw-break-words tw-text-xl tw-font-semibold tw-text-iron-50">
+                    {t(locale, "quickDm.listTitle")}
+                  </span>
+                )}
+                <PreferencesGearLink
+                  tab="messages"
+                  label={t(locale, "profilePreferences.dm.linkLabel")}
+                />
+              </div>
             )}
             {shouldRenderCreateDirectMessage && (
               <div

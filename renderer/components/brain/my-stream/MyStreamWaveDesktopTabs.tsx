@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useRef } from "react";
 import { UserCircleIcon } from "@heroicons/react/24/outline";
+import { PHONE_WAVES_LAYOUT_QUERY } from "@/constants/waves-layout";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import {
   closestCenter,
   DndContext,
@@ -20,6 +22,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { TabToggle } from "@/components/common/TabToggle";
 import { TabCountBadge } from "@/components/common/TabCountBadge";
+import { getUnderlineTabInactiveTone } from "@/components/common/underlineTabStyles";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { useCompetitionNavigation } from "@/contexts/CompetitionNavigationContext";
@@ -50,6 +53,8 @@ import { MyStreamWaveTab } from "@/types/waves.types";
 import { useContentTab, type SetActiveContentTab } from "../ContentTabContext";
 import MyStreamActionTooltip from "./MyStreamActionTooltip";
 import MyStreamWaveCreateActionsMenu from "./tabs/MyStreamWaveCreateActionsMenu";
+import PhoneWaveTabs from "./tabs/PhoneWaveTabs";
+import WaveCurationCreateButton from "./tabs/WaveCurationCreateButton";
 import MyStreamWaveCurationTabMenu from "./tabs/MyStreamWaveCurationTabMenu";
 import MobileTabsScrollControls from "./MobileTabsScrollControls";
 import { useWaveFeatureUsage } from "@/hooks/useWaveFeatureUsage";
@@ -108,6 +113,16 @@ const getEffectiveProfileCurationId = ({
 
   return curations[0]?.id ?? null;
 };
+
+const PHONE_PRIMARY_TABS = [
+  MyStreamWaveTab.CHAT,
+  MyStreamWaveTab.LEADERBOARD,
+  MyStreamWaveTab.SUBMISSIONS,
+  MyStreamWaveTab.WINNERS,
+  MyStreamWaveTab.MY_VOTES,
+  MyStreamWaveTab.POLLS,
+  MyStreamWaveTab.SALES,
+] as const;
 
 const AUTO_EXPAND_LIMIT = 5;
 const TRAILING_TABS = [
@@ -205,6 +220,7 @@ function ReorderHandleIcon({
 function SortableCurationTabOption({
   option,
   activeKey,
+  inactiveTone,
   isSortingDisabled,
   onSelect,
 }: DesktopTabButtonProps & {
@@ -249,6 +265,7 @@ function SortableCurationTabOption({
       <DesktopTabButton
         option={option}
         activeKey={activeKey}
+        inactiveTone={inactiveTone}
         onSelect={onSelect}
       />
       {option.leadingIconTooltipId !== undefined && (
@@ -275,12 +292,13 @@ const MyStreamWaveDesktopTabs: React.FC<MyStreamWaveDesktopTabsProps> = ({
   const searchParams = useSearchParams();
   const { ref: featureUsageRef } = useWaveFeatureUsage("wave_tabs", wave.id);
   const pathname = usePathname();
+  const phoneViewport = useMediaQuery(PHONE_WAVES_LAYOUT_QUERY);
   const prefetchChat = useWaveChatPrefetch();
 
   const locale = useBrowserLocale();
   const { flat, nativeCompetition } = useCompetitionNavigation();
   const nativeDefault = flat ? nativeCompetition : null;
-  const { availableTabs } = useContentTab();
+  const { availableTabs, pendingCompetitionTab } = useContentTab();
   const { activeCount: activeCompetitionCount, defaultCompetitionId } =
     useWaveCompetitionsTab(wave);
   const effectiveCompetitionId =
@@ -294,8 +312,12 @@ const MyStreamWaveDesktopTabs: React.FC<MyStreamWaveDesktopTabsProps> = ({
     isMemesWave,
     isCurationWave,
     isRankWave,
+    isDm,
     pauses: { filterDecisionsDuringPauses },
   } = useWave(wave);
+  const inactiveTone = getUnderlineTabInactiveTone(isMemesWave);
+  const phoneWaveLayout =
+    phoneViewport && pathname.startsWith("/waves/") && !isDm;
   const waveApproveLabels = useApproveWaveCustomTabLabels(wave);
   const nativePresentation = useMemo(
     () =>
@@ -486,6 +508,7 @@ const MyStreamWaveDesktopTabs: React.FC<MyStreamWaveDesktopTabsProps> = ({
             : undefined,
         action: canManageCurations ? (
           <MyStreamWaveCurationTabMenu
+            mobileSheet
             wave={wave}
             curation={curation}
             canSetAsProfileCuration={
@@ -530,12 +553,20 @@ const MyStreamWaveDesktopTabs: React.FC<MyStreamWaveDesktopTabsProps> = ({
     [curationOptions, leadingOptions, trailingOptions]
   );
 
-  let activeKey: string = activeTab;
-  if (activeCurationId) activeKey = getCurationTabKey(activeCurationId);
+  const activeKey =
+    pendingCompetitionTab ??
+    (activeCurationId ? getCurationTabKey(activeCurationId) : activeTab);
   const selectStandardTab = (key: string) => {
     onSelectCuration(null);
 
     setActiveTab(key as MyStreamWaveTab);
+  };
+  const selectTab = (key: string) => {
+    if (key.startsWith("curation:")) {
+      onSelectCuration(getCurationIdFromTabKey(key));
+      return;
+    }
+    selectStandardTab(key);
   };
   const curationTabKeys = useMemo(
     () => curations.map((curation) => getCurationTabKey(curation.id)),
@@ -597,6 +628,34 @@ const MyStreamWaveDesktopTabs: React.FC<MyStreamWaveDesktopTabsProps> = ({
     return null;
   }
 
+  if (phoneWaveLayout) {
+    return (
+      <div
+        ref={featureUsageRef}
+        data-competition-navigation={flat ? "flat" : undefined}
+        className="tw-flex tw-w-full tw-min-w-0 tw-pl-2 tw-pr-4 sm:tw-pl-4"
+      >
+        <PhoneWaveTabs
+          key={wave.id}
+          tabs={options.map((option) => ({
+            ...option,
+            onSelect: () => selectTab(option.key),
+          }))}
+          primaryKeys={PHONE_PRIMARY_TABS}
+          activeKey={activeKey}
+          pendingKey={pendingCompetitionTab}
+          inactiveTone={inactiveTone}
+          trailingAction={
+            <WaveCurationCreateButton
+              wave={wave}
+              onCreated={onSelectCuration}
+            />
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       data-competition-navigation={flat ? "flat" : undefined}
@@ -614,14 +673,8 @@ const MyStreamWaveDesktopTabs: React.FC<MyStreamWaveDesktopTabsProps> = ({
               transition
               options={options}
               activeKey={activeKey}
-              onSelect={(key) => {
-                if (key.startsWith("curation:")) {
-                  onSelectCuration(getCurationIdFromTabKey(key));
-                  return;
-                }
-
-                selectStandardTab(key);
-              }}
+              inactiveTone={inactiveTone ?? "emphasized"}
+              onSelect={selectTab}
             />
           </div>
         </div>
@@ -644,6 +697,7 @@ const MyStreamWaveDesktopTabs: React.FC<MyStreamWaveDesktopTabsProps> = ({
                   key={option.key}
                   option={option}
                   activeKey={activeKey}
+                  inactiveTone={inactiveTone}
                   onSelect={selectStandardTab}
                 />
               ))}
@@ -652,6 +706,7 @@ const MyStreamWaveDesktopTabs: React.FC<MyStreamWaveDesktopTabsProps> = ({
                   key={option.key}
                   option={option}
                   activeKey={activeKey}
+                  inactiveTone={inactiveTone}
                   onSelect={selectStandardTab}
                 />
               ))}
@@ -665,6 +720,7 @@ const MyStreamWaveDesktopTabs: React.FC<MyStreamWaveDesktopTabsProps> = ({
                       <SortableCurationTabOption
                         option={option}
                         activeKey={activeKey}
+                        inactiveTone={inactiveTone}
                         isSortingDisabled={isCurationReorderPending}
                         onSelect={(key) =>
                           onSelectCuration(getCurationIdFromTabKey(key))
@@ -674,6 +730,7 @@ const MyStreamWaveDesktopTabs: React.FC<MyStreamWaveDesktopTabsProps> = ({
                       <DesktopTabOption
                         option={option}
                         activeKey={activeKey}
+                        inactiveTone={inactiveTone}
                         onSelect={(key) =>
                           onSelectCuration(getCurationIdFromTabKey(key))
                         }

@@ -6,6 +6,7 @@ import { WaveDropsLeaderboardSort } from "@/hooks/useWaveDropsLeaderboard";
 import React from "react";
 import { useWaveFeatureUsage } from "@/hooks/useWaveFeatureUsage";
 import { waveFeatureAttributes } from "@/services/analytics/waveFeatureUsage";
+import { getDropdownMenuMetrics } from "@/components/utils/select/dropdown/dropdownTriggerStyles";
 
 import {
   CONNECTED_TAB_LIST_CLASSES,
@@ -193,7 +194,7 @@ export const WaveleaderboardSort: React.FC<WaveleaderboardSortProps> = ({
         role="tablist"
         ref={featureUsageRef}
         aria-label="Sort options"
-        className={`tw-box-border tw-flex tw-h-[38px] tw-flex-shrink-0 tw-items-center ${CONNECTED_TAB_LIST_CLASSES} ${isMainStage ? "" : "tw-backdrop-blur"}`}
+        className={`tw-box-border tw-flex tw-h-[38px] tw-flex-shrink-0 tw-items-center [&_[role=tab]]:tw-text-meta ${CONNECTED_TAB_LIST_CLASSES} ${isMainStage ? "" : "tw-backdrop-blur"}`}
       >
         {items.map((item) => (
           <button
@@ -221,7 +222,10 @@ export const WaveleaderboardSort: React.FC<WaveleaderboardSortProps> = ({
   }
 
   return (
-    <div ref={featureUsageRef} className="tw-min-w-0 tw-flex-shrink-0">
+    <div
+      ref={featureUsageRef}
+      className={`tw-min-w-0 tw-flex-shrink-0 ${isMainStage ? "" : "md:[&_button[aria-haspopup]]:tw-h-8"}`}
+    >
       <CommonDropdown<WaveDropsLeaderboardSort>
         items={items}
         activeItem={sort}
@@ -239,8 +243,13 @@ export const WaveleaderboardSort: React.FC<WaveleaderboardSortProps> = ({
             isTrusted
           );
         }}
-        size="sm"
-        variant="toolbar"
+        variant="compact"
+        metrics={{
+          ...getDropdownMenuMetrics("compact"),
+          ...(isMainStage ? {} : { height: 36 }),
+          text: "meta",
+        }}
+        presentation="toolbar"
         showFilterLabel={false}
         buttonDataAttributes={waveFeatureAttributes("leaderboard_sort", "menu")}
       />

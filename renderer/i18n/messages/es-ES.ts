@@ -3,6 +3,8 @@ import displayTimeZoneMessages from "@/i18n/messages/displayTimeZone.es-ES.json"
 import shareDropsImageMessages from "@/i18n/messages/shareDropsImage.es-ES.json";
 import delegationTapGuideMessages from "@/i18n/messages/delegationTapGuide.es-ES.json";
 import networkTdhConsolidationMessages from "@/i18n/messages/networkTdhConsolidation.es-ES.json";
+import identityMoveMessages from "@/i18n/messages/identityMove.es-ES.json";
+import safeCollectingNetworkMessages from "@/i18n/messages/safeCollectingNetwork.es-ES.json";
 import { ES_ES_DROP_METADATA_MESSAGES } from "@/i18n/messages/drop-metadata";
 import { ES_SUBMISSION_DISCOVERY_MESSAGES } from "@/i18n/messages/submission-discovery";
 import { ES_ES_DROP_REQUIREMENT_MESSAGES } from "@/i18n/messages/drop-requirements";
@@ -28,13 +30,21 @@ import type { MessageKey } from "@/i18n/messages/en-US.complete";
 import profileCmsStudioMessages from "@/i18n/messages/profileCmsStudio.es-ES.json";
 
 export const ES_ES_MESSAGES = {
+  "rep.categories.validation.unavailable":
+    "Este nombre de categoría no está disponible. Prueba con otro nombre.",
   "waves.drops.searchModal.result.emoji": "Emoji {shortcode}",
+  "waves.discovery.activeSubmissions.one": "{count} propuesta activa",
+  "waves.discovery.activeSubmissions.other": "{count} propuestas activas",
   "waves.historyGap.load": "Cargar más mensajes",
   "waves.historyGap.loaded": "Más mensajes cargados",
   "waves.historyGap.loading": "Cargando más mensajes…",
   "waves.historyGap.retry": "No se pudieron cargar los mensajes. Reintentar",
 
   "waves.myVotes.sort": "Ordenar por",
+  "waves.myVotes.select": "Seleccionar",
+  "waves.myVotes.yourVotesInCredit": "Tus votos en {credit}",
+  "waves.myVotes.maxRating": "{label} {value}",
+  "waves.myVotes.doneSelecting": "Listo",
   "waves.myVotes.sort.voteAmount": "Tu cantidad de votos",
   "waves.myVotes.sort.leaderboard": "Posición en la clasificación",
   "waves.myVotes.sort.lastVoted": "Último voto",
@@ -46,6 +56,8 @@ export const ES_ES_MESSAGES = {
   ...shareDropsImageMessages,
   ...delegationTapGuideMessages,
   ...networkTdhConsolidationMessages,
+  ...identityMoveMessages,
+  ...safeCollectingNetworkMessages,
   ...ES_SUBMISSION_DISCOVERY_MESSAGES,
   ...ES_ES_DROP_REQUIREMENT_MESSAGES,
   ...ES_ES_DROP_METADATA_MESSAGES,
@@ -260,6 +272,57 @@ export const ES_ES_MESSAGES = {
   "media.video.captions": "Subtitulos",
   "media.video.download": "Descargar multimedia",
   "media.video.downloading": "Descargando multimedia",
+  "media.saveOrShare": "Guardar o compartir",
+  "media.saveOrShareNamed": "Guardar o compartir {name}",
+  "media.close": "Cerrar multimedia",
+  "media.cancelDownload": "Cancelar descarga",
+  "media.downloadComplete": "Descarga completada",
+  "media.downloadDone": "Completada",
+  "media.dismissDownloadComplete": "Cerrar aviso de descarga completada",
+  "media.downloadFile": "Descargar archivo",
+  "media.downloadingFile": "Descargando archivo",
+  "media.downloadingProgress": "Descargando {percentage} %",
+  "media.openInNewTab": "Abrir en una pestaña nueva",
+  "nextgen.token.resolutionLoading": "{resolution} Cargando…",
+  "nextgen.token.resolutionComingSoon": "{resolution} Próximamente",
+  "nextgen.token.comingSoon": "Próximamente",
+  "nextgen.token.openResolutionInNewTab":
+    "Abrir la imagen {resolution} en una pestaña nueva",
+  "waves.voteInsights.downloadError": "No se pudieron descargar los votantes.",
+  "waves.voteInsights.downloadErrorDescription": "Inténtalo de nuevo.",
+  "media.download": "Descargar",
+  "media.downloading": "Descargando",
+  "media.saveOrShareMedia": "Guardar o compartir multimedia",
+  "saveToDevice.share": "Compartir",
+  "saveToDevice.shareNamed": "Compartir {name}",
+  "saveToDevice.shareMedia": "Compartir multimedia",
+  "saveToDevice.downloadNamed": "Descargar {name}",
+  "saveToDevice.savedToGallery": "Guardado en tu galería.",
+  "saveToDevice.savedToDownloads": "Guardado en Descargas.",
+  "saveToDevice.failed":
+    "No se pudo guardar en tu teléfono. Inténtalo de nuevo o usa Compartir.",
+  "saveToDevice.denied":
+    "No se puede guardar sin acceso al almacenamiento. Permítelo en los ajustes del teléfono y vuelve a intentarlo.",
+  "saveToDevice.sharePage": "Compartir la página",
+  "saveToDevice.shareAllPages": "Compartir todas las páginas",
+  "saveToDevice.shareResolution": "Compartir la imagen {resolution}",
+  "saveToDevice.shareTokenImage": "Compartir imagen del token",
+  "saveToDevice.shareTokenImageOptions":
+    "Opciones para compartir la imagen del token",
+  "saveToDevice.shareAllVoters": "Compartir todos los votantes como CSV",
+  "leaderboard.downloadPage": "Descargar página",
+  "leaderboard.downloadAllPages": "Descargar todas las páginas",
+  "nextgen.token.downloadResolution": "Descargar imagen {resolution}",
+  "nextgen.token.downloadImage": "Descargar imagen del token",
+  "nextgen.token.downloadImageOptions":
+    "Opciones de descarga de la imagen del token",
+  "nextgen.token.saveOrShareOptions": "Opciones para guardar o compartir",
+  "leaderboard.saveOrSharePage": "Guardar o compartir la página",
+  "leaderboard.saveOrShareAllPages": "Guardar o compartir todas las páginas",
+  "nextgen.token.saveOrShareResolution":
+    "Guardar o compartir la imagen {resolution}",
+  "waves.voteInsights.saveOrShareAllVoters":
+    "Guardar o compartir todos los votantes como CSV",
   "media.video.exitFullscreen": "Salir de pantalla completa",
   "media.video.fullscreen": "Pantalla completa",
   "media.video.mute": "Silenciar video",
@@ -899,7 +962,6 @@ export const ES_ES_MESSAGES = {
     "Audiencia actual no disponible",
   "waves.create.groups.members.view": "Ver miembros",
   "waves.create.groups.members.previewDraft": "Previsualizar coincidencias",
-  "waves.create.groups.members.dialogTitle": "{role}: {group}",
   "waves.create.groups.members.dynamicDescription":
     "Esta vista previa en directo se basa en los datos actuales de perfil, reputación y propiedad. La pertenencia puede cambiar.",
   "waves.create.groups.members.criteriaSummary":
@@ -1315,6 +1377,24 @@ export const ES_ES_MESSAGES = {
   "desktop.profiles.saveError": "No se han podido guardar tus perfiles. Reinténtalo antes de salir para conservar los cambios.",
   "desktop.profiles.saveRetrying": "Reintentando guardar los perfiles…",
   "desktop.profiles.retry": "Reintentar",
+  "e2ee.list.pinned": "Fijado",
+  "e2ee.list.pinnedChat": "{title}, chat fijado",
+  "e2ee.list.pinChat": "Fijar {title} arriba",
+  "e2ee.list.pinDragInstructions":
+    "Pulsa la barra espaciadora para levantar este chat. Usa las flechas para moverlo y pulsa la barra espaciadora para soltarlo o Escape para cancelar.",
+  "e2ee.list.pinDragStarted": "Chat fijado levantado.",
+  "e2ee.list.pinDragPosition": "Posición {position}.",
+  "e2ee.list.pinDragCancelled": "Reordenación cancelada.",
+  "e2ee.list.pinOrderSaved": "Orden de los chats fijados guardado.",
+  "e2ee.list.pinOrderError":
+    "No se pudo guardar el orden de los chats fijados. Inténtalo de nuevo.",
+  "e2ee.info.pin": "Fijar arriba",
+  "e2ee.info.unpin": "Desfijar chat",
+  "e2ee.info.pinSyncHelp":
+    "Los chats fijados se sincronizan de forma privada con tus otros dispositivos de confianza.",
+  "e2ee.info.pinLocalHelp":
+    "Los chats fijados se guardan en este dispositivo hasta que esté disponible la sincronización cifrada.",
+  "e2ee.info.pinFailed": "No se pudo cambiar el pin. Inténtalo de nuevo.",
   "e2ee.message.taskChecked": "Tarea marcada",
   "e2ee.message.taskUnchecked": "Tarea sin marcar",
   "e2ee.message.imageLink": "Enlace de imagen",

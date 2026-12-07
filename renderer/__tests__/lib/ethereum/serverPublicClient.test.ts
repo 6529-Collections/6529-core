@@ -9,6 +9,8 @@ jest.mock("undici", () => ({
 
 import fs from "node:fs";
 import path from "node:path";
+import ts from "typescript";
+import { buildSync } from "esbuild";
 import { lookup } from "node:dns/promises";
 import type { LookupAddress, LookupAllOptions } from "node:dns";
 import type { CcipRequestParameters, Hex } from "viem";
@@ -72,6 +74,37 @@ describe("createServerPublicClient", () => {
       expect.objectContaining({ retryCount: 0, timeout: 2_500 })
     );
     expect(getCcipRequest(client)).toBe(request);
+  });
+
+  it("preserves RPC retries and request accounting without changing the guarded gateway", async () => {
+    const onFetchRequest = jest.fn();
+    const fetch = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        jsonResponse({ jsonrpc: "2.0", id: 1, result: "0xaa36a7" })
+      );
+    try {
+      const client = createServerPublicClient({
+        chain: sepolia,
+        rpcUrl: "https://rpc.example.test",
+        timeoutMs: 15_000,
+        retryCount: 4,
+        retryDelay: 250,
+        onFetchRequest,
+      });
+      expect(client.transport).toEqual(
+        expect.objectContaining({
+          retryCount: 4,
+          retryDelay: 250,
+          timeout: 15_000,
+        })
+      );
+      expect(getCcipRequest(client)).toBe(request);
+      await expect(client.getChainId()).resolves.toBe(sepolia.id);
+      expect(onFetchRequest).toHaveBeenCalledTimes(1);
+    } finally {
+      fetch.mockRestore();
+    }
   });
 
   it("POSTs to gateways without a {data} template and reads JSON data", async () => {
@@ -222,7 +255,22 @@ describe("createServerPublicClient", () => {
 
 describe("server-side viem clients", () => {
   const projectRoot = path.resolve(__dirname, "../../..");
-  const SERVER_SOURCE_ROOTS = ["app", "lib", "services", "helpers", "utils"];
+  const SERVER_SOURCE_ROOTS = [
+    "app",
+    "components",
+    "config",
+    "contexts",
+    "helpers",
+    "hooks",
+    "lib",
+    "services",
+    "utils",
+    "wagmiConfig",
+  ];
+  const BROWSER_CLIENT = "lib/provenance-governance/browserClient.ts";
+  const MUSEUM_BROWSER_CLIENT = "lib/museum/onchain/browserClient.ts";
+  const VENDORED_CLIENT = "lib/provenance-core/client.ts";
+  const VENDORED_BARREL = "lib/provenance-core/index.ts";
   const FACTORY_FILE = "lib/ethereum/serverPublicClient.ts";
 
   function listSourceFiles(directory: string): string[] {
@@ -241,6 +289,8 @@ describe("server-side viem clients", () => {
     const offenders = SERVER_SOURCE_ROOTS.flatMap(listSourceFiles).filter(
       (file) =>
         file !== FACTORY_FILE &&
+        file !== VENDORED_CLIENT &&
+        file !== MUSEUM_BROWSER_CLIENT &&
         /\bcreatePublicClient\s*\(|\.getEnsAvatar\s*\(/.test(
           fs.readFileSync(path.join(projectRoot, file), "utf8")
         )
@@ -248,6 +298,147 @@ describe("server-side viem clients", () => {
 
     expect(offenders).toEqual([]);
   });
+
+  it("confines the unchanged provenance client to an enforced browser boundary", () => {
+    const browserSource = fs.readFileSync(
+      path.join(projectRoot, BROWSER_CLIENT),
+      "utf8"
+    );
+    expect(browserSource).toMatch(/^import ["']client-only["'];/u);
+    expect(
+      fs.readFileSync(path.join(projectRoot, MUSEUM_BROWSER_CLIENT), "utf8")
+    ).toMatch(/^import ["']client-only["'];/u);
+    const files = SERVER_SOURCE_ROOTS.flatMap(listSourceFiles);
+    const importsOf = new Map(
+      files.map((file) => [file, valueImports(file)] as const)
+    );
+    const offenders: string[] = [];
+    for (const [file, targets] of importsOf) {
+      for (const target of targets) {
+        if (
+          target === "lib/provenance-core" ||
+          target === VENDORED_BARREL ||
+          (target === VENDORED_CLIENT &&
+            file !== BROWSER_CLIENT &&
+            file !== VENDORED_BARREL &&
+            !isVendored(file))
+        ) {
+          offenders.push(file);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+
+    // The package's own modules may import its client (its read helpers take the block number
+    // from it). Code outside the package may import such a module only behind a browser boundary,
+    // so the client never reaches a server bundle through the package either.
+    const reaching = new Map<string, boolean>();
+    const reachesClient = (file: string): boolean => {
+      if (file === VENDORED_CLIENT) return true;
+      const known = reaching.get(file);
+      if (known !== undefined) return known;
+      reaching.set(file, false);
+      const result = (importsOf.get(file) ?? []).some(reachesClient);
+      reaching.set(file, result);
+      return result;
+    };
+    const unbounded = [...importsOf]
+      .filter(
+        ([file, targets]) =>
+          !isVendored(file) &&
+          targets.some((target) => isVendored(target) && reachesClient(target))
+      )
+      .map(([file]) => file)
+      .filter(
+        (file) =>
+          !/^(?:["']use client["'];?|import ["']client-only["'];)/u.test(
+            fs.readFileSync(path.join(projectRoot, file), "utf8")
+          )
+      );
+    expect(unbounded).toEqual([]);
+  });
+
+  function isVendored(file: string): boolean {
+    return file.startsWith("lib/provenance-core/");
+  }
+
+  /**
+   * What a file imports, static and dynamic, as resolved local paths. A specifier the file
+   * imports only with `import type` or `export type` is left out: the compiler erases it.
+   */
+  function valueImports(file: string): string[] {
+    const text = fs.readFileSync(path.join(projectRoot, file), "utf8");
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+    const typeOnly = new Set<string>();
+    const values = new Set<string>();
+    for (const statement of source.statements) {
+      if (
+        (ts.isImportDeclaration(statement) ||
+          ts.isExportDeclaration(statement)) &&
+        statement.moduleSpecifier !== undefined &&
+        ts.isStringLiteral(statement.moduleSpecifier)
+      ) {
+        const isType = ts.isImportDeclaration(statement)
+          ? statement.importClause?.isTypeOnly === true
+          : statement.isTypeOnly;
+        (isType ? typeOnly : values).add(statement.moduleSpecifier.text);
+      }
+    }
+    return ts
+      .preProcessFile(text, true, true)
+      .importedFiles.map(({ fileName }) => fileName)
+      .filter((specifier) => values.has(specifier) || !typeOnly.has(specifier))
+      .map((specifier) => {
+        const target = resolveLocalImport(file, specifier);
+        const folderIndex = target.replace(/\.ts$/u, "/index.ts");
+        return target !== "lib/provenance-core" &&
+          !fs.existsSync(path.join(projectRoot, target)) &&
+          fs.existsSync(path.join(projectRoot, folderIndex))
+          ? folderIndex
+          : target;
+      });
+  }
+
+  it.each([
+    "@/lib/provenance-core/",
+    "../provenance-core/",
+    "lib/provenance-core//",
+  ])(
+    "recognizes the forbidden package root with a trailing separator: %s",
+    (specifier) => {
+      expect(resolveLocalImport(BROWSER_CLIENT, specifier)).toBe(
+        "lib/provenance-core"
+      );
+    }
+  );
+
+  it("bundles Museum verification for the browser without the server transport", () => {
+    const bundle = buildSync({
+      absWorkingDir: projectRoot,
+      entryPoints: ["app/museum/network/_home/verifyInBrowser.ts"],
+      bundle: true,
+      platform: "browser",
+      write: false,
+      metafile: true,
+      logLevel: "silent",
+    });
+    const inputs = Object.keys(bundle.metafile.inputs);
+    expect(inputs).not.toContain(FACTORY_FILE);
+    expect(inputs).toContain(MUSEUM_BROWSER_CLIENT);
+    expect(inputs).toContain("lib/museum/onchain/registry.ts");
+  });
+
+  function resolveLocalImport(file: string, specifier: string): string {
+    let target = specifier;
+    if (specifier.startsWith("@/")) {
+      target = specifier.slice(2);
+    } else if (specifier.startsWith(".")) {
+      target = path.posix.join(path.posix.dirname(file), specifier);
+    }
+    target = path.posix.normalize(target).replace(/\/+$/u, "");
+    if (target === "lib/provenance-core") return target;
+    return `${target.replace(/\.[cm]?[jt]sx?$/u, "")}.ts`;
+  }
 
   it("covers the Etherscan preview and ENS clients", () => {
     process.env["ETHEREUM_RPC_URL"] = "https://eth-mainnet.example.test/v2/k";

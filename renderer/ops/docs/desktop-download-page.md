@@ -6,9 +6,10 @@ Parent: [Documentation](README.md)
 
 `/desktop` is where people download 6529 Desktop's test release: the
 6529.io experience as an installed app for Windows (64-bit) and macOS
-(Apple silicon). No menu, header, footer, search result or other page links
-it yet, as for [6529 AI](ai-download-page.md): the owner looks at it first,
-then adds the link. It has no password.
+(Apple silicon). Open the **6529 Desktop** card, labeled Recommended, on
+[6529 Apps](navigation/feature-6529-apps-page.md), whose separate Known issues
+link opens `/desktop/known-issues`, or search for **6529 Desktop** in site
+search.
 
 | Route                                | What it serves                                                                                                    |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
@@ -16,8 +17,8 @@ then adds the link. It has no password.
 | `/desktop/guide`                     | Installing on Windows and a Mac, signing in, signing with a browser wallet, updating and uninstalling             |
 | `/desktop/known-issues`              | What does not work yet in the test release                                                                        |
 | `/desktop/releases`                  | Every release in the list, newest first, each under its version as anchor (the list's `notes_url`)                |
-| `/desktop/download/<file>`           | For the newest release only, a 302 to a presigned S3 URL that works for 5 minutes                                 |
-| `/desktop/download/<version>/<file>` | The same, with the newest release's version                                                                       |
+| `/desktop/download/<file>`           | For the newest release, a 302 to a presigned S3 URL that works for 5 minutes                                      |
+| `/desktop/download/<version>/<file>` | The same, for any release the list names and does not list as unsafe                                              |
 | `/desktop/releases.json`             | The signed release list, byte for byte ([developer page](developer/desktop-release-list.md))                      |
 | `/desktop/releases.json.sig`         | The list's signature, byte for byte                                                                               |
 
@@ -28,8 +29,7 @@ matters, with a link to the known issues.
 The pages send `noindex, nofollow` (their metadata, and the `X-Robots-Tag`
 header that `config/nextConfig.ts` sets on `/desktop/:path*`), and
 `next-sitemap.config.ts` leaves them out of the sitemap. The 6529 Help Bot
-corpus (`ops/help/help-index.json`) and the header search leave them out
-too, until the owner links the section. Page views under `/desktop` are not
+and header search link to the download page. Page views under `/desktop` are not
 counted as profile views (`services/analytics/pageClassification.ts`).
 
 The code is in `app/desktop/`, `components/desktop-page/` and
@@ -101,8 +101,13 @@ The site checks each list once (per server, per list read). It keeps no
 Each release needs `version`, `channel` and a `date` (or `published_at`),
 and may have `commit` and `notes`. Each file needs `name` and a hex
 `sha256`, and may have `size`. The newest release is the one with the
-highest version. Only its files can be downloaded; older releases are on
-`/desktop/releases` with their SHA-256 and no download link.
+highest version. The pages link only its files; older releases are on
+`/desktop/releases` with their SHA-256 and no download link. An older
+release's files can still be fetched at `/desktop/download/<version>/<file>`
+while the list names that release and does not list it in
+`unsafe_versions`: 6529 Desktop's Windows updater downloads its own
+version's installer that way while it updates. A version or file the list
+does not name answers 404.
 
 The buttons pick the installers by name: `_windows-x64-setup.exe` (Windows)
 and `_macos-arm64.dmg` (Mac). The big button is the visitor's system, from
@@ -141,9 +146,10 @@ wave, a subwave of Ministry of Validation, with a report template: the
 system and its version, the app version shown in the title bar, what you
 did, what happened, and a screenshot.
 
-## Link it from the site
+## Connect an account
 
-When the owner has seen it: add the menu or page link, add the section to
-the Help Bot corpus and the header search, and decide whether the pages
-should be found by search engines (the `X-Robots-Tag` rule in
-`config/nextConfig.ts`, the sitemap exclusions and each page's metadata).
+On 6529.io, open the account menu, select **Connect Device**, and choose
+**Desktop**. Choose **Connect only** or **Connect with Post Signing & DM
+Encryption**, then open the link and accept the connection in the app. See
+[Connect Device](navigation/feature-share-modal.md#connect-device) for details
+about the connection flow and staging links.

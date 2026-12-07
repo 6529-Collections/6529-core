@@ -10,6 +10,8 @@ const getSearchParams = jest.fn();
 const mockPullToRefresh = jest.fn();
 let mockDialogMountCount = 0;
 let mockKeyboardVisible = false;
+let mockPhoneWidth = false;
+let mockShowWaves = true;
 let mockLayoutSpaces = {
   headerSpace: 0,
   pinnedSpace: 0,
@@ -20,9 +22,13 @@ let mockLayoutSpaces = {
   measurementsComplete: false,
 };
 
+jest.mock("@/components/mobile-navigation/PhoneNavigationStack", () => ({
+  __esModule: true,
+  default: ({ children }: { readonly children: React.ReactNode }) => children,
+}));
+
 jest.mock("next/dynamic", () => (loader: () => Promise<unknown>) => {
   const loaderSource = loader.toString();
-
   if (loaderSource.includes("../header/AppHeader")) {
     const MockDynamicHeader = () => <div data-testid="header" />;
     MockDynamicHeader.displayName = "MockDynamicHeader";
@@ -75,6 +81,13 @@ jest.mock(
 jest.mock("@/hooks/useNativeKeyboard", () => ({
   useNativeKeyboard: () => ({ isVisible: mockKeyboardVisible }),
 }));
+jest.mock("@/hooks/useMediaQuery", () => ({
+  useMediaQuery: () => mockPhoneWidth,
+}));
+jest.mock("@/components/auth/Auth", () => ({
+  useAuth: () => ({ showWaves: mockShowWaves }),
+}));
+jest.mock("@/config/e2eeEnv", () => ({ isE2eeEnabled: () => true }));
 jest.mock(
   "@/components/brain/mobile/BrainMobileWaves",
   () =>
@@ -109,6 +122,7 @@ jest.mock("@/hooks/useDeepLinkNavigation", () => ({
   useDeepLinkNavigation: jest.fn(),
 }));
 jest.mock("next/navigation", () => ({
+  useParams: () => ({}),
   usePathname: () => usePathname(),
   useSearchParams: () => getSearchParams(),
 }));
@@ -184,6 +198,8 @@ describe("AppLayout", () => {
     getSearchParams.mockReturnValue(new URLSearchParams());
     mockDialogMountCount = 0;
     mockKeyboardVisible = false;
+    mockPhoneWidth = false;
+    mockShowWaves = true;
     mockPullToRefresh.mockClear();
     mockLayoutSpaces = {
       headerSpace: 0,
@@ -207,6 +223,33 @@ describe("AppLayout", () => {
     expect(screen.getByTestId("bottom-nav")).toBeInTheDocument();
   });
 
+  it("leaves the top bar to an encrypted chat before its content loads on a phone", () => {
+    mockPhoneWidth = true;
+    usePathname.mockReturnValue(`/messages/encrypted/0x${"a".repeat(64)}`);
+
+    const { container } = renderWithProvider(
+      <AppLayout>Loading encrypted chat</AppLayout>
+    );
+
+    expect(screen.queryByTestId("header")).not.toBeInTheDocument();
+    expect(screen.getByText("Loading encrypted chat")).toBeInTheDocument();
+    const appWrapper = container.firstElementChild as HTMLElement;
+    expect(appWrapper.style.getPropertyValue(headerReserveProperty)).toBe(
+      "0px"
+    );
+  });
+
+  it("keeps the app header on an encrypted chat link when messaging is unavailable", () => {
+    mockPhoneWidth = true;
+    mockShowWaves = false;
+    usePathname.mockReturnValue(`/messages/encrypted/0x${"a".repeat(64)}`);
+
+    renderWithProvider(<AppLayout>Connect wallet</AppLayout>);
+
+    expect(screen.getByTestId("header")).toBeInTheDocument();
+    expect(screen.getByText("Connect wallet")).toBeInTheDocument();
+  });
+
   it("keeps bottom nav outside the pull-to-refresh scroll target", () => {
     const { container } = renderWithProvider(<AppLayout>child</AppLayout>);
     const scrollTarget = container.querySelector(
@@ -216,12 +259,18 @@ describe("AppLayout", () => {
       `[${PULL_TO_REFRESH_TRANSFORM_ROOT_ATTRIBUTE}="true"]`
     );
     const bottomNav = screen.getByTestId("bottom-nav");
+    const swipePage = container.querySelector("[data-wave-swipe-page]");
 
     expect(scrollTarget).toBeInTheDocument();
     expect(transformRoot).toBeInTheDocument();
     expect(scrollTarget).toContainElement(transformRoot as HTMLElement);
     expect(scrollTarget).not.toContainElement(bottomNav);
     expect(transformRoot).not.toContainElement(bottomNav);
+    expect(transformRoot).toContainElement(swipePage as HTMLElement);
+    expect(swipePage).not.toBe(transformRoot);
+    expect(swipePage).toContainElement(screen.getByTestId("header"));
+    expect(swipePage).toContainElement(screen.getByText("child"));
+    expect(swipePage).not.toContainElement(bottomNav);
     expect(mockPullToRefresh).toHaveBeenCalledWith(
       expect.objectContaining({
         contentRef: expect.objectContaining({ current: transformRoot }),

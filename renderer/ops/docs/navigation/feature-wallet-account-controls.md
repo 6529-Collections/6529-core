@@ -88,9 +88,9 @@ action.
   - `Profile` opens the active handle route, with wallet-address fallback
   - `Connect Device` opens the Mobile/Desktop connection dialog on
     desktop web
-  - `Post Signing & DM Encryption` opens the shared consent dialog when both
-    permissions are missing. If only one is missing, the action is `Enable
-Signed Posts` or `Enable Encrypted DMs`. It is absent when both are on;
+  - `Turn on signed posts and encrypted DMs` opens the shared consent dialog
+    when both permissions are missing. If only one is missing, the action is
+    `Turn on signed posts` or `Turn on encrypted DMs`. It is absent when both are on;
     choosing it does not immediately open a wallet or navigate to another page
   - wallet connection/disconnection and `Connect Device` share one connection
     section, separated by a lighter full-width divider; surrounding account,
@@ -277,7 +277,9 @@ with bold on/off states and expiry detail when renewal is due. It uses the norma
 tooltip with a short hover delay and right-side placement, without a native title.
 
 Avatar shields show this device's permissions: green when both are ready without
-renewal due, amber for partial setup or an approaching expiry, and neutral for
+renewal due and encrypted backup is on, amber for partial setup, an approaching
+expiry, or encrypted DMs without backup (the status then adds **Encrypted
+backup: off**), and neutral for
 off, unavailable or unresolved states. Connected-profile avatars carry smaller
 shields for the same device. An inactive profile shows Signed Posts as verified
 only when this device's key matches a recent server check for that profile.

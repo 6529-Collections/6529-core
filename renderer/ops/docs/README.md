@@ -77,7 +77,8 @@ March 19, 2026.
   `/content-preferences`, and authorized `/content-moderation`
 - [Encrypted Messages](encrypted-messages.md): staging-only
   `/messages/encrypted`, `/messages/encrypted/new`,
-  `/messages/encrypted/devices`, `/messages/encrypted/{chat}`
+  `/messages/encrypted/{chat}`; `/messages/encrypted/devices` redirects to
+  `/preferences?tab=security`
 - [Realtime](realtime/README.md): `/nft-activity`
 - [Validator Download Page](validator-download-page.md): password-protected
   `/validator`, `/validator/guide`, `/validator/known-issues`,
@@ -137,7 +138,8 @@ Route patterns use normalized placeholders: `{param}` for one segment,
   links redirect there.
 - Encrypted messages, on builds with the encrypted-messages flag (on in
   staging and production): `/messages/encrypted`, `/messages/encrypted/new`,
-  `/messages/encrypted/devices`, `/messages/encrypted/{chat}`
+  `/messages/encrypted/{chat}`; `/messages/encrypted/devices` redirects to
+  `/preferences?tab=security`
 - Drop Forge:
   `/drop-forge`, `/drop-forge/craft`, `/drop-forge/craft/{id}`,
   `/drop-forge/launch`, `/drop-forge/launch/{id}`
@@ -169,9 +171,9 @@ Route patterns use normalized placeholders: `{param}` for one segment,
   [Navigation](navigation/README.md) and [Shared](shared/README.md),
   including `/open-mobile` and `/about/6529-apps`
 - Network Museum:
-  `/museum/network`, including collection, artist, project, gift, program,
-  about, and Stories & Research routes. The institutional-practice study is at
-  `/museum/network/stories/a-field-of-practice/{param*}`.
+  `/museum/network`, including Collection, work, artist, organization, series,
+  acquisition, decision, policy, essay, About and search routes, computed from
+  the 6529 Provenance registry; the retired Museum's addresses return 404.
 - Education:
   `/education`, `/education/tweetstorms`, `/education/podcasts`, and
   `/education/education-collaboration-form`

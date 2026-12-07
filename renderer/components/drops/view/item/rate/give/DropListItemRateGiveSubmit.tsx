@@ -6,11 +6,20 @@ import type { DropRateChangeRequest } from "@/entities/IDrop";
 import type { ApiDrop } from "@/generated/models/ApiDrop";
 import type { ApiDropContextProfileContext } from "@/generated/models/ApiDropContextProfileContext";
 import { DropSize } from "@/helpers/waves/drop.helpers";
-import { getToastErrorDetails } from "@/helpers/toast.helpers";
+import {
+  chainWriteDetails,
+  chainWriteFailure,
+} from "@/components/chain-waves/chainWavesErrorMessage";
+import { chainIdentityPointer } from "@/components/chain-waves/chainIdentityPointer";
+import { DEFAULT_LOCALE } from "@/i18n/locales";
 import { DropVoteState } from "@/hooks/drops/types";
 import { useDropInteractionRules } from "@/hooks/drops/useDropInteractionRules";
+import { useProfileActionSession } from "@/hooks/useProfileActionSession";
 import { commonApiPost } from "@/services/api/common-api";
 import { applyWaveDropVoteUpdate } from "@/hooks/waves/invalidateWaveApprovalStatusQueries";
+import { useChainWavesWriters } from "@/components/chain-waves/useChainWavesWriters";
+import { isUserRejectedSigningError } from "@/helpers/wallet-error.helpers";
+import { withViewerVote } from "@/lib/chain-waves/optimistic";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -25,6 +34,7 @@ export const VOTE_STATE_ERRORS: Record<DropVoteState, string | null> = {
   [DropVoteState.IS_WINNER]: null,
   [DropVoteState.VOTING_NOT_STARTED]: "Voting has not started yet",
   [DropVoteState.VOTING_ENDED]: "Voting has ended",
+  [DropVoteState.PAUSED]: "Paused for the move to the 6529 Network.",
 };
 
 const DropListItemRateGiveClap = dynamic(
@@ -48,42 +58,67 @@ export default function DropListItemRateGiveSubmit({
   readonly onSuccessfulRateChange: () => void;
   readonly isMobile?: boolean | undefined;
 }) {
-  const { requestAuth, setToast, connectedProfile, activeProfileProxy } =
-    useContext(AuthContext);
+  const auth = useContext(AuthContext);
+  const { setToast, connectedProfile, activeProfileProxy } = auth;
+  const { hasProfileSession, isSessionActive, requestAuth } =
+    useProfileActionSession(auth);
   const queryClient = useQueryClient();
   const [mutating, setMutating] = useState<boolean>(false);
   const [clickCount, setClickCount] = useState<number>(0);
+  const [clickSession, setClickSession] = useState(() => isSessionActive);
+  if (clickSession !== isSessionActive) {
+    setClickSession(() => isSessionActive);
+    setClickCount(0);
+  }
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const { voteState } = useDropInteractionRules(drop);
   const { applyOptimisticDropUpdate } = useMyStreamActions();
   const optimisticRollbackRef = useRef<(() => void) | null>(null);
+  const chainWriters = useChainWavesWriters();
 
   const rateChangeMutation = useMutation({
-    mutationFn: async (param: { rate: number; category: string }) =>
-      await commonApiPost<DropRateChangeRequest, ApiDrop>({
+    mutationFn: async (param: {
+      rate: number;
+      category: string;
+    }): Promise<ApiDrop> => {
+      if (chainWriters) {
+        // On the 6529 Network the vote carries its own signature; the caches
+        // show it until 6529.io's index reads it from the chain.
+        await chainWriters.vote({ dropId: drop.id, amount: param.rate });
+        return withViewerVote(drop, param.rate);
+      }
+      return await commonApiPost<DropRateChangeRequest, ApiDrop>({
         endpoint: `drops/${drop.id}/ratings`,
         body: {
           rating: param.rate,
           category: param.category,
         },
-      }),
+      });
+    },
     onSuccess: (updatedDrop) => {
       onSuccessfulRateChange();
       applyWaveDropVoteUpdate(queryClient, updatedDrop, drop.wave.id, {
         contextProfile: activeProfileProxy
           ? undefined
           : connectedProfile?.handle,
+        fromChain: chainWriters !== null,
       });
       optimisticRollbackRef.current = null;
     },
     onError: (error) => {
       optimisticRollbackRef.current?.();
       optimisticRollbackRef.current = null;
+      // Cancelled at the wallet prompt: nothing was sent.
+      if (isUserRejectedSigningError(error)) {
+        return;
+      }
       setToast({
         type: "error",
         title: "Couldn't submit your rating.",
-        description: "Please try again.",
-        details: getToastErrorDetails(error),
+        description:
+          chainIdentityPointer(DEFAULT_LOCALE, error) ??
+          chainWriteFailure(DEFAULT_LOCALE, error, "Please try again."),
+        details: chainWriteDetails(error),
       });
     },
     onSettled: () => {
@@ -93,6 +128,10 @@ export default function DropListItemRateGiveSubmit({
   });
 
   const submitRate = useCallback(async () => {
+    if (!isSessionActive()) {
+      setClickCount(0);
+      return;
+    }
     if (!canVote) {
       setToast({
         message: VOTE_STATE_ERRORS[voteState],
@@ -102,9 +141,11 @@ export default function DropListItemRateGiveSubmit({
     }
     if (!rate || mutating) return;
     setMutating(true);
-    const { success } = await requestAuth();
-    if (!success) {
+    // On the 6529 Network each vote carries its own signature.
+    const { success } = chainWriters ? { success: true } : await requestAuth();
+    if (!success || !isSessionActive()) {
       setMutating(false);
+      setClickCount(0);
       return;
     }
 
@@ -178,6 +219,7 @@ export default function DropListItemRateGiveSubmit({
     });
   }, [
     canVote,
+    isSessionActive,
     rate,
     mutating,
     requestAuth,
@@ -187,6 +229,7 @@ export default function DropListItemRateGiveSubmit({
     voteState,
     setToast,
     applyOptimisticDropUpdate,
+    chainWriters,
   ]);
 
   useEffect(() => {
@@ -208,6 +251,8 @@ export default function DropListItemRateGiveSubmit({
   const onRateSubmit = () => {
     setClickCount((prevCount) => prevCount + 1);
   };
+
+  if (!hasProfileSession) return null;
 
   return (
     <div>

@@ -6,7 +6,11 @@ import { shortWalletPayloadHash } from "@/lib/desktop/walletRequestContext";
 import { describeWalletRequest } from "@/lib/desktop/walletRequestDescribe";
 import {
   desktopWalletAcceptsContext,
+  desktopWalletSignsNetwork,
+  desktopWalletSignsSafeTx,
   showDesktopWalletRefusal,
+  showDesktopWalletSafeTxRefusal,
+  showDesktopWalletTransactionRefusal,
 } from "@/services/desktop/desktopBrowserWallet";
 import { takeWalletRequestContext } from "@/services/desktop/walletRequestContexts";
 import type { PreparedWalletRequest } from "@/wagmiConfig/desktopBrowserWalletConnector";
@@ -42,7 +46,10 @@ function contextFor(
 /**
  * The browser page's allow-list, applied before the shell is asked: a
  * request the page would refuse (a message or typed data it cannot
- * describe) shows "Continue in your browser" instead of opening the page.
+ * describe, a transaction outside the transaction rules) shows "Continue
+ * in your browser" instead of opening the page.
+ * A 6529 Network signature goes only to a 6529 Desktop that reports this
+ * website's network table.
  * For a drop or decision signature it adds the content behind the payload
  * hash when it can, and the short fingerprint the waiting dialog shows.
  * The connector has already validated the request itself.
@@ -53,6 +60,25 @@ export function walletForwardingPrecheck(
   const origin = globalThis.location.origin;
   const described = describeWalletRequest(request, origin);
   if (!described.ok) {
+    if (request.method === "eth_sendTransaction") {
+      showDesktopWalletTransactionRefusal();
+    } else {
+      showDesktopWalletRefusal();
+    }
+    return null;
+  }
+  // A Safe transaction goes only to a 6529 Desktop with the same SafeTx table.
+  if (described.value.kind === "safeTx" && !desktopWalletSignsSafeTx()) {
+    showDesktopWalletSafeTxRefusal();
+    return null;
+  }
+  // A 6529 Network change (and the fee drip) goes only to a 6529 Desktop
+  // with the same network table.
+  const isNetwork =
+    described.value.kind === "network" ||
+    (described.value.kind === "message" &&
+      described.value.format === "networkDrip");
+  if (isNetwork && !desktopWalletSignsNetwork()) {
     showDesktopWalletRefusal();
     return null;
   }
@@ -62,9 +88,11 @@ export function walletForwardingPrecheck(
   ) {
     return { fingerprint: null };
   }
+  const { payloadHash } = described.value;
+  if (payloadHash === null) return { fingerprint: null };
   const context = contextFor(request, described.value.text, origin);
   return {
-    fingerprint: shortWalletPayloadHash(described.value.payloadHash),
+    fingerprint: shortWalletPayloadHash(payloadHash),
     ...(context === undefined ? {} : { context }),
   };
 }

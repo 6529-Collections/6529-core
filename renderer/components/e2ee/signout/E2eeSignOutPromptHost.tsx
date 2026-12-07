@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useId, useState } from "react";
 import Button from "@/components/utils/button/Button";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
@@ -17,6 +18,12 @@ import {
 } from "../e2eeLocalState";
 import { E2eeDialog } from "../ui/E2eeDialog";
 import { type E2eeSignOutScope, registerE2eeSignOutHost } from "./e2eeSignOut";
+
+// Loaded with the prompt, not with every page (the security status line
+// shares the module).
+const BackupStatusNote = dynamic(() => import("../backup/BackupStatusNote"), {
+  ssr: false,
+});
 
 interface PendingSignOut {
   readonly scope: E2eeSignOutScope;
@@ -58,6 +65,18 @@ async function removeLocalData(
 
 /** How long sign-out waits for the backup update. */
 const STEP_TIMEOUT_MS = 30_000;
+
+/**
+ * The last backup before removal. No new history comes in first, so the
+ * backup holds everything that is removed; fails unless it does (not just a
+ * queued repair run).
+ */
+async function backupComplete(backup: E2eeBackupManager): Promise<void> {
+  await backup.pauseIncoming();
+  if (!(await backup.backupNow())) {
+    throw new Error("Encrypted backup is not complete");
+  }
+}
 
 /** Resolves true when `task` finished in time, false when it failed or timed out. */
 async function settlesInTime(task: () => Promise<unknown>): Promise<boolean> {
@@ -162,9 +181,10 @@ export function E2eeSignOutPromptHost({
     if (remove) {
       const flush =
         backup && !backupFailed && backup.getSnapshot().phase === "on";
-      if (flush && !(await settlesInTime(() => backup.backupNow()))) {
+      if (flush && !(await settlesInTime(() => backupComplete(backup)))) {
         // Keep the messages unless the user asks again knowing the backup
-        // may be missing the latest ones.
+        // may be missing the latest ones; they keep arriving meanwhile.
+        backup.resumeIncoming();
         setPending(false);
         setRemove(false);
         setBackupFailed(true);
@@ -248,6 +268,10 @@ export function E2eeSignOutPromptHost({
             </p>
           </div>
         </div>
+        {/* Hidden while signing out: the link's cancel can't stop it then. */}
+        {backup === null || pending ? null : (
+          <BackupStatusNote onSignOutNavigate={cancel} />
+        )}
         {backupFailed ? (
           <p role="alert" className="tw-m-0 tw-text-sm tw-text-amber-300">
             {t(locale, "e2ee.signOut.backupFailed")}

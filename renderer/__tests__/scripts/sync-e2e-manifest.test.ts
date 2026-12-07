@@ -68,6 +68,20 @@ describe("E2E pack manifest", () => {
     expect(checkedInE2eScripts).toEqual(rendered);
   });
 
+  it("waits for the subscription status sandbox server through /api/version", () => {
+    expect(
+      packs.find(
+        (pack) => pack.scriptKey === "test:e2e:subscription-status-sandbox"
+      )
+    ).toMatchObject({
+      triggers: ["pr-ci", "manual"],
+      env: {
+        PLAYWRIGHT_BASE_URL: "http://localhost:3327",
+        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3327/api/version",
+      },
+    });
+  });
+
   it("runs wave creation on both web shells in its isolated PR sandbox lane", () => {
     expect(
       packs.find((pack) => pack.scriptKey === "test:e2e:wave-creation-sandbox")
@@ -79,6 +93,7 @@ describe("E2E pack manifest", () => {
       projects: ["web-desktop-chromium", "web-mobile-chromium"],
       env: {
         PLAYWRIGHT_BASE_URL: "http://localhost:3298",
+        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3298/api/version",
         NEXT_DEV_DIST_DIR: ".next-playwright-wave-creation",
       },
     });
@@ -102,7 +117,10 @@ describe("E2E pack manifest", () => {
       safety: "sandbox",
       environments: ["local"],
       triggers: ["pr-ci", "manual"],
-      specs: ["tests/social/wave-link-preview-sandbox.spec.ts"],
+      specs: [
+        "tests/social/wave-link-preview-sandbox.spec.ts",
+        "tests/social/curation-wave-preview-sandbox.spec.ts",
+      ],
       projects: ["web-desktop-chromium", "web-mobile-chromium"],
     });
   });
@@ -131,6 +149,7 @@ describe("E2E pack manifest", () => {
       projects: ["web-desktop-chromium", "web-mobile-chromium"],
       env: {
         PLAYWRIGHT_BASE_URL: "http://localhost:3297",
+        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3297/api/version",
       },
     });
     const workflow = fs.readFileSync(
@@ -164,7 +183,7 @@ describe("E2E pack manifest", () => {
         PLAYWRIGHT_E2EE_SANDBOX: "1",
         USE_DEV_AUTH: "true",
         PLAYWRIGHT_BASE_URL: "http://localhost:3299",
-        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3299",
+        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3299/api/version",
         PLAYWRIGHT_COMPOSER_SANDBOX_API_PORT: "4299",
         NEXT_DEV_DIST_DIR: ".next-playwright-e2ee",
         PLAYWRIGHT_WEB_SERVER_COMMAND:

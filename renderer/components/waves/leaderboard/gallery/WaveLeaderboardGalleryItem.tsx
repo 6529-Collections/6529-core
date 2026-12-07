@@ -3,7 +3,7 @@
 import MediaTypeBadge from "@/components/drops/media/MediaTypeBadge";
 import MediaDisplay from "@/components/drops/view/item/content/media/MediaDisplay";
 import UserProfileTooltipWrapper from "@/components/utils/tooltip/UserProfileTooltipWrapper";
-import { MobileVotingModal, VotingModal } from "@/components/voting";
+import { VotingModal } from "@/components/voting";
 import VotingModalButton from "@/components/voting/VotingModalButton";
 import { useVotingModalState } from "@/components/voting/useVotingModalState";
 import ParticipationDropVoteDetailsTrigger from "@/components/waves/drops/participation/ratings/ParticipationDropVoteDetailsTrigger";
@@ -36,6 +36,8 @@ import { isOfficiallyApprovedDrop } from "@/helpers/waves/approve-wave.helpers";
 import { AdditionalActionPromiseBadge } from "@/components/waves/drops/AdditionalActionPromiseBadge";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t } from "@/i18n/messages";
+import type { ApiWave } from "@/generated/models/ApiWave";
+import { MemesArtEditActionSlot } from "@/components/waves/memes/submission/edit/MemesArtEditActionSlot";
 
 interface WaveLeaderboardGalleryItemProps {
   readonly drop: ExtendedDrop;
@@ -48,6 +50,8 @@ interface WaveLeaderboardGalleryItemProps {
   readonly isVotingControlsLocked?: boolean | undefined;
   readonly winningThreshold?: number | null | undefined;
   readonly winningThresholdMinDurationMs?: number | null | undefined;
+  /** The Memes wave: the artist's own new entry offers Edit on its card. */
+  readonly wave?: ApiWave | undefined;
 }
 
 interface LeaderboardResultBadgeProps {
@@ -183,6 +187,7 @@ export const WaveLeaderboardGalleryItem = memo<WaveLeaderboardGalleryItemProps>(
     isVotingControlsLocked = false,
     winningThreshold,
     winningThresholdMinDurationMs,
+    wave,
   }) => {
     const isVotingActionLocked = isVotingClosed || isVotingControlsLocked;
     const {
@@ -374,7 +379,10 @@ export const WaveLeaderboardGalleryItem = memo<WaveLeaderboardGalleryItemProps>(
                     showTooltip={!opensWholeCard}
                   />
                   {drop.is_additional_action_promised === true && (
-                    <AdditionalActionPromiseBadge focusable={!opensWholeCard} />
+                    <AdditionalActionPromiseBadge
+                      focusable={!opensWholeCard}
+                      className="!tw-font-medium"
+                    />
                   )}
                 </div>
                 <div className="tw-flex-shrink-0">
@@ -385,13 +393,16 @@ export const WaveLeaderboardGalleryItem = memo<WaveLeaderboardGalleryItemProps>(
                 </div>
               </div>
               {(Boolean(drop.title) || opensWholeCard) && (
-                <h3 className="tw-[overflow-wrap:anywhere] tw-mb-0 tw-mt-2 tw-min-w-0 tw-whitespace-normal tw-break-words tw-text-sm tw-font-bold tw-leading-tight tw-text-iron-200">
+                <h3
+                  data-wave-typography="preserve"
+                  className="tw-[overflow-wrap:anywhere] tw-mb-0 tw-mt-2 tw-min-h-[2.5em] tw-min-w-0 tw-whitespace-normal tw-break-words tw-text-sm tw-font-semibold tw-leading-tight tw-text-iron-200"
+                >
                   {opensWholeCard ? title : drop.title}
                 </h3>
               )}
               {(drop.author.is_anonymous === true ||
                 (Boolean(drop.author.handle) && opensWholeCard)) && (
-                <span className="tw-mt-1 tw-block tw-max-w-full tw-truncate tw-text-xs tw-text-iron-400">
+                <span className="tw-mt-1 tw-block tw-max-w-full tw-truncate tw-text-xs tw-font-medium tw-text-iron-400">
                   {drop.author.is_anonymous
                     ? t(locale, "competitions.anonymousAuthor")
                     : drop.author.handle}
@@ -409,7 +420,7 @@ export const WaveLeaderboardGalleryItem = memo<WaveLeaderboardGalleryItemProps>(
                         "waves.leaderboard.grid.authorProfile",
                         { author: drop.author.handle }
                       )}
-                      className="tw-mt-1 tw-block tw-max-w-full tw-truncate tw-text-xs tw-text-iron-400 tw-no-underline tw-transition-colors tw-duration-150 focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400 desktop-hover:hover:tw-text-iron-300 desktop-hover:hover:tw-underline"
+                      className="tw-mt-1 tw-block tw-max-w-full tw-truncate tw-text-xs tw-font-medium tw-text-iron-400 tw-no-underline tw-transition-colors tw-duration-150 focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400 desktop-hover:hover:tw-text-iron-300 desktop-hover:hover:tw-underline"
                     >
                       {drop.author.handle}
                     </Link>
@@ -438,37 +449,41 @@ export const WaveLeaderboardGalleryItem = memo<WaveLeaderboardGalleryItemProps>(
                 <ParticipationDropVoteDetailsTrigger
                   drop={drop}
                   density="gallery"
+                  emphasizeLabel
                 />
               </div>
               {canShowVotingAction && (
-                <div className="tw-ml-auto tw-flex tw-min-w-0 tw-flex-1 tw-justify-end">
+                <div className="tw-ml-auto tw-flex tw-min-w-0 tw-flex-1 tw-justify-end max-md:tw-basis-full">
                   <VotingModalButton
                     drop={drop}
+                    variant="leaderboardVote"
                     onClick={handleVoteButtonClick}
-                    className="tw-box-border tw-min-w-0 tw-max-w-full"
+                    className="max-md:[&>span]:tw-[overflow-wrap:anywhere] tw-box-border tw-min-w-0 tw-max-w-full max-md:tw-h-auto max-md:tw-min-h-11 max-md:tw-w-full max-md:[&>span]:tw-whitespace-normal"
                   >
                     {voteButtonLabel}
                   </VotingModalButton>
                 </div>
               )}
+              {/* On its own row: it never squeezes or covers Vote. */}
+              {wave && (
+                <MemesArtEditActionSlot
+                  drop={drop}
+                  wave={wave}
+                  variant="compact"
+                />
+              )}
             </div>
           </div>
         </div>
 
-        {!onVoteClick &&
-          (isMobileScreen ? (
-            <MobileVotingModal
-              drop={drop}
-              isOpen={isVoteModalOpen}
-              onClose={closeVoteModal}
-            />
-          ) : (
-            <VotingModal
-              drop={drop}
-              isOpen={isVoteModalOpen}
-              onClose={closeVoteModal}
-            />
-          ))}
+        {!onVoteClick && (
+          <VotingModal
+            drop={drop}
+            isOpen={isVoteModalOpen}
+            onClose={closeVoteModal}
+            preferMobile={isMobileScreen}
+          />
+        )}
         {opensWholeCard && (
           <WaveLeaderboardGridItemMobileActionsMenu
             drop={drop}

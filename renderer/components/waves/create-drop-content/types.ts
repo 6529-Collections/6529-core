@@ -50,6 +50,8 @@ export interface UploadingFile {
 }
 
 export interface CreateDropContentProps {
+  readonly autoFocus?: boolean | undefined;
+  readonly onAutoFocusRoot?: ((root: HTMLElement | null) => void) | undefined;
   readonly activeDrop: ActiveDropState | null;
   readonly onCancelReplyQuote: () => void;
   readonly onReplyTargetUnavailable?: (() => void) | undefined;
@@ -84,6 +86,7 @@ export interface CreateDropContentProps {
   readonly termsSignatureFlowEnabled?: boolean | undefined;
   readonly identityPickerPlacement?: IdentityPickerPlacement | undefined;
   readonly focusOnInitialActiveDrop?: boolean | undefined;
+  readonly stableReplyPreviewLayout?: boolean | undefined;
   readonly initialMarkdown?: string | null | undefined;
   readonly initialMarkdownKey?: string | null | undefined;
 }

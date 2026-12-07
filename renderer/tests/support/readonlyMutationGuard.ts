@@ -86,6 +86,8 @@ const PUBLIC_ETHEREUM_RPC_HOSTS = new Set([
   "eth.drpc.org",
   "eth.llamarpc.com",
   "ethereum-rpc.publicnode.com",
+  // The provenance governance page reads the Sepolia test registry and Safe.
+  "ethereum-sepolia-rpc.publicnode.com",
   "rpc.flashbots.net",
 ]);
 const SAFE_ETHEREUM_RPC_METHODS = new Set([
@@ -192,7 +194,11 @@ function isIgnoredExternalMutation(url: URL) {
     return true;
   }
 
-  if (url.hostname === "pulse.walletconnect.org" && url.pathname === "/batch") {
+  // AppKit's event batches (/batch) and error reports (/e).
+  if (
+    url.hostname === "pulse.walletconnect.org" &&
+    (url.pathname === "/batch" || url.pathname === "/e")
+  ) {
     return true;
   }
 

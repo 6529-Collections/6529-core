@@ -31,7 +31,7 @@ test.describe("The Memes Page @smoke @medium @large", () => {
     await expect(page.locator("h1", { hasText: "The Memes" })).toBeVisible();
   });
 
-  test("sort options keep pills on mobile and native apps and use underlines on desktop web", async ({
+  test("sort options use underlines on mobile, native apps and desktop web", async ({
     page,
   }, testInfo) => {
     const age = page.getByRole("button", { name: "Sort by Age", exact: true });
@@ -78,16 +78,17 @@ test.describe("The Memes Page @smoke @medium @large", () => {
           })
         ).toBeGreaterThanOrEqual(8);
       }
-      for (const name of ["Sort ascending", "Sort descending"]) {
+      for (const [name, icon] of [
+        ["Sort ascending", "circle-chevron-up"],
+        ["Sort descending", "circle-chevron-down"],
+      ] as const) {
         const direction = page.getByRole("button", { name, exact: true });
         await expect(direction).toHaveCSS("height", "28px");
-        await expect(direction).toHaveCSS("width", "28px");
-        await expect(direction).toHaveCSS("border-radius", "6px");
-        if (editorial) {
-          await expect(
-            page.getByRole("button", { name, exact: true }).locator("svg")
-          ).toHaveCSS("stroke-width", "1.5px");
-        }
+        await expect(direction).toHaveCSS("width", "24px");
+        await expect(direction).toHaveCSS("border-radius", "9999px");
+        await expect(
+          page.getByRole("button", { name, exact: true }).locator("svg")
+        ).toHaveAttribute("data-icon", icon);
       }
       const directionGroup = page.getByRole("group", {
         name: "Sort direction",
@@ -100,47 +101,27 @@ test.describe("The Memes Page @smoke @medium @large", () => {
       await expect(directionGroup).toHaveCSS("box-shadow", "none");
       await expect(age).toHaveAttribute("aria-pressed", "true");
       await expect(age).toHaveCSS("font-weight", "500");
-      await expect(age).toHaveCSS("font-size", editorial ? "14px" : "12px");
+      await expect(age).toHaveCSS("font-size", "14px");
       await expect(age).toHaveCSS("height", editorial ? "28px" : "32px");
-      await expect(age).toHaveCSS(
-        "background-color",
-        editorial ? "rgba(0, 0, 0, 0)" : "rgb(236, 236, 238)"
-      );
-      await expect(age).toHaveCSS(
-        "color",
-        editorial ? "rgb(255, 255, 255)" : "rgb(19, 19, 22)"
-      );
-      await expect(edition).toHaveCSS(
-        "color",
-        editorial ? "rgb(147, 147, 159)" : "rgb(206, 207, 212)"
-      );
-      await expect(volume).toHaveCSS(
-        "color",
-        editorial ? "rgb(147, 147, 159)" : "rgb(206, 207, 212)"
-      );
-      await expect(volume).toHaveCSS(
-        "background-color",
-        editorial ? "rgba(0, 0, 0, 0)" : "rgb(28, 28, 33)"
-      );
-      await expect(edition).toHaveCSS(
-        "background-color",
-        editorial ? "rgba(0, 0, 0, 0)" : "rgb(28, 28, 33)"
-      );
+      await expect(age).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(age).toHaveCSS("color", "rgb(255, 255, 255)");
+      await expect(edition).toHaveCSS("color", "rgb(147, 147, 159)");
+      await expect(volume).toHaveCSS("color", "rgb(147, 147, 159)");
+      await expect(volume).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(edition).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect
         .poll(() =>
           age.evaluate(
             (element) => getComputedStyle(element, "::after").backgroundColor
           )
         )
-        .toBe(editorial ? "rgb(82, 139, 255)" : "rgba(0, 0, 0, 0)");
-      if (editorial) {
-        expect(
-          await age.evaluate((element) => ({
-            color: getComputedStyle(element, "::after").backgroundColor,
-            height: getComputedStyle(element, "::after").height,
-          }))
-        ).toEqual({ color: "rgb(82, 139, 255)", height: "1px" });
-      }
+        .toBe("rgb(82, 139, 255)");
+      expect(
+        await age.evaluate((element) => ({
+          color: getComputedStyle(element, "::after").backgroundColor,
+          height: getComputedStyle(element, "::after").height,
+        }))
+      ).toEqual({ color: "rgb(82, 139, 255)", height: "1px" });
       await expectNoHorizontalOverflow(page);
     }
 
@@ -172,15 +153,15 @@ test.describe("The Memes Page @smoke @medium @large", () => {
       name: "Volume: 7 Days",
       exact: true,
     });
-    await expect(page).toHaveURL(/sort=volume_days_7/);
     await expect(selectedVolume).toHaveAttribute("aria-pressed", "true");
     await expect(selectedVolume).toHaveAttribute("aria-expanded", "false");
+    // App Router can commit the URL after the sorting controls have updated.
+    await expect(page).toHaveURL(/sort=volume_days_7/, { timeout: 20_000 });
     for (const width of [390, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      const editorial = width >= 1024 && !isNative;
       await expect(selectedVolume).toHaveCSS(
         "background-color",
-        editorial ? "rgba(0, 0, 0, 0)" : "rgb(236, 236, 238)"
+        "rgba(0, 0, 0, 0)"
       );
       await expect
         .poll(() =>
@@ -188,7 +169,7 @@ test.describe("The Memes Page @smoke @medium @large", () => {
             (element) => getComputedStyle(element, "::after").backgroundColor
           )
         )
-        .toBe(editorial ? "rgb(82, 139, 255)" : "rgba(0, 0, 0, 0)");
+        .toBe("rgb(82, 139, 255)");
     }
   });
 
@@ -424,4 +405,17 @@ test.describe("The Memes Page @smoke @medium @large", () => {
     expect(memesHeader).toEqual({ fontSize: "20px", gap: 0, leftOffset: 0 });
     await expectNoHorizontalOverflow(page);
   });
+});
+
+test("a valid distribution has its heading in the initial HTML @smoke", async ({
+  page,
+}) => {
+  const response = await page.goto("/the-memes/550/distribution", {
+    waitUntil: "domcontentloaded",
+  });
+
+  expect(response?.status()).toBe(200);
+  const html = await response?.text();
+  expect(html).toMatch(/<h1[^>]*>The Memes Card #550 Distribution<\/h1>/);
+  expect(html).not.toContain("404 | DISTRIBUTION NOT FOUND");
 });

@@ -1,5 +1,10 @@
 import type { TypeOptions } from "react-toastify";
 
+import {
+  getWavesOnChainRefusedMessage,
+  isWavesOnChainRefusal,
+  mentions6529Network,
+} from "@/utils/6529-network-message";
 import { sanitizeErrorForUser } from "@/utils/error-sanitizer";
 
 const DEFAULT_TOAST_AUTO_CLOSE_MS = 3000;
@@ -236,6 +241,19 @@ export const getFriendlyToastContent = ({
   }
 
   const lowerMessage = message.toLowerCase();
+
+  // A change refused because its wave moved to the 6529 Network: the
+  // site's own line, not the wording for API clients.
+  if (isWavesOnChainRefusal(message)) {
+    return { title: getWavesOnChainRefusedMessage() };
+  }
+
+  // Other sentences about the 6529 Network (a change it refused) are
+  // already plain words: never a connection problem or a cancelled wallet
+  // prompt.
+  if (mentions6529Network(message)) {
+    return { title: normalized };
+  }
 
   if (message.trim().toLowerCase() === "unauthorized") {
     return {

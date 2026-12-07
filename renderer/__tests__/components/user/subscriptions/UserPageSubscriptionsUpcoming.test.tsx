@@ -5,7 +5,7 @@ import {
   getUpcomingMintsAcrossSeasons,
   isMintingToday,
 } from "@/components/meme-calendar/meme-calendar.helpers";
-import type { ApiMemesExtendedData } from "@/generated/models/ApiMemesExtendedData";
+import type { LatestMeme } from "@/services/api/memes-latest";
 import type { NFTSubscription } from "@/generated/models/NFTSubscription";
 import type { SubscriptionDetails } from "@/generated/models/SubscriptionDetails";
 import * as localeFormat from "@/i18n/format";
@@ -42,6 +42,8 @@ const nextMintResult: ReturnType<typeof useNextMintDrop> = {
   isSettingsLoaded: true,
   isFetching: false,
   isLoading: false,
+  isError: false,
+  isFetchedAfterMount: true,
 };
 
 // Include malformed API mappings at this fixture boundary to test rejection.
@@ -290,6 +292,21 @@ describe("UserPageSubscriptionsUpcoming", () => {
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 
+  it("says funded at least through when funding reaches the forecast end", () => {
+    renderComponent({
+      coverage: {
+        funded_through: { token_id: 3 },
+        next_unfunded: null,
+        fully_funded_drops: 24,
+        forecast: { forecast_truncated: true, horizon_end_token_id: 3 },
+      },
+    });
+    expect(screen.getByText("Funded at least through")).toHaveClass(
+      "tw-text-amber-200"
+    );
+    expect(screen.queryByText("Funded through")).not.toBeInTheDocument();
+  });
+
   it("places one amber funded boundary after its drop in both list views", () => {
     renderComponent({ coverage: { funded_through: { token_id: 3 } } });
     const marker = screen.getByText("Funded through");
@@ -414,7 +431,7 @@ describe("UserPageSubscriptionsUpcoming", () => {
           id: 574,
           contract: MEMES_CONTRACT,
           thumbnail: "https://example.com/previous.jpg",
-        } as ApiMemesExtendedData,
+        } as LatestMeme,
       });
       jest.mocked(useNextMintDrop).mockReturnValue({
         ...nextMintResult,
@@ -470,7 +487,7 @@ describe("UserPageSubscriptionsUpcoming", () => {
         thumbnail: "",
         scaled: "",
         icon: "",
-      } as ApiMemesExtendedData,
+      } as LatestMeme,
     });
     jest.mocked(useNextMintDrop).mockReturnValue({
       ...nextMintResult,
@@ -572,7 +589,7 @@ describe("UserPageSubscriptionsUpcoming", () => {
         id: 1,
         contract: MEMES_CONTRACT.toLowerCase(),
         thumbnail: "https://example.com/meme-1.jpg",
-      } as ApiMemesExtendedData,
+      } as LatestMeme,
     });
     jest.mocked(useNextMintDrop).mockReturnValue({
       ...nextMintResult,
@@ -613,7 +630,7 @@ describe("UserPageSubscriptionsUpcoming", () => {
         nft: {
           ...nft,
           thumbnail: "https://example.com/other.jpg",
-        } as ApiMemesExtendedData,
+        } as LatestMeme,
       });
       const { container } = renderComponent({ readonly: true });
       expect(container.querySelector("img")).not.toBeInTheDocument();

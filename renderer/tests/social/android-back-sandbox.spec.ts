@@ -18,6 +18,10 @@ const WAVE = "00000000-0000-4000-8000-000000000529";
 const DROP = "00000000-0000-4000-8000-000000000530";
 const DM = "00000000-0000-4000-8000-000000000532";
 
+// A shard's first test here opens the wave on a fresh dev server, and the
+// profile link test goes back to the home page; compile them before the tests.
+test.use({ devRoutes: [`/waves/${WAVE}`, "/playwright", "/"] });
+
 type NativeSimulation = typeof globalThis & {
   readonly __playwrightAppListeners?: readonly string[];
   readonly __playwrightNativeCalls?: readonly string[];
@@ -198,6 +202,31 @@ test("Android Back closes single-drop content before the wave and minimizes only
     page.getByRole("button", { name: "Close panel", exact: true })
   ).toHaveCount(0);
   expect(await nativeCalls(page)).not.toContain("App.minimizeApp");
+  await back(page);
+  await expect(page).toHaveURL(/\/waves$/);
+  await expect(
+    page.getByRole("button", { name: "Find a wave…", exact: true })
+  ).toBeVisible();
+  expect(await nativeCalls(page)).not.toContain("App.minimizeApp");
+  await back(page);
+  await expect.poll(() => nativeCalls(page)).toContain("App.minimizeApp");
+  await expectNoUnsafeSandboxMutations(baseURL);
+});
+
+test("Android Back returns Feed to Waves before minimizing at root", async ({
+  page,
+  baseURL,
+}) => {
+  await page.goto("/waves?view=profile-feed", {
+    waitUntil: "domcontentloaded",
+  });
+  await waitForRouteReady(page);
+  await expect(
+    page.getByRole("heading", {
+      name: "Latest From Profile Waves",
+      exact: true,
+    })
+  ).toBeVisible();
   await back(page);
   await expect(page).toHaveURL(/\/waves$/);
   await expect(

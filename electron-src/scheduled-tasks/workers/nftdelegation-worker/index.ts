@@ -26,7 +26,12 @@ import {
   NFTDelegationRecoveryPoint,
 } from "../../../db/entities/IDelegation";
 import { sleep } from "../../../../shared/helpers";
-import { DELEGATION_CONTRACT } from "../../../../electron-constants";
+import {
+  DELEGATION_CONTRACT,
+  NFT_DELEGATION_FREEZE_BLOCK,
+} from "../../../../electron-constants";
+import { repairStagedDelegationsAtFreeze } from "./delegation-freeze-repair";
+import { createHistoricalDelegationCall } from "./historical-delegation-call";
 import { Time } from "../../../../shared/time";
 import {
   resetNativeDelegationReplay,
@@ -42,6 +47,7 @@ import {
 } from "../../../db/entities/ITDH";
 import { getLastTDH } from "../tdh-worker/tdh-worker.helpers";
 import { calculateTDH } from "../tdh-worker/tdh";
+import { getLatestTransactionsBlock } from "../transactions-worker/transactions-worker.db";
 import {
   Transaction,
   TransactionBlock,
@@ -115,6 +121,19 @@ class NFTDelegationWorker extends CoreWorker {
       return;
     }
     const provider = this.getProvider();
+    const historicalCall = createHistoricalDelegationCall(provider);
+    const readHistoricalState = (
+      to: string,
+      callData: string,
+      blockTag: number,
+    ) =>
+      this.getBottleneck().schedule(() =>
+        historicalCall(to, callData, blockTag),
+      );
+    const historicalReader = createDelegationStateReader(
+      readHistoricalState,
+      DELEGATION_CONTRACT.contract,
+    );
     let reconciliationPercentage = 0;
     const reportReconciliation = (waiting: boolean) =>
       sendStatusUpdate(parentPort, {
@@ -127,20 +146,23 @@ class NFTDelegationWorker extends CoreWorker {
           statusPercentage: reconciliationPercentage,
         },
       });
+    const stateReader = createDelegationStateReader(
+      (to, callData, blockTag) =>
+        blockTag === NFT_DELEGATION_FREEZE_BLOCK
+          ? readHistoricalState(to, callData, blockTag)
+          : this.getBottleneck().schedule(() =>
+              readRecentDelegationState(
+                blockTag,
+                () => provider.getBlockNumber(),
+                () => provider.call({ to, data: callData, blockTag }),
+              ),
+            ),
+      DELEGATION_CONTRACT.contract,
+    );
     const result = await syncNativeDelegations(
       this.getDb(),
       provider,
-      createDelegationStateReader(
-        (to, callData, blockTag) =>
-          this.getBottleneck().schedule(() =>
-            readRecentDelegationState(
-              blockTag,
-              () => provider.getBlockNumber(),
-              () => provider.call({ to, data: callData, blockTag }),
-            ),
-          ),
-        DELEGATION_CONTRACT.contract,
-      ),
+      stateReader,
       async (fromBlock, toBlock) => {
         logInfo(
           parentPort,
@@ -154,24 +176,60 @@ class NFTDelegationWorker extends CoreWorker {
         reportReconciliation(false);
       },
       reportReconciliation,
-    );
-    if (result.upgrade) {
-      sendStatusUpdate(parentPort, {
-        update: {
-          status: ScheduledWorkerStatus.COMPLETED,
-          message: `Delegation replay completed at block ${result.block}; full TDH recalculation required`,
-          statusPercentage: 100,
+      {
+        freeze: {
+          block: NFT_DELEGATION_FREEZE_BLOCK,
+          repair: (checkpoint) => {
+            const reportRepair = (waiting = false) =>
+              sendStatusUpdate(parentPort, {
+                update: {
+                  status: ScheduledWorkerStatus.RUNNING,
+                  message: "Repairing delegation history",
+                  ...(waiting && { action: "Waiting for database" }),
+                },
+              });
+            reportRepair();
+            return repairStagedDelegationsAtFreeze(
+              this.getDb(),
+              provider,
+              historicalReader,
+              checkpoint,
+              NFT_DELEGATION_FREEZE_BLOCK,
+              Math.min(this.getBlockRange(), 1_000),
+              reportRepair,
+            );
+          },
         },
-      });
-      return;
+      },
+    );
+    const frozen = result.block === NFT_DELEGATION_FREEZE_BLOCK;
+    const handlesLegacyConsolidations =
+      !data.consolidationSettingsRequest?.chain &&
+      !data.consolidationSettingsRequest?.chainConfigurationError;
+    let pending: PendingTdhConsolidations | null = null;
+    if (handlesLegacyConsolidations && (!result.upgrade || frozen)) {
+      pending = await getPendingTdhConsolidations(this.getDb().manager);
+      if (pending && !result.upgrade) {
+        await this.reconsolidateWallets(pending);
+        if (frozen) {
+          pending = await getPendingTdhConsolidations(this.getDb().manager);
+        }
+      }
     }
-    const pending = await getPendingTdhConsolidations(this.getDb().manager);
-    if (pending) await this.reconsolidateWallets(pending);
+
     sendStatusUpdate(parentPort, {
       update: {
         status: ScheduledWorkerStatus.COMPLETED,
-        message: `Completed at ${Time.now().toLocaleDateTimeString()} - Latest Block: ${result.block}`,
+        message: frozen
+          ? `Frozen at block ${result.block.toLocaleString("en-US")}`
+          : result.upgrade
+            ? `Delegation replay completed at block ${result.block}; full TDH recalculation required`
+            : `Completed at ${Time.now().toLocaleDateTimeString()} - Latest Block: ${result.block}`,
+        ...(frozen && result.upgrade && {
+          action: "Full TDH recalculation required",
+        }),
         statusPercentage: 100,
+        pauseScheduledStarts: frozen && !pending,
       },
     });
   }
@@ -181,6 +239,7 @@ class NFTDelegationWorker extends CoreWorker {
     toBlock: number,
   ) {
     let currentFromBlock = fromBlock;
+    const syncMessage = `Syncing to block ${toBlock.toLocaleString("en-US")}`;
 
     const allDelegations: DelegationEvent[] = [];
     const allConsolidations: ConsolidationEvent[] = [];
@@ -254,7 +313,7 @@ class NFTDelegationWorker extends CoreWorker {
         sendStatusUpdate(parentPort, {
           update: {
             status: ScheduledWorkerStatus.RUNNING,
-            message: `Syncing Blocks [${currentFromBlock}-${nextToBlock}]`,
+            message: syncMessage,
             action,
             statusPercentage: statusPercentage,
           },
@@ -357,7 +416,7 @@ class NFTDelegationWorker extends CoreWorker {
     sendStatusUpdate(parentPort, {
       update: {
         status: ScheduledWorkerStatus.RUNNING,
-        message: `Reconsolidating wallets [${pending.wallets.length}]`,
+        message: "Recalculating TDH",
       },
     });
 
@@ -391,6 +450,8 @@ class NFTDelegationWorker extends CoreWorker {
         lastTDHCalc.getTime() / 1000,
       );
       const block = blockBefore.number;
+      if ((await getLatestTransactionsBlock(this.getDb().manager)) < block)
+        return;
       const blockTimestamp = await getBlockTimestamp(
         parentPort,
         this.getProvider(),

@@ -20,9 +20,11 @@ submit states are documented separately.
       `Submit Meme (Closes Soon!)`
     - narrower desktop widths can show compact labels (for example
       `Submit Work`)
-  - Native app wave header: icon-only submit action
-    - when submission is blocked, the action becomes a lock; select it to see
-      the exact restriction
+  - On phones, the active `Submit` button sits beside `Join` in the wave
+    header and is also in `More wave actions`. The label stays visible on
+    narrow headers.
+  - When submission is blocked, open `More wave actions` on phones or select
+    the lock in a wider header to see the restriction.
   - Mobile leaderboard header: `Drop`
   - Mobile chat thread: floating `+` button (top-right)
 
@@ -112,6 +114,68 @@ reached), select the header restriction control to see the reason, then use
   If loading fails, select `Retry loading submission` or `Close` and try later.
 - Closing the modal discards an unsaved plan with the rest of the draft.
 
+## Edit a Submission in Its First 15 Minutes
+
+- For 15 minutes after you submit, your own Main Stage submission shows `Edit`
+  with the time left, for example `12 minutes left`. The grid card shows a
+  compact `Edit · 12 min left`; the list card, its touch menu, and the
+  single-drop details (`Edit · 12 minutes left`, with `Resubmit Drop` as the
+  secondary action) offer it too. It disappears when the window closes, and
+  the single-drop details then say `Editing closed 15 minutes after you
+  submitted. To change this work, resubmit it.`
+- `Edit` opens the submission form on `Artwork`, filled with your saved
+  artwork, supporting media, title, description, traits, and additional
+  information. You don't accept the terms again. The form says
+  `You agreed to the submission terms when you submitted.`, and
+  `View the terms` shows them. If the wave's terms change while the form is
+  open, it returns to `Agreement` with your changes kept, and you accept the
+  new terms to continue.
+- Change what you need and select `Save Changes`. Your wallet
+  signs every edit, even in a decision where new submissions need no
+  signature. `What to expect` describes that request: a 6529 message with the
+  action `ENTRY_CREATE`, this entry's ID and your wallet address. It moves no
+  funds and costs no gas.
+- The button says what is happening: `Checking…`, `Sign in Wallet…`,
+  `Saving…`, then `Saved`. If you decline the signature, the form
+  says `Signature declined. Nothing was saved.`; if your wallet can't sign,
+  it says `Your wallet couldn't sign the edit. Nothing was saved.` While
+  supporting media is still uploading, `Save Changes` waits for it.
+- If a save doesn't go through, the reason stays in the form until you try
+  again. When a new try can't help (the window closed, the entry is no longer
+  active or was withdrawn, or the decision closed or isn't taking entries),
+  `Save Changes` becomes a disabled `Editing Closed`. If collaborators have
+  accepted the artwork, its title, description, artwork and artist can't
+  change: undo those changes and save again, or resubmit. A refusal says
+  `Your changes weren't saved. Check the form and try again.`, and an
+  unexpected failure says `Your changes may not have been saved. Select Save
+  Changes to try again.`
+- The edit replaces the submission in place. It stays in the same wave and
+  decision, and keeps its place in the submission order. In the wave's drop
+  list its text shows `(edited)`, like an edited chat message.
+  Collaborator invitations can't be changed by an edit. Artwork that
+  collaborators have already accepted stays locked, so resubmit to replace it.
+- **Editing resets the votes the entry has received.** If the entry has votes,
+  you are asked before signing: `Editing resets the votes this entry has
+  received.`, with the number of voters. Their votes are removed as if never
+  cast, so their voting power is free again and they can vote on the edited
+  version. The dialog also says your wallet asks you to sign next, at no gas
+  cost. `Keep Editing` returns to the form without saving.
+- An edit also clears the submission's reactions, curations and bookmarks, and
+  removes other people's subscriptions to it. You are subscribed to your own
+  submission again, even if you had unsubscribed. Mentions and collaborator
+  invitations stay, and only people newly mentioned by the edit are notified.
+- After 15 minutes the edit is refused and the submission is not changed. Use
+  `Resubmit` to post a new version instead. If the window closes while the
+  form is open, the form stays where you were, with what you typed, and
+  `Save Changes` becomes `Editing Closed`.
+- After a save, the leaderboard card shows the edited version and the reset
+  votes right away.
+- The 15 minutes count from the original submission and are measured by the
+  6529.io servers, so several edits inside the window all count from the same
+  start.
+- Entries in a wave that moved to the 6529 Network can't be edited on 6529.io.
+  The Memes Main Stage is on 6529.io today.
+
 ## Common Scenarios
 
 - `I Agree & Continue` stays disabled until the agreement checkbox is checked.
@@ -132,6 +196,15 @@ reached), select the header restriction control to see the reason, then use
   take longer.
 - After a file is selected, the preview surface keeps a `Change` control for
   clearing the current upload and picking another file.
+- Below the `Upload File` panel, a size guide explains when GIFs get an
+  animated preview in Waves and the leaderboard: at most `8,388,608` pixels per
+  frame (for example `2,048 × 4,096`), at most `120` frames, and at most
+  `268,435,456` pixels across all frames. After an animated GIF is selected,
+  the app reads its dimensions and frame count and replaces the guide with a
+  warning when that check finds a limit exceeded. If the file cannot be read,
+  the guide stays. The warning names the GIF's numbers,
+  says the preview will be a still image until someone opens it in HD, and
+  that the GIF can still be submitted. It does not block submission.
 - A submission is a decision entry, so uploaded artwork, supporting media,
   preview images and promo videos keep the artist's original files, including
   embedded details such as location, camera details, capture time and file
@@ -159,6 +232,24 @@ reached), select the header restriction control to see the reason, then use
     Stage submission is created, so API submissions follow the same limit
 - Switching between `Upload File` and `Interactive HTML` keeps each source
   draft for the current modal session.
+
+## Saving and discarding a draft
+
+- Connect your wallet before entering artwork. Saved drafts stay separate for
+  each profile and decision.
+- Accepting the terms starts a draft. The browser or app saves it for the
+  current profile and decision. Reopen the submission form on the same device to pick
+  up your artwork and form fields after leaving the page or reloading. If the
+  form says it couldn’t save your draft, keep the page open to continue editing.
+- If a saved draft cannot be loaded, select `Try again`. The form keeps the
+  saved work untouched and does not open an empty editor over it. You can also
+  close the window and reopen it to retry.
+- Closing an unfinished form asks `Discard your changes?`. Select
+  `Keep editing` to return to the form or `Discard changes` to remove the
+  draft. An untouched form closes immediately. A successful submission clears
+  its saved draft.
+- Wait for supporting media uploads to finish before leaving. The draft keeps
+  supporting media uploads that have finished.
 
 ## Edge Cases
 
@@ -199,7 +290,6 @@ reached), select the header restriction control to see the reason, then use
   missing item in form order: media first, then title, description, and traits.
 - `Close` icon, backdrop click, `Cancel`, or `Escape` closes the modal from any
   step.
-- Closing the modal discards the draft. Reopening starts a new draft.
 
 ## Limitations / Notes
 

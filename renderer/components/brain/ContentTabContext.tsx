@@ -7,6 +7,7 @@ import React, {
   useContext,
   useCallback,
   useMemo,
+  startTransition,
   useRef,
   useSyncExternalStore,
 } from "react";
@@ -20,7 +21,10 @@ import {
   useWaveTabPreference,
 } from "@/hooks/useWaveTabPreference";
 import { usePathname, useSearchParams } from "next/navigation";
+import { usePhoneNavigationScreen } from "@/contexts/PhoneNavigationScreenContext";
 import { useWaveTabNavigation } from "@/hooks/useWaveTabNavigation";
+import { replaceWaveHistoryEntry } from "@/helpers/waves/wave-tab-shell";
+import { useMainStageTabTransition } from "./MainStageTabTransition";
 import {
   getCompetitionRoute,
   getCompetitionsRoute,
@@ -75,6 +79,13 @@ export type SetActiveContentTab = (
 
 interface ContentTabContextType {
   activeContentTab: MyStreamWaveTab;
+  pendingCompetitionTab?: MyStreamWaveTab | undefined;
+  navigateToCompetitionTab?: (
+    href: string,
+    tab: MyStreamWaveTab,
+    showPending: boolean
+  ) => void;
+  cancelPendingCompetitionTab?: () => void;
   setActiveContentTab: SetActiveContentTab;
   availableTabs: MyStreamWaveTab[];
   updateAvailableTabs: (params: WaveTabParams | null) => void;
@@ -170,9 +181,12 @@ export const ContentTabProvider: React.FC<{
   respectCompetitionRoute = true,
   competitionOnly = false,
 }) => {
-  const pathname = usePathname();
+  const currentPathname = usePathname();
+  const retainedScreen = usePhoneNavigationScreen();
+  const pathname = retainedScreen?.pathname ?? currentPathname;
   const navigateTab = useWaveTabNavigation();
-  const search = useSearchParams();
+  const currentSearch = useSearchParams();
+  const search = retainedScreen?.searchParams ?? currentSearch;
   const { flat, nativeCompetition } = useCompetitionNavigation();
   const isCompetitionRoute =
     respectCompetitionRoute &&
@@ -180,6 +194,31 @@ export const ContentTabProvider: React.FC<{
     isCompetitionPathname(pathname);
   const routeKey = `${pathname}:${search.get("wave") ?? ""}:${search.get("tab") ?? ""}:${search.get("serialNo") ?? ""}:${search.get("competition") ?? ""}`;
   const routeToken = useMemo(() => Symbol(routeKey), [routeKey]);
+  const [optimisticTab, setOptimisticTab] = useMainStageTabTransition();
+  const pendingCompetitionTab =
+    optimisticTab?.sourceRoute === routeKey ? optimisticTab.tab : undefined;
+  const navigateToCompetitionTab = useCallback(
+    (href: string, tab: MyStreamWaveTab, showPending: boolean) => {
+      if (!showPending) {
+        navigateTab(href);
+        return;
+      }
+      startTransition(() => {
+        setOptimisticTab({ sourceRoute: routeKey, tab });
+        navigateTab(href);
+      });
+    },
+    [navigateTab, routeKey, setOptimisticTab]
+  );
+  const cancelPendingCompetitionTab = useCallback(() => {
+    if (pendingCompetitionTab === undefined) return;
+    startTransition(() => {
+      setOptimisticTab(null);
+      // Restore the current route to supersede the pending push without a
+      // second server navigation or an extra history entry.
+      replaceWaveHistoryEntry(globalThis.location.href);
+    });
+  }, [pendingCompetitionTab, setOptimisticTab]);
   const {
     tabs: rememberedTabs,
     tabsRef: tabsByWaveIdRef,
@@ -225,9 +264,11 @@ export const ContentTabProvider: React.FC<{
   const [registeredWaveId, setRegisteredWaveId] = useState<string | null>(null);
   const [registeredTabsReady, setRegisteredTabsReady] = useState(false);
   const currentWaveIdRef = useRef<string | null>(null);
-  const defaultCompetitionRef = useRef<{ id: string | null; enabled: boolean }>(
-    { id: null, enabled: false }
-  );
+  const defaultCompetitionRef = useRef<{
+    id: string | null;
+    enabled: boolean;
+    isMemesWave: boolean;
+  }>({ id: null, enabled: false, isMemesWave: false });
   const [hideCompetitionsTab, setHideCompetitionsTab] = useState(false);
   const recordedRouteRef = useRef<symbol | null>(null);
   const transientTabOverrideRef = useRef<{
@@ -347,6 +388,7 @@ export const ContentTabProvider: React.FC<{
       defaultCompetitionRef.current = {
         id: defaultCompetitionId,
         enabled: defaultSelectionEnabled,
+        isMemesWave,
       };
 
       const transientTab =
@@ -503,7 +545,13 @@ export const ContentTabProvider: React.FC<{
         const target = selectedId
           ? `${getCompetitionRoute(waveId, selectedId)}?tab=${competitionTab}`
           : `${getWavePathRoute(waveId)}?tab=${tab.toLowerCase()}`;
-        navigateTab(target);
+        navigateToCompetitionTab(
+          target,
+          tab,
+          defaultCompetitionRef.current.isMemesWave &&
+            !isCompetitionRoute &&
+            competitionTab !== "rules"
+        );
         return true;
       }
       if (isCompetitionRoute && tab !== MyStreamWaveTab.COMPETITIONS) {
@@ -523,7 +571,14 @@ export const ContentTabProvider: React.FC<{
       }
       return false;
     },
-    [competitionOnly, isCompetitionRoute, pathname, navigateTab, search]
+    [
+      competitionOnly,
+      isCompetitionRoute,
+      pathname,
+      navigateTab,
+      navigateToCompetitionTab,
+      search,
+    ]
   );
 
   // Wrapper for setActiveContentTab that validates the tab
@@ -554,6 +609,7 @@ export const ContentTabProvider: React.FC<{
         rememberTab(waveId, tab, competitionId);
       }
       if (navigateToTab(tab, waveId)) return;
+      cancelPendingCompetitionTab();
       setActiveTabInternal(tab, true);
       if (options?.persist !== false) rememberHistoryWaveTab(waveId, tab);
       if (options?.persist === false) {
@@ -570,6 +626,7 @@ export const ContentTabProvider: React.FC<{
       pathname,
       search,
       navigateToTab,
+      cancelPendingCompetitionTab,
       competitionOnly,
       initialTab,
       isCompetitionRoute,
@@ -649,11 +706,22 @@ export const ContentTabProvider: React.FC<{
   const contextValue = useMemo(
     () => ({
       activeContentTab,
+      pendingCompetitionTab,
+      navigateToCompetitionTab,
+      cancelPendingCompetitionTab,
       setActiveContentTab,
       availableTabs: visibleTabs,
       updateAvailableTabs,
     }),
-    [activeContentTab, setActiveContentTab, visibleTabs, updateAvailableTabs]
+    [
+      activeContentTab,
+      pendingCompetitionTab,
+      navigateToCompetitionTab,
+      cancelPendingCompetitionTab,
+      setActiveContentTab,
+      visibleTabs,
+      updateAvailableTabs,
+    ]
   );
 
   return (

@@ -44,6 +44,7 @@
     "paths": {
       "@/*": ["./*"],
       "@/electron-constants": ["../electron-constants.ts"],
+      "@/shared/memes-calendar/*": ["./shared/memes-calendar/*"],
       "@/shared/*": ["../shared/*"]
     },
     // ==========================================================================
@@ -59,6 +60,8 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    "**/*.mts",
+    "**/*.cts",
     ".next/dev/types/**/*.ts",
     ".next/types/**/*.ts",
     "out/types/**/*.ts",

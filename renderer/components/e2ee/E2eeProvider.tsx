@@ -17,7 +17,10 @@ import {
   type DeviceSetupScope,
 } from "@/components/device-signing/deviceSetup";
 import { isE2eeEnabled } from "@/config/e2eeEnv";
-import { isEncryptedMessagesPathname } from "@/helpers/navigation.helpers";
+import {
+  getEncryptedMessagesRoute,
+  isEncryptedMessagesPathname,
+} from "@/helpers/navigation.helpers";
 import type { E2eeBackupManager } from "@/lib/e2ee/backup";
 import type { E2eeEngine } from "@/lib/e2ee/types";
 import { requestPersistentStorage } from "@/lib/storage/persistent-storage";
@@ -38,9 +41,12 @@ import {
   setE2eeEnrollmentMarker,
 } from "./e2eeLocalState";
 import E2eeDesktopNotices from "./E2eeDesktopNotices";
+import { useE2eeEngineRequested } from "./e2eeEngineRequest";
 import { E2eeSignOutPromptHost } from "./signout/E2eeSignOutPromptHost";
 import { useE2eeEngineDeps } from "./useE2eeEngineDeps";
 import { useLoginE2eePrefetch } from "./useLoginE2eePrefetch";
+import { useE2eeReadSyncFlush } from "./useE2eeReadSyncFlush";
+import { useE2eeRecoverySync } from "./useE2eeRecoverySync";
 
 interface E2eeProviderProps {
   readonly children: ReactNode;
@@ -192,9 +198,11 @@ function E2eeProviderEnabled({
     window.addEventListener(DEVICE_SETUP_EVENT, start);
     return () => window.removeEventListener(DEVICE_SETUP_EVENT, start);
   }, [requestEngine]);
+  const engineRequested = useE2eeEngineRequested();
   const wantsEngine =
     isEncryptedMessagesPathname(pathname) ||
     hasMarker ||
+    engineRequested ||
     (sessionKey !== null && sessionKey === setupSession);
 
   // Each profile/wallet session gets a new generation, so an engine from an
@@ -348,6 +356,9 @@ function E2eeProviderEnabled({
     sessionKey,
     takeOverHere,
   ]);
+
+  useE2eeReadSyncFlush(value.engine);
+  useE2eeRecoverySync(value.engine, pathname === getEncryptedMessagesRoute());
 
   return (
     <E2eeContext.Provider value={value}>

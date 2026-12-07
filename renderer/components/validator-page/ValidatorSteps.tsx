@@ -18,7 +18,7 @@ import { BODY, CODE, LINK } from "./validatorStyles";
 type SystemKey = "mac" | "windows" | "linux";
 
 /** This release's two .deb file names, or null while no release is out. */
-export type ValidatorDebs = {
+type ValidatorDebs = {
   readonly x64: string;
   readonly arm64: string;
 } | null;
@@ -49,7 +49,7 @@ const OPEN_ON_WINDOWS: Picture = {
   src: "/validator/windows-smartscreen.svg",
   width: 400,
   height: 240,
-  alt: "A drawing of Windows protected your PC after More info. App: 6529-Validator-Setup-0.1.0-x64.exe. Publisher: 6529 Collection LLC, circled, and the Run anyway button, circled.",
+  alt: "A drawing of Windows protected your PC after More info. App: the 6529-Validator-Setup file, with its version in the name. Publisher: 6529 Collection LLC, circled, and the Run anyway button, circled.",
   drawing: true,
 };
 const STOP_ON_MAC: Picture = {
@@ -83,7 +83,7 @@ const TODAY: Picture = {
 
 // Step 2, from TESTERS.md; from rc.10 a wallet on a phone signs from a code.
 const SIGN_ONCE =
-  "It makes this computer's key and asks your wallet to sign once. That sends no transaction and costs nothing. If your wallet is in another browser, press Copy sign-in link and open the link there. If it's on your phone, choose Your phone (Use your phone in the app's window), paste the wallet's address and scan the code.";
+  "It makes this computer's key and asks your wallet to sign once. That sends no transaction and costs nothing. If your wallet is in another browser, press Copy a one-time link and open the link there. If it's on your phone, choose Your phone (Use your phone in the app's window), paste the wallet's address and scan the code.";
 
 // The app's Starting screen and its stuck step (rc.8, crates/app pages.rs).
 const WHILE_IT_STARTS =
@@ -91,7 +91,7 @@ const WHILE_IT_STARTS =
 
 const LEAVE_IT_RUNNING: Step = {
   title: "Leave it running",
-  text: "It signs once a day by itself.",
+  text: "Leave it on all day. It signs each day's TDH and votes on the 6529 chain by itself.",
   picture: TODAY,
 };
 

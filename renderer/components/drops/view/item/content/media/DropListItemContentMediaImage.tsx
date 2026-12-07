@@ -29,6 +29,7 @@ import {
 } from "./ImageMediaModal";
 import type { MediaLoadStrategy } from "./mediaLoadStrategy";
 import { useMediaActions } from "./useMediaActions";
+import { rememberMediaAspectRatio } from "./mediaAspectRatioCache";
 import { useLocalImagePreviewSource } from "./LocalImagePreviewContext";
 import { ImageQualityToggle } from "./ImageQualityToggle";
 import {
@@ -352,7 +353,7 @@ function DropListItemContentMediaImageContent({
     disableModal,
   });
   const usesGiphyVideo = giphyVideo !== null;
-  const { downloadMedia, isDownloading, openLabel, openMedia } =
+  const { downloadMedia, shareMedia, isDownloading, openLabel, openMedia } =
     useMediaActions({
       url: src,
       fallbackFileName: downloadFileName,
@@ -531,7 +532,17 @@ function DropListItemContentMediaImageContent({
                   alt={videoAlt}
                   fillContainer={!intrinsicHeight}
                   objectPosition={resolvedObjectPosition}
-                  onLoad={handleImageLoad}
+                  onLoad={() => {
+                    const video = videoRef.current;
+                    if (video) {
+                      rememberMediaAspectRatio(
+                        src,
+                        video.videoWidth,
+                        video.videoHeight
+                      );
+                    }
+                    handleImageLoad();
+                  }}
                   onError={handleVideoError}
                   onPlayingChange={setVideoPlaying}
                 />
@@ -601,6 +612,7 @@ function DropListItemContentMediaImageContent({
                       onOpen={openMedia}
                       openLabel={openLabel}
                       onDownload={downloadMedia}
+                      onShare={shareMedia}
                       isDownloading={isDownloading}
                       onFullscreen={handleFullScreen}
                       fullscreenTargetAvailable={
@@ -639,6 +651,7 @@ function DropListItemContentMediaImageContent({
           onOpen={openMedia}
           openLabel={openLabel}
           onDownload={downloadMedia}
+          onShare={shareMedia}
           isDownloading={isDownloading}
           onFullscreen={handleFullScreen}
           fullscreenTargetAvailable={!isCapacitor}

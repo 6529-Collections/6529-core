@@ -17,11 +17,12 @@ import type { ApiCompetitionDraftInput } from "@/generated/models/ApiCompetition
 import type { ApiUpdateCompetitionRequest } from "@/generated/models/ApiUpdateCompetitionRequest";
 import type { ApiCreateGroup } from "@/generated/models/ApiCreateGroup";
 import type { ApiGroup } from "@/generated/models/ApiGroup";
-import type { ApiGroupFull } from "@/generated/models/ApiGroupFull";
+import type { ApiGroupDetails } from "@/generated/models/ApiGroupDetails";
 import { ApiWaveType } from "@/generated/models/ApiWaveType";
 import { newCompetitionRequestKey } from "@/helpers/competition.helpers";
 import { useGroupMutations } from "@/hooks/groups/useGroupMutations";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { useWavesWritesPaused } from "@/hooks/useWavesMovePhase";
 import { t } from "@/i18n/messages";
 import {
   commonApiFetch,
@@ -32,6 +33,7 @@ import {
   invalidateCompetition,
   updateCompetition,
 } from "@/services/api/competitions-api";
+import { fetchGroupById } from "@/services/api/groups-api";
 
 export default function CompetitionAccess({
   type,
@@ -54,11 +56,7 @@ export default function CompetitionAccess({
   const groupId = competition[type].group_id;
   const groupQuery = useQuery({
     queryKey: [QueryKey.GROUP, groupId],
-    queryFn: ({ signal }) =>
-      commonApiFetch<ApiGroupFull>({
-        endpoint: `groups/${encodeURIComponent(groupId ?? "")}`,
-        signal,
-      }),
+    queryFn: ({ signal }) => fetchGroupById(groupId ?? "", { signal }),
     enabled: groupId !== null,
     staleTime: 60_000,
   });
@@ -67,12 +65,13 @@ export default function CompetitionAccess({
       ? null
       : {
           id: groupId,
-          name: groupQuery.data?.name ?? "",
           is_hidden: !groupQuery.data,
           is_direct_message: groupQuery.data?.is_direct_message ?? false,
         };
+  const wavesWritesPaused = useWavesWritesPaused();
   const editable =
     competition.permissions.administer &&
+    !wavesWritesPaused &&
     (competition.lifecycle === ApiCompetitionLifecycle.Draft ||
       competition.lifecycle === ApiCompetitionLifecycle.Published);
   const groupLabel = t(
@@ -92,7 +91,7 @@ export default function CompetitionAccess({
           : "competitions.failure"
       ),
     });
-  const changeGroup = async (next: ApiGroupFull | null): Promise<boolean> => {
+  const changeGroup = async (next: ApiGroupDetails | null): Promise<boolean> => {
     if (!editable || inFlight.current) return false;
     inFlight.current = true;
     setBusy(true);

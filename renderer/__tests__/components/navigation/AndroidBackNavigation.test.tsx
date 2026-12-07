@@ -126,6 +126,34 @@ it("waits for a hiding keyboard without closing the sheet", () => {
   expect(mockDismissLayer).not.toHaveBeenCalled();
 });
 
+it("navigates once a hiding keyboard has not finished in time", () => {
+  // A lost native did-hide must not keep swallowing Back.
+  mockKeyboard = { isVisible: false, phase: "hiding" };
+  mockHistory.canGoBack = true;
+  render(<AndroidBackNavigation />);
+  act(() => {
+    jest.advanceTimersByTime(600);
+  });
+  back();
+  expect(mockDismissLayer).toHaveBeenCalledTimes(1);
+  expect(mockGoBack).toHaveBeenCalledTimes(1);
+});
+
+it("navigates past the hiding window even if the hiding keyboard reports visible", () => {
+  // A viewport update during hiding can report a visible keyboard.
+  mockKeyboard = { isVisible: true, phase: "hiding" };
+  mockHistory.canGoBack = true;
+  render(<AndroidBackNavigation />);
+  back();
+  expect(mockGoBack).not.toHaveBeenCalled();
+  act(() => {
+    jest.advanceTimersByTime(600);
+  });
+  back();
+  expect(mockHideKeyboard).toHaveBeenCalledTimes(1);
+  expect(mockGoBack).toHaveBeenCalledTimes(1);
+});
+
 it("closes a top layer before a single drop or wave", () => {
   globalThis.history.replaceState(null, "", "/waves/wave-a?drop=drop-a");
   mockDismissLayer.mockReturnValue(true);
@@ -162,6 +190,7 @@ it("unwinds information navigation before leaving the wave", () => {
 
 it.each([
   ["/waves/wave-a", false],
+  ["/waves?view=profile-feed", false],
   ["/messages/wave-a", true],
 ] as const)("returns %s to its corresponding list", (path, isDm) => {
   globalThis.history.replaceState(null, "", path);
@@ -171,12 +200,33 @@ it.each([
   expect(mockMinimize).not.toHaveBeenCalled();
 });
 
+it("returns Feed to Waves before following history to another section", () => {
+  globalThis.history.replaceState(null, "", "/waves?view=profile-feed");
+  mockHistory.canGoBack = true;
+  render(<AndroidBackNavigation />);
+  back();
+  expect(mockExitWave).toHaveBeenCalledWith(false);
+  expect(mockGoBack).not.toHaveBeenCalled();
+  expect(mockMinimize).not.toHaveBeenCalled();
+});
+
 it("returns an encrypted deep link to the encrypted chat list", () => {
   globalThis.history.replaceState(null, "", "/messages/encrypted/group-a");
   render(<AndroidBackNavigation />);
   back();
   expect(mockReplace).toHaveBeenCalledWith("/messages/encrypted");
   expect(mockExitWave).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["/messages/encrypted/group-a?from=messages", "/messages"],
+  ["/preferences?tab=security&from=encrypted-messages", "/messages/encrypted"],
+])("returns %s to the phone screen that opened it", (path, parent) => {
+  globalThis.history.replaceState(null, "", path);
+  render(<AndroidBackNavigation />);
+  back();
+  expect(mockReplace).toHaveBeenCalledWith(parent);
+  expect(mockGoBack).not.toHaveBeenCalled();
 });
 
 it("returns the encrypted chat list to Messages", () => {
@@ -199,14 +249,17 @@ it.each([
   expect(mockMinimize).not.toHaveBeenCalled();
 });
 
-it("returns to the wave list even without the optional stream provider", () => {
-  mockStream = null;
-  globalThis.history.replaceState(null, "", "/waves/wave-a");
-  render(<AndroidBackNavigation />);
-  back();
-  expect(mockReplace).toHaveBeenCalledWith("/waves");
-  expect(mockExitWave).not.toHaveBeenCalled();
-});
+it.each(["/waves/wave-a", "/waves?view=profile-feed"])(
+  "returns %s to Waves even without the optional stream provider",
+  (path) => {
+    mockStream = null;
+    globalThis.history.replaceState(null, "", path);
+    render(<AndroidBackNavigation />);
+    back();
+    expect(mockReplace).toHaveBeenCalledWith("/waves");
+    expect(mockExitWave).not.toHaveBeenCalled();
+  }
+);
 
 it("provides an in-app fallback for a direct profile link without app history", () => {
   globalThis.history.replaceState(null, "", "/profile-a");

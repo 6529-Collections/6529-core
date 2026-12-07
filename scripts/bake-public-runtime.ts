@@ -23,7 +23,12 @@ const TEST_API_ENDPOINT = "https://api.staging.6529.io";
 const TEST_WS_ENDPOINT = "wss://ws.staging.6529.io";
 const CORE_SCHEMES = classicDesktop.schemes;
 const CORE_SCHEME_VALUES = Object.values(CORE_SCHEMES);
-const PUBLIC_RUNTIME_ENV_OVERRIDES = ["GIPHY_API_KEY"] as const;
+const PUBLIC_RUNTIME_ENV_OVERRIDES = [
+  "GIPHY_API_KEY",
+  "CORE_TDH_6529_CHAIN_ENABLED",
+  "CORE_TDH_6529_CHAIN_URL",
+  "CORE_TDH_6529_CHAIN_NETWORK",
+] as const;
 
 type BackendTarget = "live" | "test";
 type AppEnvironment = keyof typeof CORE_SCHEMES;
@@ -44,7 +49,8 @@ function computeVersion() {
   }
   const raw = JSON.parse(fs.readFileSync(SRC_JSON, "utf8"));
 
-  const VERSION = process.env.VERSION || computeVersion();
+  const buildCommit = computeVersion();
+  const VERSION = process.env.VERSION || buildCommit;
   const ASSETS_FROM_S3 = (process.env.ASSETS_FROM_S3 ?? "false").toLowerCase();
   const NEXT_LOCAL_DEBUG =
     (process.env.NEXT_LOCAL_DEBUG ?? "false").toLowerCase() === "true";
@@ -67,10 +73,11 @@ function computeVersion() {
 
   const baked = {
     ...raw,
-    ...getPublicRuntimeEnvOverrides(),
     ...runtimeEndpointOverrides.publicRuntime,
+    ...getPublicRuntimeEnvOverrides(),
     ...getDesktopFeatureFlags(backendTarget),
     VERSION,
+    BUILD_COMMIT: buildCommit,
     ASSETS_FROM_S3,
     CORE_SCHEME: coreScheme,
     DROP_FORGE_TESTNET: NEXT_LOCAL_DEBUG

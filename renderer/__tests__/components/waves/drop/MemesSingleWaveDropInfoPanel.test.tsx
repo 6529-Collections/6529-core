@@ -73,11 +73,15 @@ jest.mock("@/components/utils/button/WaveDropDeleteButton", () => ({
 }));
 jest.mock("@/components/voting", () => ({
   __esModule: true,
-  MobileVotingModal: ({ isOpen }: any) => (
-    <div data-testid="mobile-voting-modal" data-open={String(isOpen)} />
-  ),
-  VotingModal: ({ isOpen }: any) => (
-    <div data-testid="desktop-voting-modal" data-open={String(isOpen)} />
+  VotingModal: ({ isOpen, preferMobile }: any) => (
+    <div
+      data-testid={
+        preferMobile && mockIsMobileScreen
+          ? "mobile-voting-modal"
+          : "desktop-voting-modal"
+      }
+      data-open={String(isOpen)}
+    />
   ),
 }));
 jest.mock("@/components/waves/memes/submission/MemesArtResubmitAction", () => ({
@@ -337,6 +341,36 @@ describe("MemesSingleWaveDropInfoPanel", () => {
       "data-load-strategy",
       "in-view"
     );
+  });
+
+  it("shows the submitted address of interactive HTML artwork in the details", () => {
+    const url = "ar://ZYg7tDQqAbCdEfGhIjKlMnOpQrStUvWxYz0123456_-";
+    render(
+      <MemesSingleWaveDropInfoPanel
+        drop={dropWithMedia("text/html", url)}
+        wave={null}
+      />
+    );
+
+    const section = screen.getByRole("region", { name: "Source address" });
+    expect(section).toHaveTextContent(url);
+    expect(section.querySelector("[href]")).toBeNull();
+  });
+
+  it("does not show a source address for image artwork", () => {
+    render(
+      <MemesSingleWaveDropInfoPanel
+        drop={dropWithMedia(
+          "image/png",
+          "ar://ZYg7tDQqAbCdEfGhIjKlMnOpQrStUvWxYz0123456_-"
+        )}
+        wave={null}
+      />
+    );
+
+    expect(
+      screen.queryByRole("region", { name: "Source address" })
+    ).not.toBeInTheDocument();
   });
 
   it("passes single-drop close callback to resubmit source deletion", async () => {

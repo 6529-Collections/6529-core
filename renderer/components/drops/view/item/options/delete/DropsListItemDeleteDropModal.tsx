@@ -6,7 +6,6 @@ import Button from "@/components/utils/button/Button";
 import { useMyStreamActions } from "@/contexts/wave/MyStreamContext";
 import type { ApiDrop } from "@/generated/models/ApiDrop";
 import { ApiDropType } from "@/generated/models/ApiDropType";
-import { getToastErrorDetails } from "@/helpers/toast.helpers";
 import { deleteDrop } from "@/services/api/signed-drop-writes";
 import { isSignedWriteCancelled } from "@/lib/device-signing/signing-decision";
 import {
@@ -18,39 +17,135 @@ import {
   Transition,
   TransitionChild,
 } from "@headlessui/react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useContext, useRef, useState } from "react";
 import { useAndroidBackLayer } from "@/hooks/useAndroidBackLayer";
 import { createPortal } from "react-dom";
+import {
+  chainWriteDetails,
+  chainWriteFailure,
+} from "@/components/chain-waves/chainWavesErrorMessage";
+import { chainIdentityPointer } from "@/components/chain-waves/chainIdentityPointer";
+import {
+  invalidateChainEntryQueries,
+  useChainEntryWriters,
+} from "@/components/chain-waves/useChainEntryWriters";
+import { useWavesMoveWriteCheck } from "@/components/waves-move/WavesMoveScope";
+import {
+  isEntryDrop,
+  type EntryMarkedDrop,
+} from "@/helpers/waves/entry-drop.helpers";
+import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { t, type MessageKey } from "@/i18n/messages";
+import { ChainEntryPendingError } from "@/lib/chain-waves/entryWriters";
+import { inBlockWords } from "@/lib/chain-waves/inBlockWords";
+import { isUserRejectedSigningError } from "@/helpers/wallet-error.helpers";
+import { useProfileActionSession } from "@/hooks/useProfileActionSession";
+
+interface DeleteCopy {
+  readonly title: MessageKey;
+  readonly description: MessageKey;
+  readonly action: MessageKey;
+  readonly done: MessageKey;
+  readonly failed: MessageKey;
+}
+
+/**
+ * The dialog's words for each kind of delete: a withdrawal on the 6529
+ * Network, or 6529.io's delete of a drop or of a post. Whole messages per
+ * kind, so no sentence is put together from fragments.
+ */
+const DELETE_COPY: Readonly<Record<"withdraw" | "drop" | "post", DeleteCopy>> =
+  {
+    withdraw: {
+      title: "waves.drop.actions.withdrawEntry",
+      description: "waves.drop.actions.delete.withdrawConfirm",
+      action: "waves.drop.actions.delete.withdraw",
+      done: "waves.drop.actions.delete.entryWithdrawn",
+      failed: "waves.drop.actions.delete.withdrawFailed",
+    },
+    drop: {
+      title: "waves.drop.actions.deleteDrop",
+      description: "waves.drop.actions.delete.dropConfirm",
+      action: "waves.drop.actions.delete.delete",
+      done: "waves.drop.actions.delete.dropDeleted",
+      failed: "waves.drop.actions.delete.dropFailed",
+    },
+    post: {
+      title: "waves.drop.actions.deletePost",
+      description: "waves.drop.actions.delete.postConfirm",
+      action: "waves.drop.actions.delete.delete",
+      done: "waves.drop.actions.delete.postDeleted",
+      failed: "waves.drop.actions.delete.postFailed",
+    },
+  };
 
 export default function DropsListItemDeleteDropModal({
   drop,
   closeModal,
   onDropDeleted,
 }: {
-  readonly drop: Pick<ApiDrop, "id" | "drop_type"> & {
-    readonly wave: Pick<ApiDrop["wave"], "id">;
-  };
+  readonly drop: Pick<ApiDrop, "id" | "drop_type"> &
+    Pick<EntryMarkedDrop, "competition_entry"> & {
+      readonly wave: Pick<ApiDrop["wave"], "id">;
+    };
   readonly closeModal: () => void;
   readonly onDropDeleted?: (() => void) | undefined;
 }) {
-  const { requestAuth, setToast } = useContext(AuthContext);
+  const auth = useContext(AuthContext);
+  const { setToast } = auth;
+  const {
+    hasProfileSession: hasDeleteSession,
+    isSessionActive,
+    requestAuth,
+  } = useProfileActionSession(auth);
   const { invalidateDrops } = useContext(ReactQueryWrapperContext);
   const { processDropRemoved } = useMyStreamActions();
+  const queryClient = useQueryClient();
+  const locale = useBrowserLocale();
+  // On the 6529 Network an entry's delete is its author's withdrawal; the
+  // delete controls offer it to the author only. An entry the API still
+  // types as chat is an entry here too: its delete never goes to 6529.io
+  // in a wave that moved, or while the page checks where its writes go.
+  const chainEntries = useChainEntryWriters();
+  const writeCheck = useWavesMoveWriteCheck();
+  const isEntry = isEntryDrop(drop);
+  const chainWithdrawal = isEntry ? chainEntries : null;
+  // The dialog speaks of a withdrawal only once that is where it goes.
+  const withdrawCopy = chainWithdrawal !== null && writeCheck === "known";
 
-  const contentType =
-    drop.drop_type === ApiDropType.Participatory ? "Drop" : "Post";
+  // A chat-typed entry is a "drop" only where its delete is a withdrawal;
+  // elsewhere the wording stays as it was.
+  const deletedKind =
+    drop.drop_type === ApiDropType.Participatory ||
+    (chainWithdrawal !== null && drop.drop_type === ApiDropType.Chat)
+      ? "drop"
+      : "post";
+  const copy = DELETE_COPY[withdrawCopy ? "withdraw" : deletedKind];
 
   const [mutating, setMutating] = useState(false);
   const deleteDropMutation = useMutation({
     mutationFn: async () =>
-      await deleteDrop({ dropId: drop.id, waveId: drop.wave.id }),
+      chainWithdrawal
+        ? await chainWithdrawal.withdrawEntry({ dropId: drop.id })
+        : await deleteDrop({ dropId: drop.id, waveId: drop.wave.id }),
     onSuccess: () => {
-      setToast({
-        message: `${contentType} deleted.`,
-        type: "warning",
-      });
+      // On the 6529 Network a block holds it; its block is final later.
+      setToast(
+        chainWithdrawal
+          ? {
+              title: t(locale, copy.done),
+              description: inBlockWords(locale).note,
+              type: "warning",
+            }
+          : { message: t(locale, copy.done), type: "warning" }
+      );
       invalidateDrops();
+      if (chainWithdrawal) {
+        void invalidateChainEntryQueries(queryClient, drop.wave.id).catch(
+          () => undefined
+        );
+      }
       processDropRemoved(drop.wave.id, drop.id);
       if (onDropDeleted) {
         onDropDeleted();
@@ -60,14 +155,23 @@ export default function DropsListItemDeleteDropModal({
     },
     onError: (error) => {
       // Cancelled at the signing prompt: nothing was sent.
-      if (isSignedWriteCancelled(error)) {
+      if (isSignedWriteCancelled(error) || isUserRejectedSigningError(error)) {
         return;
       }
+      // Sent, in no block yet: it may still land.
+      if (error instanceof ChainEntryPendingError) {
+        setToast({ message: error.message, type: "warning" });
+        return;
+      }
+      // The 6529 Network's reason in plain words, with no second line;
+      // 6529.io's own wording for its delete.
       setToast({
         type: "error",
-        title: `Couldn't delete this ${contentType.toLowerCase()}.`,
-        description: "Please try again.",
-        details: getToastErrorDetails(error),
+        title: t(locale, copy.failed),
+        description:
+          chainIdentityPointer(locale, error) ??
+          chainWriteFailure(locale, error, "Please try again.", "withdrawal"),
+        details: chainWriteDetails(error),
       });
     },
     onSettled: () => {
@@ -76,12 +180,15 @@ export default function DropsListItemDeleteDropModal({
   });
 
   const onDelete = async () => {
-    if (mutating) {
+    if (!hasDeleteSession || mutating) {
       return;
     }
     setMutating(true);
-    const { success } = await requestAuth();
-    if (!success) {
+    // On the 6529 Network the withdrawal carries its own signature.
+    const { success } = chainWithdrawal
+      ? { success: true }
+      : await requestAuth();
+    if (!success || !isSessionActive()) {
       setMutating(false);
       return;
     }
@@ -96,7 +203,9 @@ export default function DropsListItemDeleteDropModal({
   const dismissDelete = () => {
     if (!mutating) closeModal();
   };
-  useAndroidBackLayer(true, dialogRef, dismissDelete);
+  useAndroidBackLayer(hasDeleteSession, dialogRef, dismissDelete);
+
+  if (!hasDeleteSession) return null;
 
   return createPortal(
     <Transition appear show as={Fragment}>
@@ -148,11 +257,10 @@ export default function DropsListItemDeleteDropModal({
                   </span>
                   <div className="tw-min-w-0 tw-flex-1">
                     <DialogTitle className="tw-m-0 tw-text-lg tw-font-semibold tw-leading-6 tw-text-iron-50">
-                      Delete {contentType}
+                      {t(locale, copy.title)}
                     </DialogTitle>
                     <Description className="tw-mb-0 tw-mt-1 tw-text-pretty tw-text-sm tw-leading-5 tw-text-iron-400">
-                      Are you sure you want to delete this{" "}
-                      {contentType.toLowerCase()}?
+                      {t(locale, copy.description)}
                     </Description>
                   </div>
                   <div className="tw-absolute tw-right-5 tw-top-5 sm:tw-right-6 sm:tw-top-6">
@@ -192,7 +300,7 @@ export default function DropsListItemDeleteDropModal({
                       hideChildrenWhenLoading
                       className="sm:tw-w-auto"
                     >
-                      Delete
+                      {t(locale, copy.action)}
                     </Button>
                     <Button
                       data-autofocus

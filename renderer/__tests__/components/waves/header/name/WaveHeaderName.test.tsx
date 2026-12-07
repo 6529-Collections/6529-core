@@ -1,11 +1,15 @@
 jest.mock("@/hooks/waves/useWaveConfiguration", () => ({
   useWaveConfiguration: (wave: unknown) => wave,
 }));
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 import WaveHeaderName from "@/components/waves/header/name/WaveHeaderName";
 import { createMockApiWave } from "@/__tests__/utils/mockFactories";
 import type { ApiWave } from "@/generated/models/ApiWave";
+import {
+  WaveInformationPanelContext,
+  WAVE_NAME_EDIT_VIEW,
+} from "@/components/brain/mobile/WaveInformationPanelContext";
 
 jest.mock("next/link", () => ({
   __esModule: true,
@@ -17,8 +21,8 @@ jest.mock("next/link", () => ({
 }));
 
 jest.mock(
-  "@/components/waves/header/name/WaveHeaderNameEdit",
-  () => (props: any) => <div data-testid="edit" />
+  "@/components/waves/header/name/WaveHeaderNameEditModal",
+  () => () => null
 );
 
 jest.mock("@/helpers/waves/waves.helpers", () => ({
@@ -38,21 +42,87 @@ describe("WaveHeaderName", () => {
     } as ApiWave["chat"],
   });
 
-  it("shows edit button when user can edit", () => {
+  it("uses the desktop name as a rename trigger when user can edit", () => {
     (canEditWave as jest.Mock).mockReturnValue(true);
     render(<WaveHeaderName wave={wave} />);
-    expect(screen.getByTestId("edit")).toBeInTheDocument();
-    expect(screen.getByText("Wave").closest("a")).toHaveAttribute(
-      "href",
-      "/waves/w1"
-    );
+    expect(
+      screen.getByRole("button", { name: "Edit wave name" })
+    ).toBeVisible();
+    const name = screen.getByRole("button", { name: "Wave" });
+    expect(name).toHaveAttribute("aria-haspopup", "dialog");
+    fireEvent.click(name);
+    expect(name).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("link", { name: "Wave" })).toBeNull();
   });
 
-  it("hides edit button when cannot edit", () => {
-    (canEditWave as jest.Mock).mockReturnValue(false);
-    render(<WaveHeaderName wave={wave} />);
-    expect(screen.queryByTestId("edit")).toBeNull();
-  });
+  it.each(["inline", "overlay"])(
+    "shows a static desktop heading in the %s sidebar when user cannot edit",
+    (layout) => {
+      (canEditWave as jest.Mock).mockReturnValue(false);
+      const name = <WaveHeaderName wave={wave} />;
+      render(
+        layout === "overlay" ? (
+          <WaveInformationPanelContext.Provider
+            value={{
+              plainReadOnlyName: true,
+              view: "about",
+              contentId: "editor",
+              container: null,
+              open: jest.fn(),
+              back: jest.fn(),
+            }}
+          >
+            {name}
+          </WaveInformationPanelContext.Provider>
+        ) : (
+          name
+        )
+      );
+      expect(
+        screen.queryByRole("button", { name: "Edit wave name" })
+      ).toBeNull();
+      expect(screen.queryByRole("link", { name: "Wave" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Wave" })).toBeNull();
+      expect(
+        screen.getByRole("heading", { name: "Wave" }).className
+      ).not.toContain("group-hover");
+    }
+  );
+
+  it.each([true, false])(
+    "uses the name to rename inside About only when edit eligible (%s)",
+    (eligible) => {
+      (canEditWave as jest.Mock).mockReturnValue(eligible);
+      const open = jest.fn();
+      render(
+        <WaveInformationPanelContext.Provider
+          value={{
+            view: "about",
+            contentId: "editor",
+            container: null,
+            open,
+            back: jest.fn(),
+          }}
+        >
+          <WaveHeaderName wave={wave} />
+        </WaveInformationPanelContext.Provider>
+      );
+      if (eligible) {
+        const name = screen.getByRole("button", { name: "Wave" });
+        expect(name).toHaveAttribute("aria-controls", "editor");
+        fireEvent.click(name);
+        expect(open).toHaveBeenCalledWith(WAVE_NAME_EDIT_VIEW, "Rename wave");
+        expect(screen.queryByRole("link", { name: "Wave" })).toBeNull();
+      } else {
+        expect(screen.queryByRole("button", { name: "Wave" })).toBeNull();
+        expect(screen.getByRole("link", { name: "Wave" })).toHaveAttribute(
+          "href",
+          "/waves/w1"
+        );
+        expect(open).not.toHaveBeenCalled();
+      }
+    }
+  );
 
   it("hides edit button for DM waves even when user can edit", () => {
     (canEditWave as jest.Mock).mockReturnValue(true);
@@ -66,7 +136,7 @@ describe("WaveHeaderName", () => {
         }}
       />
     );
-    expect(screen.queryByTestId("edit")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit wave name" })).toBeNull();
   });
 
   it("shows subwave context with parent link", () => {
@@ -99,10 +169,8 @@ describe("WaveHeaderName", () => {
     );
     expect(parentLink).toHaveAttribute("href", "/waves/parent-wave");
     expect(screen.getAllByText("Child Wave")).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Child Wave" })).toHaveAttribute(
-      "href",
-      "/waves/w1"
-    );
+    expect(screen.getByRole("heading", { name: "Child Wave" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Child Wave" })).toBeNull();
   });
 
   it("hides subwave hierarchy for root waves", () => {

@@ -63,6 +63,8 @@ interface DropsListProps {
     | undefined;
   readonly onBoostedDropClick?: ((serialNo: number) => void) | undefined;
   readonly suspendLightDropHydration?: boolean | undefined;
+  /** Hold history gaps' automatic loading; defaults to the hydration hold. */
+  readonly suspendHistoryAutoLoad?: boolean | undefined;
   readonly virtualScrollRootMargin?: string | undefined;
   readonly winningThreshold?: number | null | undefined;
   readonly winningThresholdMinDurationMs?: number | null | undefined;
@@ -190,6 +192,7 @@ const DropsListRow = memo(
           waveId={drop.type === DropSize.FULL ? drop.wave.id : drop.waveId}
           type={drop.type}
           rootMargin={virtualScrollRootMargin}
+          keepContentMounted={isTarget}
           enableLongContentCollapse={
             location === DropLocation.WAVE && itemData.dropViewDropId === null
           }
@@ -223,6 +226,7 @@ const DropsList = memo(
     boostedDropsDisplayPreference = DEFAULT_BOOSTED_DROPS_DISPLAY_PREFERENCE,
     onBoostedDropClick,
     suspendLightDropHydration = false,
+    suspendHistoryAutoLoad = suspendLightDropHydration,
     virtualScrollRootMargin,
     winningThreshold,
     winningThresholdMinDurationMs,
@@ -470,7 +474,7 @@ const DropsList = memo(
               gap={gap}
               scrollContainerRef={scrollContainerRef}
               onAnnounce={announceHistory}
-              suspendAutoLoad={suspendLightDropHydration}
+              suspendAutoLoad={suspendHistoryAutoLoad}
             />
           ) : null;
         return [historyGap, boostCard, unreadDivider, dropElement].filter(
@@ -484,6 +488,7 @@ const DropsList = memo(
       renderBoostCard,
       renderUnreadDivider,
       suspendLightDropHydration,
+      suspendHistoryAutoLoad,
       virtualScrollRootMargin,
       serialNo,
       activeDrop,

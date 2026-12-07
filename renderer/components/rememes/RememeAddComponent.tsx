@@ -1,16 +1,28 @@
 "use client";
 
+import {
+  getDropdownTriggerClasses,
+  DROPDOWN_OPTION_ACTIVE_CLASSES,
+} from "@/components/utils/select/dropdown/dropdownTriggerStyles";
+
 import NftPurchasingGate from "@/components/common/NftPurchasingGate";
 import Button from "@/components/utils/button/Button";
 import { apiUrl } from "@/services/api/api-endpoints";
 import { OPENSEA_STORE_FRONT_CONTRACT } from "@/constants/constants";
-import type { NFT } from "@/entities/INFT";
+import type { ApiMemesLite } from "@/generated/models/ApiMemesLite";
+import type { ApiRememePayload } from "@/generated/models/ApiRememePayload";
 import {
   areEqualAddresses,
   formatAddress,
   isValidEthAddress,
 } from "@/helpers/Helpers";
 import { postData } from "@/services/6529api";
+import {
+  getRememeTokenError,
+  type RememeTokenResult,
+  type RememeValidationResponse,
+  type ValidatedRememe,
+} from "@/services/api/rememes";
 import {
   Combobox,
   ComboboxButton,
@@ -32,26 +44,11 @@ import {
 import Image from "next/image";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useEnsName } from "wagmi";
-import type { Nft, NftContract } from "./alchemy-sdk-types";
-
-export interface ProcessedRememe {
-  valid: boolean;
-  contract: NftContract;
-  nfts: Nft[];
-  error?: string | undefined;
-}
-
-interface RememeValidationResponse {
-  readonly valid?: boolean | undefined;
-  readonly contract?: NftContract | null | undefined;
-  readonly nfts?: Nft[] | null | undefined;
-  readonly error?: string | undefined;
-}
 
 interface Props {
-  readonly memes: readonly NFT[];
+  readonly memes: readonly ApiMemesLite[];
   readonly verifiedRememe: (
-    rememe: ProcessedRememe | undefined,
+    rememe: ValidatedRememe | undefined,
     references: number[]
   ) => void;
   readonly verifiedAction?: ReactNode | undefined;
@@ -102,9 +99,10 @@ function parseTokenIds(tokenIds: string): string[] | undefined {
 
 function isCompleteValidResponse(
   response: RememeValidationResponse
-): response is ProcessedRememe {
+): response is ValidatedRememe {
   return (
     response.valid === true &&
+    "contract" in response &&
     typeof response.contract === "object" &&
     response.contract !== null &&
     Array.isArray(response.nfts)
@@ -123,9 +121,10 @@ export default function RememeAddComponent({
   const [tokenIdDisplay, setTokenIdDisplay] = useState("");
   const [tokenIds, setTokenIds] = useState<string[]>([]);
   const [verifying, setVerifying] = useState(false);
-  const [contractResponse, setContractResponse] = useState<NftContract>();
-  const [nftResponses, setNftResponses] = useState<Nft[]>([]);
-  const [references, setReferences] = useState<NFT[]>([]);
+  const [contractResponse, setContractResponse] =
+    useState<ValidatedRememe["contract"]>();
+  const [nftResponses, setNftResponses] = useState<RememeTokenResult[]>([]);
+  const [references, setReferences] = useState<ApiMemesLite[]>([]);
   const [referenceSearch, setReferenceSearch] = useState("");
   const referenceSearchRef = useRef<HTMLInputElement>(null);
   const [verificationErrors, setVerificationErrors] = useState<string[]>([]);
@@ -146,7 +145,7 @@ export default function RememeAddComponent({
         if (isNumberQuery) {
           return meme.id.toString() === normalizedNumberQuery;
         }
-        return meme.name.toLowerCase().includes(query);
+        return meme.name?.toLowerCase().includes(query) ?? false;
       });
   }, [referenceSearch, references, sortedMemes]);
   const displayedReferences = availableReferences.slice(
@@ -154,18 +153,16 @@ export default function RememeAddComponent({
     MAX_REFERENCE_RESULTS
   );
 
+  const contractDeployer = contractResponse?.contractDeployer ?? undefined;
   const ensResolution = useEnsName({
     query: {
-      enabled:
-        !verifying &&
-        contractResponse?.contractDeployer !== undefined &&
-        isValidEthAddress(contractResponse.contractDeployer),
+      enabled: !verifying && isValidEthAddress(contractDeployer ?? ""),
     },
-    address: contractResponse?.contractDeployer as `0x${string}`,
+    address: contractDeployer as `0x${string}` | undefined,
     chainId: 1,
   });
 
-  function getRememe(tokens = tokenIds) {
+  function getRememe(tokens = tokenIds): ApiRememePayload {
     return {
       contract,
       token_ids: tokens,
@@ -187,16 +184,20 @@ export default function RememeAddComponent({
           getRememe(myTokenIds)
         );
         const response = validation.response as RememeValidationResponse;
-        const contractR = response.contract;
-        const responseNfts = Array.isArray(response.nfts) ? response.nfts : [];
+        const contractR =
+          "contract" in response ? response.contract : undefined;
+        const responseNfts =
+          "nfts" in response && Array.isArray(response.nfts)
+            ? response.nfts
+            : [];
         if (contractR) {
           setContractResponse(contractR);
         }
         setNftResponses(responseNfts);
-        if (response.error) {
+        if ("error" in response && response.error) {
           setVerificationErrors([response.error]);
         }
-        if (responseNfts.some((nft) => nft.raw.error !== undefined)) {
+        if (responseNfts.some(getRememeTokenError)) {
           setVerificationErrors(["Some Token IDs are invalid"]);
         }
         const hasCompleteValidResponse = isCompleteValidResponse(response);
@@ -217,7 +218,7 @@ export default function RememeAddComponent({
     setVerifying(false);
   }
 
-  function addReference(meme: NFT) {
+  function addReference(meme: ApiMemesLite) {
     setReferences((current) => [...current, meme].sort((a, b) => a.id - b.id));
     setReferenceSearch("");
     requestAnimationFrame(() => referenceSearchRef.current?.focus());
@@ -277,7 +278,7 @@ export default function RememeAddComponent({
         >
           Meme References{references.length > 0 && ` (${references.length})`}
         </label>
-        <Combobox<NFT | null>
+        <Combobox<ApiMemesLite | null>
           value={null}
           onChange={(meme) => meme && addReference(meme)}
           immediate
@@ -296,7 +297,7 @@ export default function RememeAddComponent({
               onChange={(event) => setReferenceSearch(event.target.value)}
               placeholder="Meme References"
               autoComplete="off"
-              className={`${INPUT_CLASS} tw-pl-10 tw-pr-11 tw-ring-iron-700 hover:tw-ring-iron-600 [&::-webkit-search-cancel-button]:tw-hidden`}
+              className={`${getDropdownTriggerClasses({ variant: "form", border: "inset", textInput: true, metrics: { minHeight: 44, x: 12, y: 10, left: 40, right: 44, text: "responsive" } })} tw-form-input tw-block tw-w-full tw-text-iron-50 placeholder:tw-text-iron-500 [&::-webkit-search-cancel-button]:tw-hidden`}
             />
             <ComboboxButton
               aria-label="Meme References"
@@ -309,7 +310,7 @@ export default function RememeAddComponent({
                 <ComboboxOption
                   key={meme.id}
                   value={meme}
-                  className="tw-flex tw-min-h-11 tw-cursor-pointer tw-items-center tw-gap-2 tw-rounded-md tw-px-3 tw-py-2 tw-text-sm tw-text-iron-100 data-[focus]:tw-bg-iron-800 data-[focus]:tw-ring-2 data-[focus]:tw-ring-inset data-[focus]:tw-ring-primary-400"
+                  className={`tw-flex tw-min-h-11 tw-cursor-pointer tw-items-center tw-gap-2 tw-rounded-md tw-px-3 tw-py-2 tw-text-sm tw-text-iron-100 data-[focus]:tw-ring-2 data-[focus]:tw-ring-inset data-[focus]:tw-ring-iron-500 ${DROPDOWN_OPTION_ACTIVE_CLASSES}`}
                 >
                   <PlusIcon
                     aria-hidden="true"
@@ -388,36 +389,40 @@ export default function RememeAddComponent({
                     Tokens
                   </h3>
                   <ul className="tw-m-0 tw-space-y-2 tw-pl-5 tw-text-sm tw-text-iron-300">
-                    {nftResponses.map((nft) => (
-                      <li key={nft.tokenId}>
-                        {nft.raw.error ? (
-                          <>
-                            #{nft.tokenId} - {nft.raw.error}
-                          </>
-                        ) : (
-                          <span className="tw-inline-flex tw-items-center tw-gap-2">
-                            #{nft.tokenId}
-                            {nft.name && ` - ${nft.name}`}
-                            <NftPurchasingGate>
-                              <a
-                                className="tw-inline-flex focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400"
-                                href={`https://opensea.io/assets/ethereum/${encodeURIComponent(contract)}/${encodeURIComponent(nft.tokenId)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                <Image
-                                  unoptimized
-                                  src="/opensea.png"
-                                  alt="opensea"
-                                  width={20}
-                                  height={20}
-                                />
-                              </a>
-                            </NftPurchasingGate>
-                          </span>
-                        )}
-                      </li>
-                    ))}
+                    {nftResponses.map((nft) =>
+                      "metadataError" in nft ? (
+                        <li key={nft.metadataError}>{nft.metadataError}</li>
+                      ) : (
+                        <li key={nft.tokenId}>
+                          {nft.raw?.error ? (
+                            <>
+                              #{nft.tokenId} - {nft.raw.error}
+                            </>
+                          ) : (
+                            <span className="tw-inline-flex tw-items-center tw-gap-2">
+                              #{nft.tokenId}
+                              {nft.name && ` - ${nft.name}`}
+                              <NftPurchasingGate>
+                                <a
+                                  className="tw-inline-flex focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400"
+                                  href={`https://opensea.io/assets/ethereum/${encodeURIComponent(contract)}/${encodeURIComponent(nft.tokenId)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  <Image
+                                    unoptimized
+                                    src="/opensea.png"
+                                    alt="opensea"
+                                    width={20}
+                                    height={20}
+                                  />
+                                </a>
+                              </NftPurchasingGate>
+                            </span>
+                          )}
+                        </li>
+                      )
+                    )}
                   </ul>
                 </div>
               )}

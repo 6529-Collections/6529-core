@@ -2,7 +2,9 @@
 
 import Confirm from "@/components/confirm/Confirm";
 import LogsViewer from "@/components/core/logs-viewer/LogsViewer";
-import CircleLoader from "@/components/distribution-plan-tool/common/CircleLoader";
+import CircleLoader, {
+  CircleLoaderSize,
+} from "@/components/distribution-plan-tool/common/CircleLoader";
 import {
   ConfirmModalShell,
   confirmBtnPrimary,
@@ -22,13 +24,15 @@ import {
 } from "@/electron";
 import useIsMobileScreen from "@/hooks/isMobileScreen";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { formatPercent } from "@/i18n/format";
 import { t } from "@/i18n/messages";
 import {
   ScheduledWorkerNames,
   ScheduledWorkerStatus,
   TRANSACTIONS_START_BLOCK,
 } from "@/shared/types";
-import { useState } from "react";
+import { ChevronRightIcon } from "@heroicons/react/24/outline";
+import { useState, type ReactNode } from "react";
 import { Tooltip } from "react-tooltip";
 import NftLocalData from "./NftLocalData";
 import { RPCProvider } from "./RpcProviders";
@@ -152,18 +156,86 @@ export function WorkerCards({
   readonly rpcProviders: RPCProvider[];
   readonly tasks: Task[];
 }) {
+  const legacyDelegation = tasks.find(
+    (task) => task.namespace === ScheduledWorkerNames.NFT_DELEGATION_WORKER
+  );
   return (
     <div>
       {rpcProviders.length > 0 ? (
         <>
-          {tasks.map((task) => (
-            <WorkerCard key={task.namespace} task={task} />
-          ))}
+          {tasks
+            .filter(
+              (task) =>
+                task.namespace !== ScheduledWorkerNames.NFT_DELEGATION_WORKER
+            )
+            .map((task) => (
+              <WorkerCard key={task.namespace} task={task} />
+            ))}
+          {legacyDelegation && (
+            <WorkerCard
+              key={legacyDelegation.namespace}
+              task={legacyDelegation}
+            />
+          )}
         </>
       ) : (
         <>Add RPC Providers to enable app workers</>
       )}
     </div>
+  );
+}
+
+function LegacyDelegationCard({
+  task,
+  isActive,
+  children,
+}: {
+  readonly task: Task;
+  readonly isActive: boolean;
+  readonly children: ReactNode;
+}) {
+  const locale = useBrowserLocale();
+  const progress =
+    task.status?.status === ScheduledWorkerStatus.RUNNING
+      ? task.status.statusPercentage
+      : undefined;
+
+  return (
+    <details className="tw-group tw-overflow-hidden tw-rounded-xl tw-bg-iron-950 tw-ring-1 tw-ring-inset tw-ring-iron-800">
+      <summary className="tw-flex tw-cursor-pointer tw-list-none tw-flex-wrap tw-items-center tw-justify-between tw-gap-x-4 tw-gap-y-2 tw-rounded-xl tw-px-5 tw-py-3 focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-inset focus-visible:tw-ring-iron-500 desktop-hover:hover:tw-bg-iron-900 [&::-webkit-details-marker]:tw-hidden">
+        <span className="tw-flex tw-min-w-0 tw-items-center tw-gap-2 tw-font-semibold tw-text-white">
+          <ChevronRightIcon
+            aria-hidden="true"
+            className="tw-size-4 tw-shrink-0 tw-transition-transform group-open:tw-rotate-90 motion-reduce:tw-transition-none"
+          />
+          {t(locale, "core.transactions.legacyDelegation.title")}
+        </span>
+        <span className="tw-flex tw-min-w-0 tw-flex-wrap tw-items-center tw-gap-2 tw-text-sm tw-text-iron-400 [overflow-wrap:anywhere]">
+          {isActive && (
+            <span className="motion-reduce:[&_svg]:tw-animate-none">
+              <CircleLoader size={CircleLoaderSize.SMALL} />
+            </span>
+          )}
+          <span role="status">{task.status?.message}</span>
+          {progress !== undefined && Number.isFinite(progress) && (
+            <span className="tw-tabular-nums">
+              {formatPercent(locale, Math.floor(progress * 100) / 10_000, 2)}
+            </span>
+          )}
+        </span>
+      </summary>
+      <div className="tw-border-t tw-border-iron-800 tw-px-5 tw-pb-5 tw-pt-3">
+        <p className="tw-m-0 tw-text-sm tw-text-iron-400">
+          {t(locale, "core.transactions.legacyDelegation.description")}
+        </p>
+        {task.status?.action && (
+          <p className="tw-mb-0 tw-mt-1 tw-text-sm tw-text-iron-400">
+            {task.status.action}
+          </p>
+        )}
+        {children}
+      </div>
+    </details>
   );
 }
 
@@ -175,6 +247,7 @@ export function WorkerCard({
   readonly customStatus?: string | undefined;
 }) {
   const locale = useBrowserLocale();
+  const isTdhWorker = task.namespace === ScheduledWorkerNames.TDH_WORKER;
   const isWorkerActive =
     task.status?.status === ScheduledWorkerStatus.STARTING ||
     task.status?.status === ScheduledWorkerStatus.RUNNING;
@@ -195,13 +268,21 @@ export function WorkerCard({
       }
     }
 
-    const printProgress = () =>
-      task.status?.action ? (
+    const printProgress = () => {
+      if (!task.status?.action) return null;
+      if (
+        isTdhWorker &&
+        task.status.status === ScheduledWorkerStatus.COMPLETED
+      ) {
+        return <span className="tw-block">{task.status.action}</span>;
+      }
+      return (
         <>
           {" — "}
           <span>{task.status.action}</span>
         </>
-      ) : null;
+      );
+    };
 
     const progressBg =
       task.status?.status === ScheduledWorkerStatus.COMPLETED
@@ -209,11 +290,12 @@ export function WorkerCard({
         : task.status?.status === ScheduledWorkerStatus.ERROR
           ? "tw-bg-red-500"
           : "tw-bg-primary-500";
-    const progressNowValue = task.status?.statusPercentage ?? 100;
-    let progressNowLabel;
-    if (task.status?.statusPercentage !== undefined) {
-      progressNowLabel = task.status.statusPercentage;
-    }
+    const progressNowLabel = task.status?.statusPercentage;
+    const indeterminate =
+      isTdhWorker && isWorkerActive && progressNowLabel === undefined;
+    const progressNowValue = progressNowLabel ?? 100;
+    const animateProgress =
+      indeterminate || task.status?.status === ScheduledWorkerStatus.RUNNING;
 
     return (
       <div className="tw-w-full tw-min-w-0 tw-max-w-full">
@@ -230,9 +312,13 @@ export function WorkerCard({
               %
             </span>
           )}
-          <div className="tw-h-4 tw-w-[20vw] tw-min-w-0 tw-overflow-hidden tw-rounded-full tw-bg-iron-800">
+          <div
+            className="tw-h-4 tw-w-[20vw] tw-min-w-0 tw-overflow-hidden tw-rounded-full tw-bg-iron-800"
+            role={indeterminate ? "progressbar" : undefined}
+            aria-label={indeterminate ? task.status?.message : undefined}
+          >
             <div
-              className={`tw-h-full ${progressBg} ${task.status?.status === ScheduledWorkerStatus.RUNNING ? "tw-animate-pulse" : ""}`}
+              className={`tw-h-full ${progressBg} ${indeterminate ? "motion-reduce:tw-animate-none" : ""} ${animateProgress ? "tw-animate-pulse" : ""}`}
               style={{ width: `${progressNowValue}%` }}
             />
           </div>
@@ -241,7 +327,9 @@ export function WorkerCard({
           role={
             task.status?.status === ScheduledWorkerStatus.ERROR
               ? "alert"
-              : undefined
+              : isTdhWorker
+                ? "status"
+                : undefined
           }
           className="tw-mt-1 tw-min-w-0 tw-max-w-full tw-whitespace-pre-wrap tw-text-right tw-text-sm tw-font-light tw-text-iron-400 [overflow-wrap:anywhere]"
         >
@@ -492,45 +580,54 @@ export function WorkerCard({
     return extraActions;
   }
 
-  return (
-    <div className="tw-pb-4">
-      <div className="tw-rounded-xl tw-bg-iron-950 tw-p-5 tw-ring-1 tw-ring-inset tw-ring-iron-800">
+  const workerTools = (
+    <div className="tw-mt-3">
+      <LogsViewer filePath={task.logFile} extraActions={getExtraActions()} />
+    </div>
+  );
+
+  const workerPanel = (
+    <div className="tw-rounded-xl tw-bg-iron-950 tw-p-5 tw-ring-1 tw-ring-inset tw-ring-iron-800">
+      <div
+        className={`tw-flex tw-flex-wrap tw-gap-2 tw-pb-2 ${isMobile ? "tw-flex-col tw-items-center" : "tw-flex-row tw-items-start tw-justify-between"}`}
+      >
         <div
-          className={`tw-flex tw-flex-wrap tw-gap-2 tw-pb-2 ${isMobile ? "tw-flex-col tw-items-center" : "tw-flex-row tw-items-start tw-justify-between"}`}
+          className={`tw-flex tw-min-w-0 tw-max-w-full tw-flex-col tw-gap-1 ${isMobile ? "tw-items-center" : "tw-items-start"}`}
         >
-          <div
-            className={`tw-flex tw-min-w-0 tw-max-w-full tw-flex-col tw-gap-1 ${isMobile ? "tw-items-center" : "tw-items-start"}`}
-          >
-            <div className="tw-flex tw-items-center tw-gap-3 tw-pb-1">
-              <span className="tw-text-lg tw-font-semibold tw-text-white">
-                {task.display}
-              </span>
-              {isWorkerActive ? (
-                <CircleLoader />
-              ) : null}
-            </div>
-            <span className="tw-text-sm tw-text-iron-400">
-              {task.description}
+          <div className="tw-flex tw-items-center tw-gap-3 tw-pb-1">
+            <span className="tw-text-lg tw-font-semibold tw-text-white">
+              {task.display}
             </span>
-            {task.cronExpression ? (
-              <span className="tw-text-sm tw-text-iron-400">
-                {cronToHumanReadable(task.cronExpression)}
-              </span>
-            ) : null}
+            {isWorkerActive ? <CircleLoader /> : null}
           </div>
-          <div
-            className={`tw-flex tw-min-w-0 tw-max-w-full tw-flex-1 tw-flex-col tw-gap-3 tw-pb-2 tw-pt-2 ${isMobile ? "tw-w-full tw-items-center" : "tw-basis-[20rem] tw-items-end"}`}
-          >
-            {printStatus()}
-          </div>
+          <span className="tw-text-sm tw-text-iron-400">
+            {task.description}
+          </span>
+          {task.cronExpression ? (
+            <span className="tw-text-sm tw-text-iron-400">
+              {cronToHumanReadable(task.cronExpression)}
+            </span>
+          ) : null}
         </div>
-        <div className="tw-mt-3">
-          <LogsViewer
-            filePath={task.logFile}
-            extraActions={getExtraActions()}
-          />
+        <div
+          className={`tw-flex tw-min-w-0 tw-max-w-full tw-flex-1 tw-flex-col tw-gap-3 tw-pb-2 tw-pt-2 ${isMobile ? "tw-w-full tw-items-center" : "tw-basis-[20rem] tw-items-end"}`}
+        >
+          {printStatus()}
         </div>
       </div>
+      {workerTools}
+    </div>
+  );
+
+  return (
+    <div className="tw-pb-4">
+      {task.namespace === ScheduledWorkerNames.NFT_DELEGATION_WORKER ? (
+        <LegacyDelegationCard task={task} isActive={isWorkerActive}>
+          {workerTools}
+        </LegacyDelegationCard>
+      ) : (
+        workerPanel
+      )}
       {task.namespace === ScheduledWorkerNames.TRANSACTIONS_WORKER && (
         <>
           <ReconcileTransactionsConfirm

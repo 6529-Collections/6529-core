@@ -88,8 +88,24 @@ export const getEncryptedMessagesWakeRoute = (): string =>
 export const getNewEncryptedChatRoute = (): string =>
   `${ENCRYPTED_MESSAGES_ROUTE}/new`;
 
+/**
+ * Devices & security in Preferences: devices, permissions and encrypted
+ * backup. The former `/messages/encrypted/devices` page redirects here.
+ */
 export const getEncryptedDevicesRoute = (): string =>
-  `${ENCRYPTED_MESSAGES_ROUTE}/devices`;
+  "/preferences?tab=security";
+
+const ENCRYPTED_DEVICES_ENTRY = "encrypted-messages";
+
+export const getEncryptedDevicesPhoneHref = (): string =>
+  `${getEncryptedDevicesRoute()}&from=${ENCRYPTED_DEVICES_ENTRY}`;
+
+export function isEncryptedDevicesPhoneEntry(
+  tab: string | null | undefined,
+  from: string | null | undefined
+) {
+  return tab === "security" && from === ENCRYPTED_DEVICES_ENTRY;
+}
 
 export const getEncryptedConversationRoute = (group: string): string =>
   `${ENCRYPTED_MESSAGES_ROUTE}/${encodeURIComponent(group)}`;

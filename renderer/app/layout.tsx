@@ -33,6 +33,7 @@ import {
 } from "@/components/layout/smallWebStartup";
 import { getAppMetadata } from "@/components/providers/metadata";
 import { publicEnv } from "@/config/env";
+import { IdentityMoveRenderTimeProvider } from "@/hooks/useIdentityMovePhase";
 import type { Viewport } from "next";
 import localFont from "next/font/local";
 import { Suspense } from "react";
@@ -66,6 +67,13 @@ export default function RootLayout({
   readonly children: React.ReactNode;
 }) {
   const isUsingStaticAssets = publicEnv.ASSETS_FROM_S3 === "true";
+
+  // When the server rendered this page: per request, or at build time for a
+  // prerendered route. The HTML and the page data carry the same value, so
+  // the browser hydrates the identity-move phase the server rendered. With
+  // cacheComponents on, prerendering would reject this read.
+  // eslint-disable-next-line react-hooks/purity -- read once per server render, on purpose
+  const renderedAtMs = Date.now();
 
   return (
     // Headless UI may add its focus-visible marker before React hydrates when
@@ -133,10 +141,12 @@ export default function RootLayout({
             Next prerenders static routes, unlike the request-time web shell.
             AWS RUM now mounts inside Providers, under cookie consent. */}
         <Suspense fallback={null}>
-          <AppRouteProviders>
-            <DynamicHeadTitle />
-            <LayoutWrapper>{children}</LayoutWrapper>
-          </AppRouteProviders>
+          <IdentityMoveRenderTimeProvider renderedAtMs={renderedAtMs}>
+            <AppRouteProviders>
+              <DynamicHeadTitle />
+              <LayoutWrapper>{children}</LayoutWrapper>
+            </AppRouteProviders>
+          </IdentityMoveRenderTimeProvider>
         </Suspense>
       </body>
     </html>

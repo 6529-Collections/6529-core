@@ -1,4 +1,5 @@
 "use client";
+import { Capacitor } from "@capacitor/core";
 import { closeDropInCurrentUrl } from "@/helpers/waves/close-drop.helpers";
 import { useWaveCompetitionsTab } from "@/hooks/competitions/useWaveCompetitionsTab";
 import {
@@ -27,17 +28,20 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import {
+  AnimatePresence,
   LazyMotion,
   domAnimation,
   m,
-  useReducedMotion,
   useAnimationControls,
+  useIsPresent,
+  useReducedMotion,
 } from "framer-motion";
 import BrainMobileTabs from "./mobile/BrainMobileTabs";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import BrainDesktopDrop from "./BrainDesktopDrop";
 import SingleWaveDropLoading from "@/components/waves/drop/SingleWaveDropLoading";
+import { singleWaveDropLoader } from "@/components/waves/drop/singleWaveDropLoader";
 import type { ExtendedDrop } from "@/helpers/waves/drop.helpers";
 import { DropSize } from "@/helpers/waves/drop.helpers";
 import { useWaveData } from "@/hooks/useWaveData";
@@ -68,6 +72,7 @@ import { useMyStreamOptional } from "@/contexts/wave/MyStreamContext";
 import { useClosingDropId } from "@/hooks/useClosingDropId";
 import MobileWaveSubwavesBar from "./mobile/MobileWaveSubwavesBar";
 import BrainMobileViewContent from "./mobile/BrainMobileViewContent";
+import { WavesMoveScope } from "@/components/waves-move/WavesMoveScope";
 import { BrainView } from "./mobile/brainMobileViews";
 import { BrainMobileSubmissionRulesContext } from "./mobile/BrainMobileSubmissionRulesContext";
 import { useBrainMobileActiveView } from "./mobile/useBrainMobileActiveView";
@@ -77,6 +82,10 @@ import {
   getDropQueryKey,
 } from "@/services/api/drop-api";
 import { useWaveListSwipeBack } from "./mobile/useWaveListSwipeBack";
+import {
+  isProfileWavesFeed,
+  returnsToProfileWavesFeed,
+} from "@/helpers/waves/profile-feed-navigation";
 import { SidebarTab } from "./right-sidebar/BrainRightSidebarTypes";
 import { WaveContentTabs } from "./right-sidebar/WaveContent";
 import { waveRightPanelText } from "@/helpers/waves/wave-right-panel.helpers";
@@ -86,9 +95,11 @@ import { useLayout } from "./my-stream/layout/LayoutContext";
 import { useNavigationHistoryContext } from "@/contexts/NavigationHistoryContext";
 import { useContentTab } from "./ContentTabContext";
 import { useOptionalHeaderContext } from "@/contexts/HeaderContext";
+import { usePhoneNavigationScreen } from "@/contexts/PhoneNavigationScreenContext";
 
 interface Props {
   readonly children: ReactNode;
+  readonly fallback?: ReactNode;
 }
 
 interface MobileAboutTabState {
@@ -105,6 +116,18 @@ const getRestoredWaveView = (
 ): BrainView | null =>
   isApp && currentWaveView?.waveId === waveId ? currentWaveView.view : null;
 
+// The views that show the open wave take its part in the move to the 6529
+// Network; the waves list, the profile feed, messages and notifications
+// show drops from many waves, each in its own.
+const VIEWS_OF_OTHER_WAVES: ReadonlySet<BrainView> = new Set([
+  BrainView.WAVES,
+  BrainView.PROFILE_FEED,
+  BrainView.MESSAGES,
+  BrainView.NOTIFICATIONS,
+]);
+const isOpenWaveView = (view: BrainView): boolean =>
+  !VIEWS_OF_OTHER_WAVES.has(view);
+
 function getWaveTab(view: BrainView): MyStreamWaveTab | undefined {
   const tab =
     view === BrainView.DEFAULT
@@ -113,16 +136,52 @@ function getWaveTab(view: BrainView): MyStreamWaveTab | undefined {
   return Object.values(MyStreamWaveTab).includes(tab) ? tab : undefined;
 }
 
+const dropOverlayResting = { x: 0, opacity: 1 };
+const dropOverlayOffset = { x: 16, opacity: 0 };
+
+function NativeWaveDropOverlay({
+  children,
+  reduceMotion,
+}: {
+  readonly children: ReactNode;
+  readonly reduceMotion: boolean;
+}) {
+  const isPresent = useIsPresent();
+  return (
+    <m.div
+      className="tailwind-scope tw-fixed tw-inset-0 tw-z-[1010] tw-bg-[#0d0d0e]"
+      data-testid="wave-drop-overlay"
+      aria-hidden={isPresent ? undefined : true}
+      inert={isPresent ? undefined : true}
+      initial={reduceMotion ? false : dropOverlayOffset}
+      animate={dropOverlayResting}
+      exit={reduceMotion ? dropOverlayResting : dropOverlayOffset}
+      transition={
+        reduceMotion ? { duration: 0 } : { duration: 0.15, ease: "easeOut" }
+      }
+    >
+      {children}
+    </m.div>
+  );
+}
+
 /** Coordinate app section selection, Wave routes, overlays and shared content. */
 const BrainMobileContent: React.FC<Props> = ({ children }) => {
   const router = useRouter();
   const navigateTab = useWaveTabNavigation();
   const information = useWaveInformation();
   // react-doctor-disable-next-line react-doctor/nextjs-no-use-search-params-without-suspense covered by BrainMobile Suspense wrapper
-  const searchParams = useSearchParams();
-  const pathname = usePathname();
+  const currentSearchParams = useSearchParams();
+  const currentPathname = usePathname();
+  const retainedScreen = usePhoneNavigationScreen();
+  const searchParams = retainedScreen?.searchParams ?? currentSearchParams;
+  const pathname = retainedScreen?.pathname ?? currentPathname;
   const { isApp } = useDeviceInfo();
-  const { setActiveContentTab } = useContentTab();
+  const {
+    setActiveContentTab,
+    navigateToCompetitionTab,
+    cancelPendingCompetitionTab,
+  } = useContentTab();
   const requestSubmissionRulesFocus =
     useOptionalHeaderContext()?.requestSubmissionRulesFocus;
   const { rememberTab } = useWaveTabPreference();
@@ -161,12 +220,16 @@ const BrainMobileContent: React.FC<Props> = ({ children }) => {
     enabled: !!effectiveDropId,
     staleTime: DROP_DETAIL_STALE_TIME_MS,
   });
+  useEffect(() => {
+    if (effectiveDropId) singleWaveDropLoader.preload();
+  }, [effectiveDropId]);
 
   // Use MyStreamContext for waveId to support client-side navigation via pushState
-  const waveId =
-    myStream?.activeWave.id ??
-    getActiveWaveIdFromUrl({ pathname, searchParams }) ??
-    null;
+  const waveId = retainedScreen
+    ? null
+    : (myStream?.activeWave.id ??
+      getActiveWaveIdFromUrl({ pathname, searchParams }) ??
+      null);
   const { data: wave } = useWaveData({
     waveId: waveId,
     onWaveNotFound: isCompetitionPathname(pathname)
@@ -256,22 +319,47 @@ const BrainMobileContent: React.FC<Props> = ({ children }) => {
     [pathname, selectView, setActiveContentTab, waveId]
   );
 
+  const selectRoutedCompetitionView = useCallback(
+    (selectedWaveId: string, view: BrainView, competitionTab: string) => {
+      const selectedId = isCompetitionPathname(pathname)
+        ? getCompetitionIdFromPathname(pathname)
+        : (searchParams.get("competition") ?? defaultCompetitionId);
+      rememberTab(selectedWaveId, view as unknown as MyStreamWaveTab, selectedId);
+      const href = selectedId
+        ? `${getCompetitionRoute(selectedWaveId, selectedId)}?tab=${competitionTab}`
+        : `${getWavePathRoute(selectedWaveId)}?tab=${view.toLowerCase()}`;
+      if (navigateToCompetitionTab) {
+        navigateToCompetitionTab(
+          href,
+          view as unknown as MyStreamWaveTab,
+          isMemesWave &&
+            !isCompetitionPathname(pathname) &&
+            competitionTab !== "rules"
+        );
+      } else {
+        navigateTab(href);
+      }
+    },
+    [
+      pathname,
+      searchParams,
+      defaultCompetitionId,
+      rememberTab,
+      navigateToCompetitionTab,
+      isMemesWave,
+      navigateTab,
+    ]
+  );
+
   const onViewChange = useCallback(
     (view: BrainView) => {
       const competitionTab =
         waveCompetitionTabs[view as unknown as MyStreamWaveTab];
       if (waveId && defaultSelectionEnabled && competitionTab) {
-        const selectedId = isCompetitionPathname(pathname)
-          ? getCompetitionIdFromPathname(pathname)
-          : (searchParams.get("competition") ?? defaultCompetitionId);
-        rememberTab(waveId, view as unknown as MyStreamWaveTab, selectedId);
-        navigateTab(
-          selectedId
-            ? `${getCompetitionRoute(waveId, selectedId)}?tab=${competitionTab}`
-            : `${getWavePathRoute(waveId)}?tab=${view.toLowerCase()}`
-        );
+        selectRoutedCompetitionView(waveId, view, competitionTab);
         return;
       }
+      cancelPendingCompetitionTab?.();
       selectViewAndContent(view);
       const tab = getWaveTab(view);
       if (waveId && tab !== undefined) {
@@ -302,9 +390,9 @@ const BrainMobileContent: React.FC<Props> = ({ children }) => {
       rememberWaveView,
       pathname,
       navigateTab,
+      cancelPendingCompetitionTab,
+      selectRoutedCompetitionView,
       defaultSelectionEnabled,
-      defaultCompetitionId,
-      searchParams,
     ]
   );
   const configurationButtonRef = useRef<HTMLButtonElement>(null);
@@ -362,6 +450,7 @@ const BrainMobileContent: React.FC<Props> = ({ children }) => {
   );
 
   const onDropClick = (selectedDrop: ExtendedDrop) => {
+    singleWaveDropLoader.preload();
     const params = new URLSearchParams(searchParams.toString() || "");
     params.set("drop", selectedDrop.id);
     params.delete("default");
@@ -382,10 +471,12 @@ const BrainMobileContent: React.FC<Props> = ({ children }) => {
 
   const hasWave = Boolean(waveId);
   const isDirectMessage = pathname.startsWith("/messages/");
+  const isProfileFeed = !hasWave && isProfileWavesFeed(pathname, searchParams);
   const canSwipeBackToWaves =
+    (retainedScreen?.active ?? true) &&
     isApp &&
-    hasWave &&
-    (pathname.startsWith("/waves/") || isDirectMessage) &&
+    (isProfileFeed ||
+      (hasWave && (pathname.startsWith("/waves/") || isDirectMessage))) &&
     dropId === undefined &&
     searchParams.get("create") === null;
   const handleSwipeBackIntent = useCallback(() => {
@@ -394,13 +485,25 @@ const BrainMobileContent: React.FC<Props> = ({ children }) => {
   const handleSwipeBackToWaves = useCallback(() => {
     const input = document.activeElement;
     if (input instanceof HTMLElement) input.blur();
-    exitActiveWave(isDirectMessage);
-  }, [exitActiveWave, isDirectMessage]);
+    if (isProfileFeed) {
+      // Leaving Feed returns to Waves; leaving its chat returns to Feed.
+      if (myStream) myStream.activeWave.set(null);
+      else router.push("/waves", { scroll: false });
+    } else {
+      exitActiveWave(isDirectMessage);
+    }
+  }, [myStream, router, exitActiveWave, isDirectMessage, isProfileFeed]);
+  const swipeRootScreen = returnsToProfileWavesFeed(searchParams)
+    ? "feed"
+    : "list";
   const swipeBackHandlers = useWaveListSwipeBack({
     enabled: canSwipeBackToWaves,
-    scope: waveId ?? "root",
+    edgeSwipeBack: hasWave && Capacitor.getPlatform() === "ios",
+    includeHeader: true,
+    scope: waveId ?? (isProfileFeed ? "profile-feed" : "root"),
     onIntentStart: handleSwipeBackIntent,
     onSwipeBack: handleSwipeBackToWaves,
+    targetScreen: isDirectMessage ? undefined : swipeRootScreen,
   });
 
   const closeCreateOverlay = useCallback(() => {
@@ -440,9 +543,28 @@ const BrainMobileContent: React.FC<Props> = ({ children }) => {
     return null;
   }, [isApp, searchParams, connectedProfile, closeCreateOverlay]);
 
-  const dropOverlayClass = isApp
-    ? "tw-fixed tw-inset-0 tw-z-[1010] tw-bg-[#0d0d0e] tailwind-scope"
-    : "tw-absolute tw-inset-0 tw-z-[1010]";
+  let dropContent: ReactNode = null;
+  if (effectiveDropId) {
+    dropContent = isDropOpen ? (
+      <BrainDesktopDrop
+        drop={{
+          type: DropSize.FULL,
+          ...drop,
+          stableKey: drop.id,
+          stableHash: drop.id,
+        }}
+        onClose={onDropClose}
+      />
+    ) : (
+      <SingleWaveDropLoading
+        onClose={onDropClose}
+        isError={!!dropError && !isDropFetching}
+        onRetry={() => {
+          void refetchDrop();
+        }}
+      />
+    );
+  }
   const quickVoteRuntimeIntent =
     activeView === BrainView.WAVES && quickVote.shouldMountRuntime
       ? quickVote.runtimeIntent
@@ -455,53 +577,48 @@ const BrainMobileContent: React.FC<Props> = ({ children }) => {
       }`}
     >
       {createOverlay}
-      {effectiveDropId && (
-        <div className={dropOverlayClass}>
-          {isDropOpen ? (
-            <BrainDesktopDrop
-              drop={{
-                type: DropSize.FULL,
-                ...drop,
-                stableKey: drop.id,
-                stableHash: drop.id,
-              }}
-              onClose={onDropClose}
-            />
-          ) : (
-            <SingleWaveDropLoading
-              onClose={onDropClose}
-              isError={!!dropError && !isDropFetching}
-              onRetry={() => {
-                void refetchDrop();
-              }}
-            />
-          )}
-        </div>
-      )}
-      {canSwipeBackToWaves && (
-        <div
-          aria-hidden="true"
-          className="tw-pointer-events-none tw-absolute tw-inset-0 tw-flex tw-items-center tw-bg-iron-950 tw-pl-6 tw-text-iron-400"
-        >
-          <span className="tw-text-4xl">‹</span>
-        </div>
+      {isApp ? (
+        <LazyMotion features={domAnimation}>
+          <AnimatePresence initial={false}>
+            {dropContent && (
+              <NativeWaveDropOverlay
+                key="drop"
+                reduceMotion={shouldReduceMotion}
+              >
+                {dropContent}
+              </NativeWaveDropOverlay>
+            )}
+          </AnimatePresence>
+        </LazyMotion>
+      ) : (
+        dropContent && (
+          <div className="tw-absolute tw-inset-0 tw-z-[1010]">
+            {dropContent}
+          </div>
+        )
       )}
       <div
         {...swipeBackHandlers}
-        data-testid="wave-swipe-surface"
+        data-testid={
+          retainedScreen && !retainedScreen.active
+            ? undefined
+            : "wave-swipe-surface"
+        }
         className={`tw-relative tw-flex tw-min-h-0 tw-flex-1 tw-flex-col ${isApp ? "tw-bg-[#0d0d0e]" : ""}`}
         aria-hidden={!!effectiveDropId}
         inert={effectiveDropId ? true : undefined}
       >
-        {wave &&
-          information?.request?.overlay &&
-          information.request.waveId === wave.id && (
-            <WaveInformationSheet
-              key={information.request.id}
-              wave={wave}
-              onClose={information.close}
-            />
-          )}
+        <AnimatePresence>
+          {wave &&
+            information?.request?.overlay &&
+            information.request.waveId === wave.id && (
+              <WaveInformationSheet
+                key={information.request.id}
+                wave={wave}
+                onClose={information.close}
+              />
+            )}
+        </AnimatePresence>
         {(hasWave || !isApp) && (
           <BrainMobileTabs
             activeView={activeView}
@@ -551,27 +668,32 @@ const BrainMobileContent: React.FC<Props> = ({ children }) => {
             }
             className="tw-relative tw-min-w-0 tw-flex-1"
           >
-            <BrainMobileViewContent
-              activeView={activeView}
-              activeWaveId={waveId}
-              activeAboutTab={activeAboutTab}
-              onAboutTabChange={onAboutTabChange}
-              isCurationWave={isCurationWave}
-              isMemesWave={isMemesWave}
-              isRankWave={isRankWave}
-              isApproveWave={isApproveWave}
-              hasPolls={hasPolls}
-              onDropClick={onDropClick}
-              onOpenQuickVote={quickVote.openQuickVote}
-              onPrefetchQuickVote={quickVote.prefetchQuickVote}
+            <WavesMoveScope
               wave={wave}
+              waveId={isOpenWaveView(activeView) ? wave?.id : undefined}
             >
-              <BrainMobileSubmissionRulesContext.Provider
-                value={viewSubmissionRules}
+              <BrainMobileViewContent
+                activeView={activeView}
+                activeWaveId={waveId}
+                activeAboutTab={activeAboutTab}
+                onAboutTabChange={onAboutTabChange}
+                isCurationWave={isCurationWave}
+                isMemesWave={isMemesWave}
+                isRankWave={isRankWave}
+                isApproveWave={isApproveWave}
+                hasPolls={hasPolls}
+                onDropClick={onDropClick}
+                onOpenQuickVote={quickVote.openQuickVote}
+                onPrefetchQuickVote={quickVote.prefetchQuickVote}
+                wave={wave}
               >
-                {children}
-              </BrainMobileSubmissionRulesContext.Provider>
-            </BrainMobileViewContent>
+                <BrainMobileSubmissionRulesContext.Provider
+                  value={viewSubmissionRules}
+                >
+                  {children}
+                </BrainMobileSubmissionRulesContext.Provider>
+              </BrainMobileViewContent>
+            </WavesMoveScope>
           </m.div>
         </LazyMotion>
       </div>
@@ -585,9 +707,9 @@ const BrainMobileContent: React.FC<Props> = ({ children }) => {
   );
 };
 
-const BrainMobile: React.FC<Props> = (props) => (
-  <Suspense fallback={null}>
-    <BrainMobileContent {...props} />
+const BrainMobile: React.FC<Props> = ({ children, fallback }) => (
+  <Suspense fallback={fallback}>
+    <BrainMobileContent>{children}</BrainMobileContent>
   </Suspense>
 );
 

@@ -14,13 +14,17 @@ import {
 } from "@/helpers/waves/identity-submission-metadata";
 import { ApiCompetitionLifecycle } from "@/generated/models/ApiCompetitionLifecycle";
 import { getMentionedGroupsFromText } from "@/helpers/waves/drop-group-mentions";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth/Auth";
 import { useCompetition } from "@/contexts/CompetitionContext";
 import { useCompetitionViewer } from "@/hooks/competitions/useCompetitionQueries";
-import { useCompetitionSignature } from "@/hooks/competitions/useCompetitionSignature";
+import {
+  getCompetitionSignatureFailureKey,
+  toCompetitionSignatureError,
+  useCompetitionSignature,
+} from "@/hooks/competitions/useCompetitionSignature";
 import DropEditor, {
   type DropEditorHandles,
 } from "@/components/drops/create/DropEditor";
@@ -34,6 +38,23 @@ import { getCreateWaveDropRequest } from "@/components/waves/create-wave/service
 import { ApiDropType } from "@/generated/models/ApiDropType";
 import { ApiMediaUploadPurpose } from "@/generated/models/ApiMediaUploadPurpose";
 import type { ApiCreateCompetitionEntryRequest } from "@/generated/models/ApiCreateCompetitionEntryRequest";
+import type { ApiCreateDropRequest } from "@/generated/models/ApiCreateDropRequest";
+import { chainWriteFailure } from "@/components/chain-waves/chainWavesErrorMessage";
+import { chainIdentityPointer } from "@/components/chain-waves/chainIdentityPointer";
+import {
+  ChainEntryPendingError,
+  type ChainEntryStage,
+} from "@/lib/chain-waves/entryWriters";
+import { inBlockWords } from "@/lib/chain-waves/inBlockWords";
+import type { SupportedLocale } from "@/i18n/locales";
+import { whenIndexHasRead } from "@/lib/chain-waves/optimistic";
+import { ChainStageDetail } from "@/components/chain-waves/ChainStageDetail";
+import { useHeldChainEntry } from "@/components/chain-waves/useHeldChainEntry";
+import { isUserRejectedSigningError } from "@/helpers/wallet-error.helpers";
+import {
+  invalidateChainEntryQueries,
+  useChainEntrySubmit,
+} from "@/components/chain-waves/useChainEntryWriters";
 import {
   createCompetitionEntry,
   invalidateCompetition,
@@ -44,10 +65,35 @@ import {
   isRejectedCompetitionCommand,
 } from "@/helpers/competition.helpers";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
-import { t } from "@/i18n/messages";
+import { useWavesWritesPaused } from "@/hooks/useWavesMovePhase";
+import { t, type MessageKey } from "@/i18n/messages";
 import { COMPETITION_BUTTON, COMPETITION_INPUT } from "./CompetitionState";
 import { competitionSubmissionReceiptKey } from "@/helpers/competition-submission.helpers";
 import { getStructuredApiErrorCode } from "@/services/api/common-api";
+
+/** What the form shows while an entry is on its way to the 6529 Network. */
+const CHAIN_STAGE_LABEL: Record<
+  Exclude<ChainEntryStage, "in_block" | "waiting">,
+  string
+> = {
+  preparing: "Getting your entry ready.",
+  wallet: "Waiting for your wallet.",
+  sending: "Sending to the 6529 Network.",
+};
+
+/** The line under the form for where the entry stands. */
+const chainStageLabel = (
+  locale: SupportedLocale,
+  stage: ChainEntryStage
+): string => {
+  if (stage === "in_block") {
+    return inBlockWords(locale).stageDone;
+  }
+  if (stage === "waiting") {
+    return inBlockWords(locale).stageWaiting;
+  }
+  return CHAIN_STAGE_LABEL[stage];
+};
 
 function getEntryReferences(
   snapshot: NonNullable<ReturnType<DropEditorHandles["getDropSnapshot"]>>,
@@ -63,6 +109,16 @@ function getEntryReferences(
       ? { hide_link_preview: snapshot.hide_link_preview }
       : {}),
   };
+}
+
+/** Says what to fix: the wallet signature step, a media re-upload, or the request. */
+function getEntryFailureKey(error: unknown): MessageKey {
+  const signatureKey = getCompetitionSignatureFailureKey(error);
+  if (signatureKey) return signatureKey;
+  return getStructuredApiErrorCode(error) ===
+    "ANONYMOUS_SUBMISSION_MEDIA_REUPLOAD_REQUIRED"
+    ? "competitions.anonymousMediaReupload"
+    : "competitions.failure";
 }
 
 function isSameIdentity(
@@ -82,9 +138,18 @@ export default function CompetitionEntryForm({
   readonly onClose: () => void;
 }) {
   const { wave, competition } = useCompetition();
-  const { connectedProfile, activeProfileProxy, requestAuth } = useAuth();
+  const { connectedProfile, activeProfileProxy, requestAuth, setToast } =
+    useAuth();
   const viewer = useCompetitionViewer();
   const locale = useBrowserLocale();
+  // Entries move to the 6529 Network: the form stays, sending waits until
+  // they open there at the switch-on.
+  const entriesPaused = useWavesWritesPaused("entries");
+  const submitChainEntry = useChainEntrySubmit(competition);
+  // The form follows 6529.io's permissions, a decision made on the 6529
+  // Network too. The chain's writer checks the chain's own rules (submit
+  // group, entries per author) before any prompt.
+  const canSubmitEntry = competition.permissions.submit && !entriesPaused;
   const router = useRouter();
   const client = useQueryClient();
   const sign = useCompetitionSignature();
@@ -101,9 +166,31 @@ export default function CompetitionEntryForm({
   const terms = acceptedTermsVersion === competition.config_version;
   const [canSubmit, setCanSubmit] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<"request" | "mediaReupload" | null>(
-    null
-  );
+  const [failed, setFailed] = useState<MessageKey | null>(null);
+  // What the 6529 Network said when it didn't take the entry.
+  const [chainFailure, setChainFailure] = useState<ReactNode>(null);
+  // An entry sent to the 6529 Network that wasn't final when the wait
+  // ended: it may still land, so the form offers no second send.
+  const [chainPending, setChainPending] = useState<string | null>(null);
+  const [chainStage, setChainStage] = useState<ChainEntryStage | null>(null);
+  // An entry in this wave a block took, sent from here or from another
+  // form, composer or tab of this browser, until its block is final: this
+  // form says so and sends nothing more.
+  const heldEntry = useHeldChainEntry(submitChainEntry ? wave.id : null);
+  let shownStage = chainStage;
+  if (shownStage === null && heldEntry !== null) {
+    shownStage = heldEntry.phase === "waiting" ? "waiting" : "in_block";
+  }
+  // Whether the form is still open when an entry's hold ends.
+  const mounted = useRef(true);
+  // The entry the form's stage belongs to: a later one takes it over.
+  const chainSendSeq = useRef(0);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const failureDescription = failed ? errorId : undefined;
   const pending = useRef<{
     fingerprint: string;
@@ -149,7 +236,10 @@ export default function CompetitionEntryForm({
     metadataValid &&
     identityValid &&
     (!competition.participation.terms || terms) &&
-    competition.permissions.submit &&
+    canSubmitEntry &&
+    chainPending === null &&
+    shownStage !== "in_block" &&
+    shownStage !== "waiting" &&
     competition.lifecycle === ApiCompetitionLifecycle.Published;
   const submit = async () => {
     if (busy || !ready) return;
@@ -157,9 +247,104 @@ export default function CompetitionEntryForm({
     if (!snapshot || hasPendingInlineImageUploadDrop(snapshot)) return;
     setBusy(true);
     setFailed(null);
+    setChainFailure(null);
     const identity = { waveId: wave.id, competitionId: competition.id };
+    const buildDrop = async (): Promise<ApiCreateDropRequest> => {
+      const content = await getCreateWaveDropRequest(
+        snapshot,
+        ApiMediaUploadPurpose.DecisionEntry
+      );
+      return {
+        ...content,
+        ...getEntryReferences(
+          snapshot,
+          wave.wave.authenticated_user_eligible_for_admin
+        ),
+        title: title.trim() || (content.title ?? null),
+        metadata: [
+          ...content.metadata.filter(
+            (item) =>
+              (!identitySubmission ||
+                !isReservedIdentitySubmissionMetadataKey(item.data_key)) &&
+              !requirements.some(
+                (requirement) => requirement.name === item.data_key
+              )
+          ),
+          ...(identitySubmission && selectedIdentity
+            ? [
+                {
+                  data_key: IDENTITY_SUBMISSION_METADATA_KEY,
+                  data_value: selectedIdentity.value,
+                },
+              ]
+            : []),
+          ...requirements.map((item) => ({
+            data_key: item.name,
+            data_value: metadata[item.name] ?? "",
+          })),
+        ],
+        wave_id: wave.id,
+        drop_type: ApiDropType.Participatory,
+        signature: null,
+      };
+    };
     try {
+      // 6529.io keeps hosting the media, so its upload needs the sign-in.
       if (!(await requestAuth()).success) return;
+      if (submitChainEntry) {
+        // On the 6529 Network the consent and the entry carry the wallet's
+        // own signatures; the entry shows once 6529.io's index lists it.
+        chainSendSeq.current += 1;
+        const seq = chainSendSeq.current;
+        // Open, and no later entry sent from this form since.
+        const current = () => mounted.current && chainSendSeq.current === seq;
+        const receipt = await submitChainEntry({
+          request: await buildDrop(),
+          terms: null,
+          onStage: setChainStage,
+        });
+        // A block holds it; 6529.io lists it once its block is final. The
+        // form says so, sends nothing more, and opens the competition once
+        // its list likely has the entry; it can be closed meanwhile.
+        setToast({
+          title: inBlockWords(locale).done,
+          description: inBlockWords(locale).entryNote,
+          type: "success",
+        });
+        setChainStage("in_block");
+        const followEntry = async (): Promise<void> => {
+          const outcome = await whenIndexHasRead(
+            receipt.txId,
+            (phase, refused) => {
+              if (!current()) {
+                return;
+              }
+              if (refused) {
+                // A block not final refused it: not done, and not held.
+                setChainStage(null);
+              } else if (phase === "in_block" || phase === "waiting") {
+                setChainStage(phase);
+              }
+            }
+          );
+          // The lists refresh even when the form was closed meanwhile, so
+          // a form opened again sees the entry.
+          try {
+            await invalidateChainEntryQueries(client, wave.id);
+          } catch {
+            // Left to the next refetch.
+          }
+          if (!current()) return;
+          setChainStage(null);
+          // Refused, or its time passed with its block not kept: the notice
+          // says so, and the form stays.
+          if (outcome !== "final" && outcome !== null) return;
+          onClose();
+          router.push(getCompetitionRoute(wave.id, competition.id));
+        };
+        void followEntry();
+        return;
+      }
       const fingerprint = JSON.stringify(
         [
           snapshot,
@@ -183,43 +368,7 @@ export default function CompetitionEntryForm({
           ? pending.current.request
           : null;
       if (!request) {
-        const content = await getCreateWaveDropRequest(
-          snapshot,
-          ApiMediaUploadPurpose.DecisionEntry
-        );
-        const drop = {
-          ...content,
-          ...getEntryReferences(
-            snapshot,
-            wave.wave.authenticated_user_eligible_for_admin
-          ),
-          title: title.trim() || (content.title ?? null),
-          metadata: [
-            ...content.metadata.filter(
-              (item) =>
-                (!identitySubmission ||
-                  !isReservedIdentitySubmissionMetadataKey(item.data_key)) &&
-                !requirements.some(
-                  (requirement) => requirement.name === item.data_key
-                )
-            ),
-            ...(identitySubmission && selectedIdentity
-              ? [
-                  {
-                    data_key: IDENTITY_SUBMISSION_METADATA_KEY,
-                    data_value: selectedIdentity.value,
-                  },
-                ]
-              : []),
-            ...requirements.map((item) => ({
-              data_key: item.name,
-              data_value: metadata[item.name] ?? "",
-            })),
-          ],
-          wave_id: wave.id,
-          drop_type: ApiDropType.Participatory,
-          signature: null,
-        };
+        const drop = await buildDrop();
         request = {
           idempotency_key: newCompetitionRequestKey(),
           config_version: competition.config_version,
@@ -231,7 +380,9 @@ export default function CompetitionEntryForm({
             { drop, drop_id: null },
             null,
             null
-          );
+          ).catch((error: unknown) => {
+            throw toCompetitionSignatureError(error);
+          });
         pending.current = { fingerprint, request };
       }
       const entry = await createCompetitionEntry(identity, request);
@@ -249,16 +400,29 @@ export default function CompetitionEntryForm({
         `${getCompetitionRoute(wave.id, competition.id)}?entry=${encodeURIComponent(entry.id)}`
       );
     } catch (error) {
+      if (error instanceof ChainEntryPendingError) {
+        setChainPending(error.message);
+        return;
+      }
+      // The wallet's prompt was declined: nothing was sent, nothing failed.
+      if (submitChainEntry && isUserRejectedSigningError(error)) return;
       if (isRejectedCompetitionCommand(error)) pending.current = null;
-      setFailed(
-        getStructuredApiErrorCode(error) ===
-          "ANONYMOUS_SUBMISSION_MEDIA_REUPLOAD_REQUIRED"
-          ? "mediaReupload"
-          : "request"
-      );
+      // The 6529 Network's reason in plain words, and that a refusal from a
+      // block still paid its fee.
+      if (submitChainEntry !== null) {
+        const reason =
+          chainIdentityPointer(locale, error) ??
+          chainWriteFailure(locale, error, "", "entry");
+        setChainFailure(reason === "" ? null : reason);
+      }
+      setFailed(getEntryFailureKey(error));
       await invalidateCompetition(client, identity);
     } finally {
       setBusy(false);
+      // An entry a block took keeps its stage until 6529.io lists it.
+      setChainStage((stage) =>
+        stage === "in_block" || stage === "waiting" ? stage : null
+      );
     }
   };
   if (!profile)
@@ -410,17 +574,36 @@ export default function CompetitionEntryForm({
       )}
       {failed && (
         <p id={errorId} role="alert" className="tw-text-sm tw-text-red">
-          {t(
-            locale,
-            failed === "mediaReupload"
-              ? "competitions.anonymousMediaReupload"
-              : "competitions.failure"
-          )}
+          {t(locale, failed)}
+          {chainFailure !== null && <> {chainFailure}</>}
         </p>
       )}
-      {!competition.permissions.submit && (
+      {shownStage !== null && (
+        <p role="status" className="tw-m-0 tw-text-sm tw-text-iron-400">
+          <ChainStageDetail
+            detail={
+              shownStage === "in_block"
+                ? inBlockWords(locale).detailInBlock
+                : null
+            }
+          >
+            {chainStageLabel(locale, shownStage)}
+          </ChainStageDetail>
+        </p>
+      )}
+      {chainPending !== null && (
+        <p role="status" className="tw-m-0 tw-text-sm tw-text-iron-300">
+          {chainPending}
+        </p>
+      )}
+      {!canSubmitEntry && (
         <output className="tw-block tw-text-sm tw-text-iron-400">
-          {t(locale, "competitions.submitClosed")}
+          {t(
+            locale,
+            competition.permissions.submit
+              ? "wavesMove.paused"
+              : "competitions.submitClosed"
+          )}
         </output>
       )}
       <div className="tw-flex tw-flex-wrap tw-gap-2">

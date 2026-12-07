@@ -18,6 +18,7 @@ import type { MediaLoadStrategy } from "./mediaLoadStrategy";
 import { useChatVideoPlayback } from "./ChatVideoPlayback";
 import { useRememberedVideoPlayback } from "./VideoPlaybackMemory";
 import { getMediaPlaybackUrl } from "./mediaPlaybackUrl";
+import { rememberMediaAspectRatio } from "./mediaAspectRatioCache";
 
 interface Props {
   readonly src: string;
@@ -70,7 +71,7 @@ function DropListItemContentMediaVideo({
     !disableAutoPlay &&
     canAutoPlayInCurrentEnvironment &&
     !savedPlayback?.userControlled;
-  const { downloadMedia, isDownloading, openLabel, openMedia } =
+  const { downloadMedia, shareMedia, isDownloading, openLabel, openMedia } =
     useMediaActions({
       url: src,
       fallbackFileName: "video",
@@ -169,6 +170,16 @@ function DropListItemContentMediaVideo({
   return (
     <div
       ref={wrapperRef}
+      onLoadedMetadataCapture={(event) => {
+        const video = event.target;
+        if (video instanceof HTMLVideoElement) {
+          rememberMediaAspectRatio(
+            storedSrc,
+            video.videoWidth,
+            video.videoHeight
+          );
+        }
+      }}
       className={clsx(
         "tw-relative tw-flex tw-w-full tw-items-start tw-justify-start",
         artworkLayout && "lg:tw-h-full",
@@ -192,6 +203,7 @@ function DropListItemContentMediaVideo({
         align={align}
         showFullscreen={showFullscreen}
         onDownload={downloadMedia}
+        onShare={shareMedia}
         onOpen={openMedia}
         openLabel={openLabel}
         isDownloading={isDownloading}

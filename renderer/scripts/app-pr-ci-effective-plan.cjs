@@ -110,8 +110,15 @@ function applyEffectiveAppPrCiPlan(plan) {
         "components/brain/my-stream/tabs/MainStageNominationPopover.tsx" ||
       file === "i18n/messages/identityGettingStarted.en-US.json" ||
       file.startsWith("components/user/rep/") ||
+      file.startsWith("components/user/proxy/") ||
+      file.startsWith("components/user/xtdh/") ||
+      file.startsWith("components/xtdh/") ||
       file.startsWith("components/user/user-page-header/about/") ||
       file === "components/user/user-page-header/UserPageHeaderClient.tsx" ||
+      file === "components/user/brain/UserPageBrainSidebarMobileStrip.tsx" ||
+      file.startsWith("components/user/waves/") ||
+      file === "components/waves/WaveChip.tsx" ||
+      file === "components/utils/button/iconButtonLayouts.ts" ||
       file.startsWith(
         "components/user/user-page-header/UserPageHeaderEditProfile"
       ) ||
@@ -123,7 +130,11 @@ function applyEffectiveAppPrCiPlan(plan) {
       file === "components/react-query-wrapper/ReactQueryWrapper.tsx" ||
       file === "hooks/useRepAllocation.ts" ||
       file === "tests/social/profile-rep-edit-sandbox.spec.ts" ||
-      file === "tests/social/profile-about-sandbox.spec.ts"
+      file === "tests/social/profile-about-sandbox.spec.ts" ||
+      file === "tests/social/profile-xtdh-sandbox.spec.ts" ||
+      file === "tests/social/profile-proxy-sandbox.spec.ts" ||
+      // The profile pages and session recovery packs start this server.
+      file === "tests/support/composerSandboxServer.cjs"
   );
 
   const playwrightDropReactions = files.some(
@@ -132,6 +143,10 @@ function applyEffectiveAppPrCiPlan(plan) {
         file
       ) ||
       [
+        "components/waves/CreateDropEmojiPicker.tsx",
+        "components/waves/drops/WaveDropActionsAddReaction.tsx",
+        "components/waves/drops/WaveDropMobileMenu.tsx",
+        "components/waves/drops/WaveDropMobileMenuReactionPicker.tsx",
         "contexts/wave/hooks/useWaveRealtimeUpdater.helpers.ts",
         "__tests__/useWaveRealtimeUpdater.test.ts",
         "tests/support/composerSandboxServer.cjs",
@@ -146,7 +161,10 @@ function applyEffectiveAppPrCiPlan(plan) {
 
   const playwrightNativeCompetition = files.some(
     (file) =>
-      /^(?:components\/competitions\/|hooks\/competitions\/|__tests__\/competitions\/|app\/waves\/\[wave\]\/decisions\/|components\/waves\/create-wave\/|components\/waves\/leaderboard\/|__tests__\/components\/waves\/leaderboard\/|generated\/models\/ApiCompetition)/u.test(
+      /^(?:components\/brain\/my-stream\/votes\/|__tests__\/components\/brain\/my-stream\/votes\/|helpers\/vote-haptics\.ts$)/u.test(
+        file
+      ) ||
+      /^(?:components\/competitions\/|hooks\/competitions\/|__tests__\/competitions\/|app\/waves\/\[wave\]\/decisions\/|components\/waves\/create-wave\/|(?:__tests__\/)?components\/waves\/(?:leaderboard|winners)\/|generated\/models\/ApiCompetition)/u.test(
         file
       ) ||
       /^(?:hooks\/(?:useMemesQuickVote|useMemesWaveFooterStats|memesQuickVote\.)|components\/brain\/left-sidebar\/waves\/memes-quick-vote\/)/u.test(
@@ -174,6 +192,8 @@ function applyEffectiveAppPrCiPlan(plan) {
         "i18n/messages/competitions.ts",
         "tests/social/native-competition-sandbox.spec.ts",
         "tests/social/wave-media-processing-sandbox.spec.ts",
+        "tests/social/wave-time-zone-sandbox.spec.ts",
+        "lib/display-time-zone/displayTimeZoneStore.ts",
         "components/waves/drops/wave-drops-all/hooks/useDeferredNewestDrops.ts",
         "components/waves/drops/wave-drops-all/index.tsx",
         "helpers/waves/drop-media-reconciliation.ts",
@@ -182,6 +202,7 @@ function applyEffectiveAppPrCiPlan(plan) {
         "components/react-query-wrapper/utils/updateAttachmentInCachedDrops.ts",
         "tests/media/waveImagePreviewCases.ts",
         "components/waves/drop/MemesDropArtworkHero.tsx",
+        "components/waves/drop/SingleWaveDropWrapper.tsx",
         "components/drops/view/item/content/media/DropImagePreview.tsx",
         "components/drops/view/item/content/media/GifPreviewLoadingIndicator.tsx",
         "components/drops/view/item/content/media/DropListItemContentMedia.tsx",
@@ -203,6 +224,15 @@ function applyEffectiveAppPrCiPlan(plan) {
         "tests/social/mobile-gestures-sandbox.spec.ts",
         "hooks/useAndroidBackLayer.ts",
         "hooks/useHorizontalSwipe.ts",
+        "hooks/useWaveRowTouchGestures.ts",
+        "hooks/useSidebarWavePin.ts",
+        "components/brain/left-sidebar/waves/SidebarWaveTouchActions.tsx",
+        "components/brain/left-sidebar/waves/PinnedWaveTouchSensor.ts",
+        "components/brain/left-sidebar/waves/pinnedRowDrag.ts",
+        "components/brain/left-sidebar/waves/SidebarPinnedWaves.tsx",
+        "components/brain/left-sidebar/waves/BrainLeftSidebarWave.tsx",
+        "components/brain/left-sidebar/web/WebBrainLeftSidebarWave/index.tsx",
+        "components/brain/left-sidebar/web/WebBrainLeftSidebarWave/subcomponents/ExpandedWave.tsx",
         "hooks/useLongPressClickSuppression.ts",
         "hooks/useSwipeToReply.ts",
         "helpers/waves/drop-reply-eligibility.ts",
@@ -212,6 +242,15 @@ function applyEffectiveAppPrCiPlan(plan) {
         "components/navigation/AndroidBackNavigation.tsx",
         "services/capacitor/android-back-layers.ts",
         "components/brain/mobile/useWaveListSwipeBack.ts",
+        "components/mobile-navigation/PhoneNavigationStack.tsx",
+        "components/mobile-navigation/PhoneListLayoutProvider.tsx",
+        "contexts/PhoneNavigationScreenContext.tsx",
+        "helpers/waves/phone-navigation-route.ts",
+        "lib/motion/phone-navigation.ts",
+        "components/brain/mobile/useWaveNavigationTransition.ts",
+        "helpers/waves/wave-navigation-transition.ts",
+        "styles/wave-navigation-transition.css",
+        "components/community-curations/CommunityCurationsMasonry.tsx",
         "components/brain/my-stream/MyStreamWaveChat.tsx",
         "components/waves/drops/wave-drops-all/hooks/useWaveDropsSerialScroll.ts",
         "hooks/useNativeKeyboard.ts",
@@ -232,6 +271,12 @@ function applyEffectiveAppPrCiPlan(plan) {
         "components/brain/my-stream/MyStreamWavePending.tsx",
         "components/header/AppHeader.tsx",
         "components/brain/mobile/WaveInformationSheet.tsx",
+        "components/brain/my-stream/tabs/PhoneWaveTabs.tsx",
+        "components/mobile-navigation/MobileNavigationView.tsx",
+        "components/mobile-navigation/SpringNavigationSurface.tsx",
+        "components/mobile-navigation/MobilePageContext.tsx",
+        "components/mobile-navigation/useMobileFormHistory.ts",
+        "components/waves/specs/WaveSettingSwitch.tsx",
         "components/waves/specs/WaveNotificationSettings.tsx",
         "components/waves/specs/wave-notification-settings/WaveNotificationPreferenceButtons.tsx",
         "components/brain/mobile/WaveInformationPanelContext.ts",
@@ -258,8 +303,13 @@ function applyEffectiveAppPrCiPlan(plan) {
         "components/waves/drops/AdditionalActionPromiseBadge.tsx",
         "components/waves/drops/ArtistActiveSubmissionContent.tsx",
         "__tests__/components/waves/drops/ArtistActiveSubmissionContent.test.tsx",
+        // Loads ArtistActiveSubmissionContent on demand inside the artist
+        // preview this pack opens.
+        "components/waves/drops/ArtistPreviewModalContent.tsx",
+        "__tests__/components/waves/drops/ArtistPreviewModalContent.test.tsx",
         "components/utils/tooltip/BodyPortalTooltip.tsx",
         "components/waves/header/WaveJoinCta.tsx",
+        "components/waves/header/WaveHeaderTrustStats.tsx",
         "components/brain/left-sidebar/waves/BrainLeftSidebarWavePin.tsx",
         "tests/packs.manifest.cjs",
         "openapi.yaml",
@@ -338,6 +388,7 @@ function applyEffectiveAppPrCiPlan(plan) {
         "package.json",
         "pnpm-lock.yaml",
         "tests/packs.manifest.cjs",
+        "tests/support/composerSandboxServer.cjs",
         "scripts/app-pr-ci-effective-plan.cjs",
         ".github/workflows/app-pr-ci.yml",
       ].includes(file)
@@ -354,13 +405,26 @@ function applyEffectiveAppPrCiPlan(plan) {
     ].includes(file)
   );
 
+  const backNavigationBrowser = files.some((file) =>
+    [
+      "contexts/NavigationHistoryContext.tsx",
+      "helpers/navigation-scroll-restoration.ts",
+      "components/navigation/BackButton.tsx",
+      "components/community/CommunityMembers.tsx",
+      "components/community/members-table/CommunityMembersTable.tsx",
+      "tests/critical-shell/profile-navigation-readonly.spec.ts",
+    ].includes(file)
+  );
+
   const checks = {
     ...plan.checks,
     playwright_critical_shell:
-      playwrightProfileDialogs || membershipNavigationBrowser
+      playwrightProfileDialogs ||
+      membershipNavigationBrowser ||
+      backNavigationBrowser
         ? check(
             true,
-            "Profile editing and membership navigation changes require their browser regression packs."
+            "Profile editing, membership and Back navigation changes require their browser regression packs."
           )
         : baseChecks.playwright_critical_shell,
     playwright_profile_nic: check(

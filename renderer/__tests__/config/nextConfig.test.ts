@@ -19,6 +19,23 @@ describe("shared Next config", () => {
     });
   });
 
+  it("permanently redirects the former encrypted devices page to Devices & security where encrypted messages exist", async () => {
+    const redirect = {
+      source: "/messages/encrypted/devices",
+      destination: "/preferences?tab=security",
+      permanent: true,
+    };
+    const enabled = { ...publicEnv, NEXT_PUBLIC_E2EE_DM_ENABLED: "true" };
+    expect(await sharedConfig(enabled, "").redirects?.()).toContainEqual(
+      redirect
+    );
+    // Off: the page answers 404 like every encrypted route.
+    const disabled = { ...publicEnv, NEXT_PUBLIC_E2EE_DM_ENABLED: "false" };
+    expect(await sharedConfig(disabled, "").redirects?.()).not.toContainEqual(
+      redirect
+    );
+  });
+
   it("keeps React Strict Mode disabled by explicit migration policy", () => {
     expect(sharedConfig(publicEnv, "").reactStrictMode).toBe(false);
   });
@@ -63,7 +80,6 @@ describe("shared Next config", () => {
 
   it("includes Sharp libvips assets in the OG image route trace", () => {
     expect(sharedConfig(publicEnv, "").outputFileTracingIncludes).toEqual({
-      "/*": [".museum-publication/current.json"],
       "/api/og-metadata/image": [
         "node_modules/@img/sharp-libvips-*/**/*",
         "node_modules/.pnpm/@img+sharp-libvips-*/node_modules/@img/sharp-libvips-*/**/*",
@@ -163,6 +179,41 @@ describe("shared Next config", () => {
         });
         expect(local.site).not.toContain("report-uri");
       }
+    });
+
+    it("lets the page reach the configured chain gateway, plain http only under local tooling", async () => {
+      const connectSrc = async (env: PublicEnv): Promise<string[]> =>
+        (
+          (await getContentSecurityPolicies(env)).site
+            .split(";")
+            .map((directive) => directive.trim())
+            .find((directive) => directive.startsWith("connect-src ")) ?? ""
+        )
+          .split(/\s+/)
+          .slice(1);
+      const localGateway = "http:" + "//localhost:4398";
+
+      expect(
+        await connectSrc({
+          ...publicEnv,
+          NODE_ENV: "production",
+          NEXT_PUBLIC_CHAIN_GATEWAY_URL: "https://gateway.6529.io",
+        })
+      ).toContain("https://gateway.6529.io");
+      expect(
+        await connectSrc({
+          ...publicEnv,
+          NODE_ENV: "production",
+          NEXT_PUBLIC_CHAIN_GATEWAY_URL: localGateway,
+        })
+      ).not.toContain(localGateway);
+      expect(
+        await connectSrc({
+          ...publicEnv,
+          NODE_ENV: "development",
+          NEXT_PUBLIC_CHAIN_GATEWAY_URL: localGateway,
+        })
+      ).toContain(localGateway);
     });
 
     it("keeps the isolated artwork viewer on its own same-origin framing policy", async () => {

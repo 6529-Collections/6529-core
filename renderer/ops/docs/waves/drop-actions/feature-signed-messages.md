@@ -8,10 +8,13 @@ A contract wallet's sign-in signature is checked on Ethereum by the reader's
 browser; when that check cannot run, the drop is not shown as signed. Your
 wallet signs once; that signature lets a key held only by this browser sign
 for you for 180 days. Messages still appear at once and there is no wallet
-prompt per message. Without a grant, writes are sent unsigned exactly as
-before; with one, a write that cannot be signed waits for your choice
-instead of going out unsigned (see
-[When a Write Cannot Be Signed](#when-a-write-cannot-be-signed)).
+prompt per message. Without a grant, writes are sent unsigned; with one, a
+write that cannot be signed waits for your choice instead of going out
+unsigned (see
+[When a Write Cannot Be Signed](#when-a-write-cannot-be-signed)). Since the
+waves switch-on, 6529.io refuses unsigned writes in waves that moved to the
+6529 Network (see
+[Waves on the 6529 Network](#waves-on-the-6529-network)).
 
 Signed messages are on for the website in production and staging. They
 are controlled by the `NEXT_PUBLIC_FEATURE_SIGNED_MESSAGES` build flag; a
@@ -21,7 +24,8 @@ unchanged. In 6529 Mobile and 6529 Desktop they also need the
 In the website's **Connect Device** dialog, choose **Connect only** to sign in
 without granting device permissions. For secure setup, choose **Connect with
 Post Signing & DM Encryption**. Mobile uses a QR code. Desktop uses a private
-app link and requires 6529 Desktop v0.4.0 or later (see
+app link. Use 6529.io for **6529 Desktop**, or v0.4.1 or later if connecting
+**6529 Desktop Classic** (see
 [In 6529 Mobile and 6529 Desktop](#in-6529-mobile-and-6529-desktop)).
 
 ## Location in the Site
@@ -36,7 +40,8 @@ app link and requires 6529 Desktop v0.4.0 or later (see
   the seal by the timestamp.
 - Any page with a pending signed write: the **Couldn't sign this ...**
   prompt.
-- Preferences: `/preferences?tab=devices` (the **Device Permissions** tab).
+- Preferences: `/preferences?tab=security` (the **Devices & security** tab;
+  `?tab=devices` still opens it).
 
 ## Entry Points
 
@@ -65,14 +70,17 @@ app link and requires 6529 Desktop v0.4.0 or later (see
   and encrypted messages keep their own one-signature prompt. Revoking the
   combined grant here also turns off its encrypted messages. Separate grants
   retain separate revocation.
-- **Turn on signed posts (one signature).** A signed-in user without a grant
-  sees the notice above an empty composer. **Turn on** opens the shared
-  permission dialog before any wallet request. Dismissing the setup notice
+- **Turn on signed posts.** A signed-in user without a grant sees the notice
+  above an empty composer. When encrypted DMs can be turned on in the same
+  signature, it reads **Turn on signed posts and encrypted DMs** ("One wallet
+  signature, no gas. Lasts 180 days in this browser."), matching the dialog it
+  opens. **Turn on** opens the shared permission dialog before any wallet
+  request. Dismissing the setup notice
   hides it for 30 days per wallet; it does not revoke anything.
-- **Account menu and Device Permissions.** When both permissions are missing,
-  **Post Signing & DM Encryption** opens a dialog with Signed Posts first and
-  the full Encrypted DMs explanation second. If only one is missing, it shows
-  **Enable Signed Posts** or **Enable Encrypted DMs**. The **Sign** button
+- **Account menu and Devices & security.** When both permissions are missing,
+  **Turn on signed posts and encrypted DMs** opens a dialog with Signed Posts
+  first and the full Encrypted DMs explanation second. If only one is missing,
+  it shows **Turn on signed posts** or **Turn on encrypted DMs**. The **Sign** button
   explicitly names both or the remaining permission. The action is absent when
   both are on. `/messages/encrypted` uses the same consent content inline.
   No device-setup popup opens automatically after sign-in.
@@ -109,7 +117,9 @@ but encryption registration fails, signing remains on while encryption is retrie
 
 This applies only when this browser (or app) holds an active grant for the
 signed-in wallet. Without a grant, and in proxy sessions and browsers without
-Ed25519, writes are sent unsigned exactly as before.
+Ed25519, writes are sent unsigned. In a wave that moved to the 6529 Network,
+6529.io refuses such a write (see
+[Waves on the 6529 Network](#waves-on-the-6529-network)).
 
 - A write waits up to 10 seconds for its signature. The pending drop stays
   visible meanwhile.
@@ -158,21 +168,21 @@ Ed25519, writes are sent unsigned exactly as before.
 - `?showRenewal=true` previews reminder layout only in Waves or Messages. When
   no permission is due, preview copy and disabled renewal actions make that clear.
 
-## Device Permissions
+## Devices & security
 
-Preferences → **Device Permissions** lists **Authorized devices** with signing,
-encryption or combined permissions. It shows device names, **This device**,
-wallets, added/expiry/last-used dates and **Active**, **Expired** or **Revoked**
-status. Signing history includes at most the newest 100 grants, so older grants
+Preferences → **Devices & security** lists every device once, with signing,
+encryption or both as chips. It shows device names, **This device**, the
+wallet on this browser's card, set-up, last-active and expiry dates, and
+groups ended devices under **Revoked or expired in the last 30 days**. Signing history includes at most the newest 100 grants, so older grants
 can be absent from a long list. Proxies cannot manage devices.
 
 If this browser cannot read its own keys (for example when its site storage is
 unavailable), no entry is marked **This device**: the page says so, and the
 revoke confirmation warns that the permission may be this browser's own.
 
-Rename any unrevoked device you own from an authenticated browser or app. This
-updates the existing server name, reflected on other devices when their lists
-refresh; linked signing and encryption entries share it. It is not a local nickname.
+**Rename** on this browser's card updates its server name, reflected on other
+devices when their lists refresh; linked signing and encryption entries share
+it. It is not a local nickname.
 Generating a secure connection QR alone creates no active device entry: the
 receiving app must accept and register it.
 
@@ -190,7 +200,7 @@ the Wave composer. If the same setup also enabled Encrypted DMs, the alert
 lists both permissions and can appear in either surface. Choose **This was me**
 once to clear the alert across devices as they refresh. **Revoke access**
 shows which permissions will stop. Review existing grants in
-**Device Permissions**.
+**Devices & security**.
 
 ## Checking a Drop's Signature
 
@@ -340,7 +350,7 @@ that the wallet shows as structured fields with this statement:
 
 The existing wallet wording is retained for this rollout. The grant's origin is
 "6529 Desktop" in the desktop app and the site host (6529.io) in the phone
-app. App grants last 180 days, appear under **Device Permissions**
+app. App grants last 180 days, appear under **Devices & security**
 like any other grant (labelled, for example, "6529 Mobile on iPhone"), sign
 writes exactly as above, and anyone can verify them: the drop's
 **Signature** dialog checks the wallet's typed-data signature, or a contract
@@ -371,7 +381,7 @@ implementation is not evidence that a released app supports it. Encrypted messag
 
 ## Turning On When the Wallet Is Not Ready
 
-**Turn on** and the Device Permissions setup action first open the consent
+**Turn on** and the Devices & security setup action first open the consent
 dialog. After you choose its **Sign** button, setup connects the matching wallet
 if needed and continues automatically to signing. **Renew** also uses that wallet
 connection/signing flow. Progress appears below the relevant action.
@@ -409,6 +419,40 @@ connection/signing flow. Progress appears below the relevant action.
   failure is recorded for monitoring with a reason code only, never an address
   or key.
 
+## Waves on the 6529 Network
+
+From the waves switch-on, drops in a wave that moved to the 6529 Network
+travel between the 6529 relays as device-signed events. When its
+device-signature requirement is on (it is on since the switch-on), 6529.io's
+API refuses a post, edit, delete or reaction in such a wave (and a +1 or -1
+rating of a chat post there) that carries no device signature. The
+requirement is the backend setting `FEATURE_WAVES_DEVICE_SIGNATURE_REQUIRED`;
+it refuses nothing before the switch-on, even when set. The refusal is HTTP
+403 with the code `DEVICE_SIGNATURE_REQUIRED` and the message "Posts in waves
+are now signed by your device. Sign in again on this device to set it up, then
+post again."
+
+- **Not affected:** direct messages and waves that stay on 6529.io (see
+  [Waves Move to the 6529 Network](../feature-waves-move-to-6529-network.md#waves-that-stay)).
+  Unsigned writes there work as before. The API's `stays_on_site` field is a
+  display value read separately from the refusal's own check (from a replica,
+  cached briefly), so treat it as a guide, not a guarantee, for a given
+  write.
+- **Proxy sessions:** a proxy cannot sign for the profile it acts for, so its
+  writes in a moved wave are refused with "Posts in waves are now signed by
+  the author's own device, so a proxy can't post, edit or react for them."
+- **Scripts and external API clients:** a client that signs in through the
+  documented script login (`/api/auth/session-nonce` with `client_type=native`,
+  see [API Authentication and Media Drop Flow](../../api-tool/feature-api-authentication-and-media-drop-flow.md))
+  gets a session but no device grant: that login accepts no device key, so
+  signing in again does not help. Its `POST /api/drops` in a moved wave is
+  refused as above. There is no published guide yet for an external client to
+  hold a device grant and sign its drops.
+- **6529.io's own bots:** bots that write inside 6529.io's backend process
+  are not refused. The GitHub bot posts through the API like any client: when
+  it cannot sign, its post is refused and the GitHub webhook answers HTTP 503,
+  so the delivery has to be sent again once the bot can sign.
+
 ## Limitations / Notes
 
 - Votes and ratings are not signed in this step.
@@ -432,12 +476,12 @@ connection/signing flow. Progress appears below the relevant action.
 
 | Field                     | Current exception                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Route or component        | `components/device-signing/SignedMessagesNotice.tsx`, `components/device-signing/SignedWriteDecisionHost.tsx`, Preferences Device Permissions tab (`/preferences?tab=devices`), `components/waves/drops/signature/DropSignatureDialog.tsx`, `components/waves/drops/signature/DropGroupSignatureDialog.tsx`, `components/waves/drops/signature/DropAuthorSignedMarker.tsx` |
-| Untranslated surface      | All copy in `i18n/messages/signed-messages.ts` (notice, Device Permissions tab, signature dialogs, signed-by-author seals, "Couldn't sign" prompts); plural forms use `.one` and `.other` keys                                                                                                                                                                             |
+| Route or component        | `components/device-signing/SignedMessagesNotice.tsx`, `components/device-signing/SignedWriteDecisionHost.tsx`, Preferences Devices & security tab (`/preferences?tab=security`, copy in `i18n/messages/devices-security.ts`), `components/waves/drops/signature/DropSignatureDialog.tsx`, `components/waves/drops/signature/DropGroupSignatureDialog.tsx`, `components/waves/drops/signature/DropAuthorSignedMarker.tsx` |
+| Untranslated surface      | All copy in `i18n/messages/signed-messages.ts` (notice, signature dialogs, signed-by-author seals, "Couldn't sign" prompts) and `i18n/messages/devices-security.ts` (the Devices & security tab); plural forms use `.one` and `.other` keys                                                                                                                                                                             |
 | Current fallback behavior | Keys exist only in `en-US`; other locales fall back to `en-US`. Dates and lists already use `formatDate` and `formatList`                                                                                                                                                                                                                                                  |
 | User impact               | Users of other locales see English copy for this feature                                                                                                                                                                                                                                                                                                                   |
 | Owner or follow-up        | Frontend localization maintainers; translations are outstanding now that the feature is on in production                                                                                                                                                                                                                                                                   |
-| Expected remediation      | Add en-GB, fr-FR, es-ES and de-DE entries for the `signedMessages.*` and `preferences.tabs.devices` keys with fallback tests                                                                                                                                                                                                                                               |
+| Expected remediation      | Add en-GB, fr-FR, es-ES and de-DE entries for the `signedMessages.*`, `devicesSecurity.*` and `preferences.tabs.security` keys with fallback tests                                                                                                                                                                                                                         |
 
 ## Related Pages
 

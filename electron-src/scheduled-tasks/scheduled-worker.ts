@@ -83,6 +83,7 @@ export class ScheduledWorker {
   private startGuard: WorkerStartGuard | null = null;
   private startQueue = new WorkerStartQueue<() => void>();
   private exitListeners: Array<() => void> = [];
+  private scheduledStartsPaused = false;
   protected worker: Worker | null = null;
 
   protected update: CoreWorkerMessageUpdate = {
@@ -166,6 +167,9 @@ export class ScheduledWorker {
     }
     if (this.startQueue.isQueued()) {
       this.retryQueuedStart();
+      return;
+    }
+    if (this.scheduledStartsPaused) {
       return;
     }
 
@@ -326,6 +330,9 @@ export class ScheduledWorker {
     this.worker = new Worker(workerPath, {
       workerData,
     });
+    // An explicit run or reset can make scheduled retries necessary again.
+    this.scheduledStartsPaused = false;
+    let pauseScheduledStarts = false;
 
     this.worker.on("message", (message: CoreWorkerMessage) => {
       if (message.log) {
@@ -335,6 +342,9 @@ export class ScheduledWorker {
         this.logger.log(message.log.level, ...message.log.args);
       } else if (message.update) {
         this.update = message.update;
+        pauseScheduledStarts =
+          this.update.status === ScheduledWorkerStatus.COMPLETED &&
+          this.update.pauseScheduledStarts === true;
         this.postWorkerUpdate(
           this.namespace,
           this.update.status,
@@ -357,6 +367,7 @@ export class ScheduledWorker {
       Logger.log(`[${this.namespace}]`, `Worker exited with code ${code}`);
       this.worker?.removeAllListeners();
       this.worker = null;
+      this.scheduledStartsPaused = code === 0 && pauseScheduledStarts;
       this.onWorkerExit();
       for (const listener of this.exitListeners) {
         listener();

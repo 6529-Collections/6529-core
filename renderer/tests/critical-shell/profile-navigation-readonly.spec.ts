@@ -1,4 +1,8 @@
-import { expect, test } from "../testHelpers";
+import { expect, test as baseTest } from "../testHelpers";
+import {
+  installSurfaceSimulation,
+  isCapacitorSimulationProject,
+} from "../support/surfaceSimulation";
 import { RESPONSE_TIMEOUT_MS } from "../support/routeReadiness";
 import { expectUrlState } from "../support/urlState";
 import {
@@ -6,6 +10,37 @@ import {
   gotoReady,
   PROFILE_HANDLE,
 } from "../social/profileReadonlyHelpers";
+
+const test = baseTest.extend<{ sandboxProfilePath: string | null }>({
+  sandboxProfilePath: [
+    async ({ request }, use) => {
+      if (process.env["PLAYWRIGHT_COMPOSER_SANDBOX"] !== "1") {
+        await use(null);
+        return;
+      }
+
+      // devRoutes compiled the sandbox profile; check that the sandbox serves it.
+      const path = "/collector-63";
+      const response = await request.get(path, { timeout: 110_000 });
+      expect(response.ok()).toBe(true);
+      await use(path);
+    },
+    { timeout: 120_000 },
+  ],
+});
+
+// The tab test opens the profile and then two of its tabs, each compiled on
+// first request by a fresh dev server. Sandbox runs open the sandbox profile.
+test.use({
+  devRoutes:
+    process.env["PLAYWRIGHT_COMPOSER_SANDBOX"] === "1"
+      ? ["/collector-63"]
+      : [
+          `/${PROFILE_HANDLE}`,
+          `/${PROFILE_HANDLE}/collected`,
+          `/${PROFILE_HANDLE}/xtdh?tab=granted`,
+        ],
+});
 
 test("keeps the profile shell and scroll while the last tab click wins", async ({
   page,
@@ -188,4 +223,97 @@ test("keeps the profile shell and scroll while the last tab click wins", async (
   await expect
     .poll(() => page.evaluate(() => globalThis.scrollY))
     .toBe(originalScroll);
+});
+
+test("Network profile Back restores page, sorting and reading position without hidden desktop rows", async ({
+  page,
+  context,
+  baseURL,
+  isMobile,
+  sandboxProfilePath,
+}, testInfo) => {
+  test.skip(
+    !isMobile,
+    "The app-header Back return is exercised at phone width."
+  );
+  if (!isCapacitorSimulationProject(testInfo.project.name)) {
+    await installSurfaceSimulation(context, "capacitor-ios-sim", baseURL);
+  }
+  const source = "/network?page=2&sort-by=rep&sort-direction=asc";
+  await gotoReady(page, source);
+  // Exercise client navigation after hydration, rather than a server-HTML link.
+  await expect(
+    page.getByRole("button", { name: /^Open sort options/ })
+  ).toBeEnabled({ timeout: RESPONSE_TIMEOUT_MS });
+  const members = page
+    .getByRole("main")
+    .getByRole("link")
+    .filter({ hasText: /^\s*#/ });
+  const member = members.nth(12);
+  await expect(member).toBeVisible({ timeout: RESPONSE_TIMEOUT_MS });
+  if (sandboxProfilePath) {
+    await expect(member).toHaveAttribute("href", sandboxProfilePath);
+  }
+  await member.scrollIntoViewIfNeeded();
+  const profileEntry = member.getByText(/^#\d+$/, { exact: true });
+  await profileEntry.scrollIntoViewIfNeeded();
+  const position = () =>
+    page.evaluate(() => ({
+      windowTop: scrollY,
+      containers: Array.from(
+        document.querySelectorAll(
+          '[data-mobile-bottom-nav-scroll-target="true"]'
+        )
+      ).map((element) => element.scrollTop),
+    }));
+  const before = await position();
+  expect(Math.max(before.windowTop, ...before.containers)).toBeGreaterThan(200);
+  await expect(
+    page.getByRole("main").getByRole("row", { includeHidden: true })
+  ).toHaveCount(0);
+  await profileEntry.click();
+  await expect(
+    page.getByRole("navigation", { name: "Profile sections" })
+  ).toBeVisible({ timeout: RESPONSE_TIMEOUT_MS });
+  // Clicking Back would scroll it into view and hide an incorrect entry offset.
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect(
+    page.getByRole("button", { name: "Back", exact: true })
+  ).toBeInViewport();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expectUrlState(page, (url) => url.pathname + url.search === source);
+  await expect(member).toBeInViewport();
+  await expect
+    .poll(async () => {
+      const after = await position();
+      return Math.max(
+        Math.abs(after.windowTop - before.windowTop),
+        ...before.containers.map((top, index) =>
+          Math.abs(top - (after.containers[index] ?? 0))
+        )
+      );
+    })
+    .toBeLessThanOrEqual(2);
+  await expect(
+    page.getByRole("main").getByRole("row", { includeHidden: true })
+  ).toHaveCount(0);
+  await page.screenshot({
+    path: testInfo.outputPath("network-back-restored.png"),
+  });
+  // Hash-only updates belong to this visit and must survive leaving the page.
+  await page.evaluate(() => {
+    globalThis.location.hash = "network-reading-position";
+  });
+  await expectUrlState(page, (url) => url.hash === "#network-reading-position");
+  await profileEntry.click();
+  await expect(
+    page.getByRole("navigation", { name: "Profile sections" })
+  ).toBeVisible({ timeout: RESPONSE_TIMEOUT_MS });
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expectUrlState(
+    page,
+    (url) =>
+      url.pathname + url.search + url.hash ===
+      source + "#network-reading-position"
+  );
 });

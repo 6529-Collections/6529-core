@@ -7,8 +7,14 @@ import { useContext } from "react";
 import { AuthContext } from "@/components/auth/Auth";
 import WaveHeaderNameEdit from "./WaveHeaderNameEdit";
 import { canEditWave } from "@/helpers/waves/waves.helpers";
+import { useWavesWritesPaused } from "@/hooks/useWavesMovePhase";
 import { getWavePathRoute } from "@/helpers/navigation.helpers";
 import WaveParentNavigation from "../WaveParentNavigation";
+import { WaveInformationPanelContext } from "@/components/brain/mobile/WaveInformationPanelContext";
+
+const NAME_CLASS_NAME =
+  "tw-m-0 tw-truncate tw-text-lg tw-font-medium tw-leading-normal tw-tracking-tight tw-text-iron-50";
+const INTERACTIVE_NAME_CLASS_NAME = `${NAME_CLASS_NAME} tw-transition tw-duration-300 tw-ease-out desktop-hover:group-hover:tw-text-iron-400`;
 
 export default function WaveHeaderName({
   wave: source,
@@ -16,28 +22,38 @@ export default function WaveHeaderName({
   readonly wave: ApiWave;
 }) {
   const wave = useWaveConfiguration(source);
+  const informationSheet = useContext(WaveInformationPanelContext);
   const { connectedProfile, activeProfileProxy } = useContext(AuthContext);
   const isDirectMessage = wave.chat.scope.group?.is_direct_message ?? false;
+  const wavesWritesPaused = useWavesWritesPaused();
   const showEdit =
+    !wavesWritesPaused &&
     !isDirectMessage &&
     canEditWave({ connectedProfile, activeProfileProxy, wave });
+  const showReadOnlyLink =
+    informationSheet && !informationSheet.plainReadOnlyName;
+  const readOnlyName = showReadOnlyLink ? (
+    <Link
+      href={getWavePathRoute(wave.id)}
+      className="tw-block tw-min-w-0 tw-flex-1 tw-no-underline"
+    >
+      <h1 className={INTERACTIVE_NAME_CLASS_NAME}>{wave.name}</h1>
+    </Link>
+  ) : (
+    <h1 className={`${NAME_CLASS_NAME} tw-min-w-0 tw-flex-1`}>{wave.name}</h1>
+  );
 
   return (
     <div className="tw-flex tw-min-w-0 tw-flex-1 tw-flex-col">
       <WaveParentNavigation parentWave={wave.parent_wave} />
       <div className="tw-group tw-flex tw-min-w-0 tw-items-start tw-gap-x-2">
-        <Link
-          href={getWavePathRoute(wave.id)}
-          className="tw-block tw-min-w-0 tw-flex-1 tw-no-underline"
-        >
-          <h1 className="tw-m-0 tw-truncate tw-text-lg tw-font-semibold tw-leading-normal tw-tracking-tight tw-text-iron-50 tw-transition tw-duration-300 tw-ease-out desktop-hover:group-hover:tw-text-iron-400">
-            {wave.name}
-          </h1>
-        </Link>
-        {showEdit && (
-          <div className="tw-mt-[7px] tw-size-4 tw-shrink-0">
-            <WaveHeaderNameEdit wave={wave} />
-          </div>
+        {showEdit ? (
+          <WaveHeaderNameEdit
+            wave={wave}
+            nameClassName={INTERACTIVE_NAME_CLASS_NAME}
+          />
+        ) : (
+          readOnlyName
         )}
       </div>
     </div>

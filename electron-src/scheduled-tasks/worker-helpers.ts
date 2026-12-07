@@ -15,6 +15,7 @@ export interface CoreWorkerMessageUpdate {
   message: string;
   action?: string;
   statusPercentage?: number;
+  pauseScheduledStarts?: boolean;
 }
 
 export interface CoreWorkerMessageDeferred {

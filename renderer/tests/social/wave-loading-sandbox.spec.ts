@@ -1,7 +1,7 @@
 import type { ApiWaveDropsFeedV2 } from "../../generated/models/ApiWaveDropsFeedV2";
 import type { ApiWave } from "../../generated/models/ApiWave";
 import type { ApiWaveOverviewPage } from "../../generated/models/ApiWaveOverviewPage";
-import type { Page, WebSocketRoute } from "@playwright/test";
+import type { Locator, Page, WebSocketRoute } from "@playwright/test";
 import {
   expect,
   waitForRouteReady,
@@ -10,13 +10,16 @@ import {
   test,
 } from "../testHelpers";
 import {
+  assertLocalSandboxBaseURL,
   getSandboxApiOrigin,
   installLocalSandboxBrowserMutationGuard,
   dismissNextDevTools,
+  hideNextDevOverlay,
   expectNoUnsafeSandboxMutations,
   LOCAL_SANDBOX_NAVIGATION_TIMEOUT_MS,
   useLocalSandboxMutationGuard,
 } from "../support/localSandbox";
+import { CHROMIUM_SANDBOX } from "../support/chromiumSandbox";
 import { installSurfaceSimulation } from "../support/surfaceSimulation";
 import {
   GAP_SYNC_TIMING,
@@ -28,109 +31,388 @@ import {
   sidebarScrollMetrics,
 } from "../support/waveListScroll";
 
+// A brief hold could finish before the former pin menu would have opened.
+const LONG_WAVE_ROW_HOLD_MS = 650;
+
 // Headless Chromium otherwise hides the native scrollbar we need to exercise.
-test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
-
-test("saves reordered pins across reload on desktop and mobile", async ({
-  page,
-  baseURL,
-  isMobile,
-}) => {
-  await installWaveListScrollFixture(page, baseURL);
-  await page.goto("/waves", { waitUntil: "domcontentloaded" });
-  await page
-    .getByRole("group", { name: "Wave list filter" })
-    .getByRole("button", { name: "Pinned", exact: true })
-    .click();
-
-  const list = page
-    .getByRole("region", { name: "Pinned", exact: true })
-    .filter({ visible: true });
-  const first = list.getByRole("link", { name: "Scroll wave 0", exact: true });
-  const second = list.getByRole("link", { name: "Scroll wave 1", exact: true });
-  await expect(
-    list.getByRole("button", { name: /^(Drag|Reorder) / })
-  ).toHaveCount(0);
-  await expect(first).toBeInViewport();
-  await expect(second).toBeInViewport();
-  const saved = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/api/v2/waves/pinned") &&
-      response.request().method() === "PUT"
-  );
-  if (isMobile) {
-    const session = await page.context().newCDPSession(page);
-    const scroll = await sidebarScrollMetrics(list);
-    const swipeX = Math.round(scroll.x);
-    const swipeY = Math.round(scroll.y);
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x: swipeX, y: swipeY }],
-    });
-    for (const distance of [25, 50, 75, 100]) {
-      await session.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ x: swipeX, y: swipeY - distance }],
-      });
-    }
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-    await expect
-      .poll(async () => (await sidebarScrollMetrics(list)).top)
-      .toBeGreaterThan(scroll.top);
-    await expect(
-      list.getByRole("link", { name: /^Scroll wave [01]$/ })
-    ).toHaveText(["Scroll wave 0", "Scroll wave 1"]);
-    await first.scrollIntoViewIfNeeded();
-    await sidebarScrollMetrics(list, 0);
-
-    const box = await first.boundingBox();
-    const target = await second.boundingBox();
-    if (!box || !target) throw new Error("Missing pinned wave rows");
-    const x = Math.round(box.x + box.width * 0.75);
-    const y = Math.round(box.y + box.height / 2);
-    const endY = Math.round(target.y + target.height / 2);
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x, y }],
-    });
-    await expect(list.getByText("Position 1.", { exact: true })).toBeAttached();
-    for (let step = 1; step <= 8; step++) {
-      await session.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ x, y: Math.round(y + ((endY - y) * step) / 8) }],
-      });
-    }
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-    await session.detach();
-  } else {
-    await first.dragTo(second, { steps: 8 });
-  }
-  expect((await saved).ok()).toBe(true);
-  await expect(
-    list.getByRole("link", { name: /^Scroll wave [01]$/ })
-  ).toHaveText(["Scroll wave 1", "Scroll wave 0"]);
-
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(
-    list.getByRole("link", { name: /^Scroll wave [01]$/ })
-  ).toHaveText(["Scroll wave 1", "Scroll wave 0"]);
-  await expect(page).toHaveURL(/\/waves$/);
-
-  if (isMobile) {
-    await first.tap();
-  } else {
-    await first.click();
-  }
-  await expect(page).toHaveURL(new RegExp(scrollWaveId(0)), {
-    timeout: LOCAL_SANDBOX_NAVIGATION_TIMEOUT_MS,
-  });
+// launchOptions replaces the config value, so keep the sandbox setting too.
+test.use({
+  launchOptions: {
+    chromiumSandbox: CHROMIUM_SANDBOX,
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+  },
 });
+
+for (const surface of [
+  "web",
+  "capacitor-ios-sim",
+  "capacitor-android-sim",
+] as const) {
+  test(`saves reordered pins across reload (${surface})`, async ({
+    page,
+    baseURL,
+    isMobile,
+  }) => {
+    if (surface !== "web") {
+      test.skip(!isMobile, "Native shell simulation needs phone input.");
+      await installSurfaceSimulation(page.context(), surface, baseURL);
+    }
+    await hideNextDevOverlay(page.context());
+    const { reorderRequests } = await installWaveListScrollFixture(
+      page,
+      baseURL
+    );
+    await page.goto("/waves", { waitUntil: "domcontentloaded" });
+    await page
+      .getByRole("group", { name: "Wave list filter" })
+      .getByRole("button", { name: "Pinned", exact: true })
+      .click();
+
+    const list = page
+      .getByRole("region", { name: "Pinned", exact: true })
+      .filter({ visible: true });
+    const firstTwo = list.getByRole("link", { name: /^Scroll wave [01]$/ });
+    const first = list.getByRole("link", {
+      name: "Scroll wave 0",
+      exact: true,
+    });
+    const second = list.getByRole("link", {
+      name: "Scroll wave 1",
+      exact: true,
+    });
+    const heldSurface = (name: string) =>
+      list
+        .getByRole("link", { name, exact: true })
+        .locator("xpath=ancestor::*[@data-pin-holding][1]")
+        .locator(":scope > div");
+    await expect(
+      list.getByRole("button", { name: /^(Drag|Reorder) / })
+    ).toHaveCount(0);
+    await expect(first).toBeInViewport();
+    await expect(second).toBeInViewport();
+    await expect(firstTwo).toHaveText(["Scroll wave 0", "Scroll wave 1"]);
+    await expect(first).toHaveAttribute("draggable", "false");
+    await expect(first).toHaveCSS("-webkit-user-drag", "none");
+    if (isMobile) {
+      const stationary = await startWaveRowTouch(page, first);
+      const held = heldSurface("Scroll wave 0");
+      await expect(held).toHaveCount(1);
+      await stationary.release();
+      await expect(held).toHaveCount(0);
+      await expect(first).toBeInViewport();
+      await expect(page).toHaveURL(/\/waves$/);
+      await expect(firstTwo).toHaveText(["Scroll wave 0", "Scroll wave 1"]);
+      expect(reorderRequests).toHaveLength(0);
+    }
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v2/waves/pinned") &&
+        response.request().method() === "PUT"
+    );
+    if (isMobile) {
+      const box = await first.boundingBox();
+      const gesture = await startWaveRowTouch(page, first);
+      const target = await second.boundingBox();
+      if (!box || !target) throw new Error("Missing pinned wave rows");
+      const distance = target.y + target.height / 2 - (box.y + box.height / 2);
+      await page.waitForTimeout(LONG_WAVE_ROW_HOLD_MS);
+      await expect(heldSurface("Scroll wave 0")).toHaveCSS(
+        "transform",
+        "matrix(1.02, 0, 0, 1.02, 0, 0)"
+      );
+      await expect(
+        page.getByRole("dialog", { name: /^(Pin|Unpin) wave$/ })
+      ).toHaveCount(0);
+      await gesture.move(0, 4);
+      for (let step = 1; step <= 8; step++) {
+        await gesture.move(0, Math.round((distance * step) / 8));
+        if (step === 2) {
+          await expect(
+            list.getByText("Position 1.", { exact: true })
+          ).toBeAttached();
+        }
+      }
+      await gesture.release();
+    } else {
+      await first.dragTo(second, { steps: 8 });
+    }
+    expect((await saved).ok()).toBe(true);
+    expect(reorderRequests).toHaveLength(1);
+    await expect(firstTwo).toHaveText(["Scroll wave 1", "Scroll wave 0"]);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(firstTwo).toHaveText(["Scroll wave 1", "Scroll wave 0"], {
+      timeout: LOCAL_SANDBOX_NAVIGATION_TIMEOUT_MS,
+    });
+    await expect(page).toHaveURL(/\/waves$/);
+
+    if (isMobile) {
+      const scroll = await sidebarScrollMetrics(list);
+      const quickSwipe = await startWaveRowTouch(page, second);
+      for (const distance of [25, 50, 75, 100]) {
+        await quickSwipe.move(0, -distance);
+      }
+      await quickSwipe.release();
+      await expect
+        .poll(async () => (await sidebarScrollMetrics(list)).top)
+        .toBeGreaterThan(scroll.top);
+      await expect(firstTwo).toHaveText(["Scroll wave 1", "Scroll wave 0"]);
+
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const stationary = await startWaveRowTouch(page, second);
+      const lifted = heldSurface("Scroll wave 1");
+      const liftedSwipeSurface = lifted
+        .getByTestId("wave-list-touch-row")
+        .locator(":scope > div");
+      await expect(lifted).toHaveCSS("transform", "none");
+      await expect(lifted).toHaveCSS("background-color", "rgb(19, 19, 22)");
+      await expect(liftedSwipeSurface).toHaveCSS(
+        "background-color",
+        "rgb(19, 19, 22)"
+      );
+      await expect(lifted).toHaveCSS("border-radius", "8px");
+      await expect(liftedSwipeSurface).toHaveCSS("border-radius", "8px");
+      await expect(lifted).toHaveCSS(
+        "box-shadow",
+        /rgba\(0, 0, 0, 0.5\) 0px 8px 24px/u
+      );
+      await stationary.move(-20);
+      await expect(lifted).toHaveCount(0);
+      await stationary.release();
+      await expect(firstTwo).toHaveText(["Scroll wave 1", "Scroll wave 0"]);
+
+      await first.tap();
+    } else {
+      await first.click();
+    }
+    await expect(page).toHaveURL(new RegExp(scrollWaveId(0)), {
+      timeout: LOCAL_SANDBOX_NAVIGATION_TIMEOUT_MS,
+    });
+  });
+}
+
+async function startWaveRowTouch(page: Page, row: Locator) {
+  await row.click({ trial: true });
+  const box = await row.boundingBox();
+  if (!box) throw new Error("Wave row must be visible");
+  const x = Math.max(40, Math.min(260, box.x + box.width / 3));
+  const y = box.y + box.height / 2;
+  await expect
+    .poll(() =>
+      row.evaluate(
+        (element, point) =>
+          element.contains(document.elementFromPoint(point.x, point.y)),
+        { x, y }
+      )
+    )
+    .toBe(true);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
+  return {
+    async move(dx: number, dy = 0) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: x + dx, y: y + dy }],
+      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      );
+    },
+    async release() {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await session.detach();
+    },
+  };
+}
+
+for (const pinSurface of [
+  "mobile web",
+  "capacitor-ios-sim",
+  "capacitor-android-sim",
+] as const) {
+  test(`touch row pinning separates swipes, scrolling and navigation (${pinSurface})`, async ({
+    page,
+    baseURL,
+    isMobile,
+  }, testInfo) => {
+    test.skip(!isMobile, "Touch gestures are exercised with phone input.");
+    test.setTimeout(120000);
+    if (pinSurface !== "mobile web") {
+      await installSurfaceSimulation(page.context(), pinSurface, baseURL);
+    }
+    await hideNextDevOverlay(page.context());
+    const fixture = await installWaveListScrollFixture(page, baseURL);
+    await page.goto("/waves", { waitUntil: "domcontentloaded" });
+    await dismissNextDevTools(page);
+    const filters = page.getByRole("group", { name: "Wave list filter" });
+    await filters.getByRole("button", { name: "All", exact: true }).click();
+    const row = page.getByTestId("wave-list-touch-row").filter({
+      has: page.getByRole("link", { name: "Scroll wave 0", exact: true }),
+    });
+    const rowPin = row.getByRole("button", { name: /^(Pin|Unpin) wave$/ });
+    await expect(rowPin).toBeVisible();
+    await expect(rowPin).toHaveAccessibleName("Unpin wave");
+    await expect(rowPin).toHaveAttribute("aria-pressed", "true");
+    const pinBounds = await rowPin.boundingBox();
+    expect(pinBounds && pinBounds.width >= 44 && pinBounds.height >= 44).toBe(
+      true
+    );
+    if (pinSurface !== "mobile web") {
+      await expect
+        .poll(async () => {
+          const avatar = await page
+            .getByRole("button", { name: "Open menu", exact: true })
+            .boundingBox();
+          const more = await page
+            .getByRole("button", { name: "More", exact: true })
+            .boundingBox();
+          const pin = await rowPin.boundingBox();
+          const scoreControl = row.getByRole("button", {
+            name: /^Wave score /,
+          });
+          const score = (await scoreControl.count())
+            ? await scoreControl.boundingBox()
+            : null;
+          const rowAvatar = await row
+            .getByTestId("sidebar-wave-avatar")
+            .boundingBox();
+          const collection = await filters.boundingBox();
+          if (!avatar || !more || !pin || !rowAvatar || !collection)
+            return null;
+          return {
+            avatarAlignment: Math.round(rowAvatar.x - avatar.x),
+            filterAlignment: Math.round(collection.x - avatar.x),
+            actionAlignment: Math.round(
+              score
+                ? score.x + score.width - (more.x + more.width)
+                : pin.x + pin.width / 2 - (more.x + more.width / 2)
+            ),
+            pinBeforeScore: score ? pin.x + pin.width <= score.x : true,
+          };
+        })
+        .toEqual({
+          avatarAlignment: 0,
+          filterAlignment: 0,
+          actionAlignment: 0,
+          pinBeforeScore: true,
+        });
+    }
+    await expect(page.getByTestId("wave-pin-status")).toHaveCount(0);
+    await rowPin.tap();
+    await expect.poll(() => fixture.pinRequests).toEqual(["DELETE"]);
+    await expect(rowPin).toHaveAccessibleName("Pin wave");
+    await expect(rowPin).toHaveAttribute("aria-pressed", "false");
+    await expect(page).toHaveURL(/\/waves$/);
+    await rowPin.tap();
+    await expect.poll(() => fixture.pinRequests).toEqual(["DELETE", "POST"]);
+    await expect(rowPin).toHaveAccessibleName("Unpin wave");
+    await expect(
+      page.getByRole("dialog", { name: /^(Pin|Unpin) wave$/ })
+    ).toHaveCount(0);
+    await expect(page).toHaveURL(/\/waves$/);
+    let touch = await startWaveRowTouch(page, row);
+    await touch.move(25);
+    await touch.move(85);
+    await expect(row).toHaveAttribute("data-pin-armed", "true");
+    expect(fixture.pinRequests).toEqual(["DELETE", "POST"]);
+    await page.screenshot({ path: testInfo.outputPath("touch-pin-armed.png") });
+    await touch.move(30);
+    await expect(row).toHaveAttribute("data-pin-armed", "false");
+    await touch.release();
+    expect(fixture.pinRequests).toEqual(["DELETE", "POST"]);
+    await expect(page).toHaveURL(/\/waves$/);
+    touch = await startWaveRowTouch(page, row);
+    await touch.move(25);
+    await touch.move(85);
+    await touch.release();
+    await expect
+      .poll(() => fixture.pinRequests)
+      .toEqual(["DELETE", "POST", "DELETE"]);
+    await expect(rowPin).toHaveAccessibleName("Pin wave");
+    await expect(page).toHaveURL(/\/waves$/);
+
+    touch = await startWaveRowTouch(page, row);
+    await page.waitForTimeout(LONG_WAVE_ROW_HOLD_MS);
+    await expect(
+      page.getByRole("dialog", { name: /^(Pin|Unpin) wave$/ })
+    ).toHaveCount(0);
+    await touch.move(25);
+    await touch.move(85);
+    await touch.release();
+    await expect
+      .poll(() => fixture.pinRequests)
+      .toEqual(["DELETE", "POST", "DELETE", "POST"]);
+    await expect(rowPin).toHaveAccessibleName("Unpin wave");
+    await filters.getByRole("button", { name: "Joined", exact: true }).click();
+    await expect(rowPin).toBeVisible();
+    await expect(rowPin).toHaveAccessibleName("Unpin wave");
+    await filters.getByRole("button", { name: "Pinned", exact: true }).click();
+    await expect(page.getByTestId("wave-pin-status")).toHaveCount(0);
+    await expect(rowPin).toBeVisible();
+    await expect(rowPin).toHaveAccessibleName("Unpin wave");
+    await filters.getByRole("button", { name: "All", exact: true }).click();
+    const before = await sidebarScrollMetrics(row);
+    touch = await startWaveRowTouch(page, row);
+    for (const dy of [-25, -50, -90, -140]) await touch.move(2, dy);
+    await touch.release();
+    await expect
+      .poll(
+        async () =>
+          (
+            await sidebarScrollMetrics(
+              page.getByTestId("wave-list-touch-row").first()
+            )
+          ).top
+      )
+      .toBeGreaterThan(before.top);
+    await expect(
+      page.getByRole("dialog", { name: /^(Pin|Unpin) wave$/ })
+    ).toHaveCount(0);
+    expect(fixture.pinRequests).toEqual(["DELETE", "POST", "DELETE", "POST"]);
+    const last = page.getByRole("link", {
+      name: "Scroll wave 59",
+      exact: true,
+      includeHidden: true,
+    });
+    await sidebarScrollMetrics(
+      page.getByTestId("wave-list-touch-row").first(),
+      Number.MAX_SAFE_INTEGER
+    );
+    await last.scrollIntoViewIfNeeded();
+    const lastRow = page
+      .getByTestId("wave-list-touch-row")
+      .filter({ has: last });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    touch = await startWaveRowTouch(page, lastRow);
+    await touch.move(25);
+    await touch.move(85);
+    await expect(lastRow).toHaveAttribute("data-pin-armed", "true");
+    await expect
+      .poll(() =>
+        lastRow.evaluate((element) => {
+          const content = element.children[1];
+          if (!content) throw new Error("Missing row content");
+          return getComputedStyle(content).transform;
+        })
+      )
+      .toBe("none");
+    await touch.move(25);
+    await touch.release();
+    expect(fixture.pinRequests).toEqual(["DELETE", "POST", "DELETE", "POST"]);
+    await expectNoHorizontalOverflow(page);
+    await last.tap();
+    await expect(page).toHaveURL(new RegExp(scrollWaveId(59)), {
+      timeout: LOCAL_SANDBOX_NAVIGATION_TIMEOUT_MS,
+    });
+  });
+}
 
 test("can reorder pins from the keyboard", async ({
   page,
@@ -548,6 +830,136 @@ function discoveryRegion(page: Page) {
     .filter({ visible: true });
 }
 
+test("recommendation taps navigate without score cards while desktop hover stays anchored", async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  if (isMobile)
+    await installSurfaceSimulation(
+      page.context(),
+      "capacitor-ios-sim",
+      baseURL
+    );
+  await page.route("**/api/open-graph**", (route) =>
+    route.fulfill({ json: {} })
+  );
+  const wave = await waveFixture(page, baseURL);
+  const waves = {
+    data: [
+      {
+        ...wave,
+        wave_score: {
+          visibility_score: 93,
+          quality_score: 91,
+          hotness_score: 97,
+          rep_sort_score: 73,
+        },
+      },
+    ],
+    page: 1,
+    next: false,
+    next_cursor: null,
+    snapshot_expires_at: Date.now() + 900000,
+  };
+  // Both collections refer to the same wave; keep its score consistent when
+  // the shared wave cache merges recommendation and directory responses.
+  await page.route("**/api/v2/waves?**", (route) =>
+    route.fulfill({ json: waves })
+  );
+  await page.route(/\/api\/v2\/waves\/(?:all|joined)(?:\?|$)/, (route) =>
+    route.fulfill({ json: waves })
+  );
+  await page.route("**/api/v2/waves/active-votes**", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { wave: waves.data[0], voting_ends_at: null, next_decision_at: null },
+        ],
+        count: 1,
+        page: 1,
+        next: false,
+      },
+    })
+  );
+  await page.goto("/waves", { waitUntil: "domcontentloaded" });
+  const discovery = discoveryRegion(page);
+  const toggle = discovery.getByRole("button", {
+    name: /(?:Expand|Collapse) Worth Checking Out/,
+  });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) === "false")
+    await toggle.click();
+  const link = discovery.getByRole("link", {
+    name: `Open ${wave.name}, score 93`,
+    exact: true,
+  });
+  await expect(link).toBeVisible();
+  const details = page.getByRole("dialog", {
+    name: "Wave score details",
+    exact: true,
+  });
+  if (isMobile) {
+    const activeVotes = discovery.getByRole("region", {
+      name: "Active Votes",
+      exact: true,
+    });
+    const votesToggle = activeVotes.getByRole("button", {
+      name: /(?:Expand|Collapse) Active Votes/,
+    });
+    if ((await votesToggle.getAttribute("aria-expanded")) === "false")
+      await votesToggle.click();
+    const activeScore = activeVotes.getByRole("button", {
+      name: /^Wave score 93/,
+    });
+    const waveScore = page
+      .getByTestId("wave-list-touch-row")
+      .filter({
+        has: page.getByRole("link", { name: wave.name, exact: true }),
+      })
+      .getByRole("button", { name: /^Wave score 93/ });
+    const viewport = page.viewportSize();
+    if (!viewport) throw new Error("Missing phone viewport");
+    for (const width of [320, 430, 640]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(activeScore).toBeVisible();
+      await expect(waveScore).toBeVisible();
+      await expect
+        .poll(async () => {
+          const active = await activeScore.boundingBox();
+          const list = await waveScore.boundingBox();
+          return active && list
+            ? Math.round(active.x + active.width - (list.x + list.width))
+            : null;
+        })
+        .toBe(0);
+      await expectNoHorizontalOverflow(page);
+    }
+    await page.setViewportSize(viewport);
+    await page.clock.install();
+    await link.tap();
+    await expect(page).toHaveURL(new RegExp(`/waves/${WAVE}`));
+    await page.clock.runFor(1000);
+    await expect(details).toHaveCount(0);
+  } else {
+    await link.hover();
+    await expect(details).toBeVisible();
+    const trigger = await link.boundingBox();
+    expect(trigger).not.toBeNull();
+    await expect
+      .poll(async () => (await details.boundingBox())?.y ?? 0)
+      .toBeGreaterThan(trigger!.y);
+    const card = await details.boundingBox();
+    expect(card).not.toBeNull();
+    expect(card!.y).toBeGreaterThan(trigger!.y);
+    expect(card!.x).toBeLessThan(trigger!.x + trigger!.width);
+    expect(card!.x + card!.width).toBeGreaterThan(trigger!.x);
+    await page.keyboard.press("Escape");
+    await expect(details).toHaveCount(0);
+  }
+  await expectNoUnsafeSandboxMutations(baseURL);
+});
+
 test("saved discovery sections stay closed before hydration on reload", async ({
   page,
 }, testInfo) => {
@@ -667,6 +1079,7 @@ test("discovery reserves space while loading and retains its controls", async ({
           },
           voting_ends_at: null,
           next_decision_at: null,
+          ...(index === 0 ? { active_submission_count: 2 } : {}),
         })),
         page: 1,
         next: false,
@@ -733,6 +1146,7 @@ test("discovery reserves space while loading and retains its controls", async ({
     await expect(
       discovery.getByText("Community decisions powered by TDH.")
     ).toBeVisible();
+    await expect(discovery.getByText("2 active submissions")).toBeVisible();
     await expect(
       discovery.getByRole("status").filter({ hasText: /Loading/ })
     ).toHaveCount(0);
@@ -990,6 +1404,43 @@ for (const width of [375, 390, 768, 1024, 1440]) {
       );
       expect(positions.length).toBeGreaterThan(0);
       expect(positions.every((x) => Math.abs(x - before.x) < 1)).toBe(true);
+      if (!(touch && width === 375)) {
+        for (const offsetTop of [0, 120]) {
+          await page.evaluate((offset) => {
+            const viewport = globalThis.visualViewport!;
+            Object.defineProperty(viewport, "height", {
+              configurable: true,
+              value: 450,
+            });
+            Object.defineProperty(viewport, "offsetTop", {
+              configurable: true,
+              value: offset,
+            });
+            viewport.dispatchEvent(new Event("resize"));
+          }, offsetTop);
+          await expect
+            .poll(() =>
+              close.evaluate((element) => {
+                const overlay = element.parentElement!.parentElement!;
+                const bounds = overlay.getBoundingClientRect();
+                const viewport = globalThis.visualViewport!;
+                return (
+                  bounds.top >= viewport.offsetTop - 1 &&
+                  bounds.bottom <= viewport.offsetTop + viewport.height + 1
+                );
+              })
+            )
+            .toBe(true);
+          await expect(close).toBeInViewport({ ratio: 1 });
+        }
+        await page.evaluate(() => {
+          const viewport = globalThis.visualViewport!;
+          Reflect.deleteProperty(viewport, "height");
+          Reflect.deleteProperty(viewport, "offsetTop");
+          viewport.dispatchEvent(new Event("resize"));
+        });
+        await expect.poll(() => close.boundingBox()).toEqual(before);
+      }
       if (touch && width === 375) {
         await page.evaluate(() =>
           document.documentElement.style.setProperty(
@@ -1097,6 +1548,12 @@ async function sharedPostFixture(page: Page, baseURL: string | undefined) {
       content: `Shared link fixture post ${serial}`,
     };
   }).reverse();
+  // Browser routes cannot intercept the server-rendered feed seed. Give the
+  // sandbox server this same history before opening the shared-link page.
+  const serverFixture = await page.request.post(
+    `${getSandboxApiOrigin(baseURL)}/__composer-sandbox/shared-posts`
+  );
+  expect(serverFixture.ok()).toBe(true);
   await page.route("**/api/v2/drops?**", (route) => {
     const ids =
       new URL(route.request().url()).searchParams.get("ids")?.split(",") ?? [];
@@ -1547,82 +2004,124 @@ test("shared post stays in view after URL cleanup and delayed loading", async ({
   await expect(post(20)).not.toBeInViewport();
 });
 
-test("shared post loads only its surroundings and fills the rest as the reader scrolls down", async ({
-  page,
-  baseURL,
-}) => {
-  const { post } = await sharedPostFixture(page, baseURL);
-  const chat = page.getByRole("region", {
-    name: "Wave chat file upload area",
-    exact: true,
-  });
-  // Requests that fill the gap forward start below the latest page (102+).
-  let gapFills = 0;
-  page.on("request", (request) => {
-    const params = new URL(request.url()).searchParams;
-    if (
-      params.get("search_strategy") === "FIND_NEWER" &&
-      Number(params.get("serial_no_limit")) < 102
-    ) {
-      gapFills += 1;
+// A fresh dev server compiles the wave page on its first visit, which can
+// use up most of the next test's time limit. Load the page once first so the
+// timed steps measure the page, not the compiler. The visit only loads the
+// page: writes are dropped and sockets closed, so nothing changes state.
+const WAVE_PAGE_FIRST_COMPILE_MS = 180_000;
+
+test.describe(() => {
+  test.beforeAll(async ({ browser }, testInfo) => {
+    testInfo.setTimeout(WAVE_PAGE_FIRST_COMPILE_MS);
+    const { baseURL } = testInfo.project.use;
+    if (!baseURL) {
+      throw new Error("Local sandbox tests require a local baseURL.");
+    }
+    assertLocalSandboxBaseURL(baseURL);
+    const page = await browser.newPage({ baseURL });
+    try {
+      await page.route("**/*", (route) =>
+        ["GET", "HEAD"].includes(route.request().method())
+          ? route.continue()
+          : route.abort()
+      );
+      await page.routeWebSocket(/.*/, (socket) => socket.close());
+      await page.goto(`/waves/${WAVE}`, {
+        waitUntil: "load",
+        timeout: WAVE_PAGE_FIRST_COMPILE_MS,
+      });
+    } finally {
+      await page.close();
     }
   });
-  await page.goto(`/waves/${WAVE}?serialNo=20`, {
-    waitUntil: "domcontentloaded",
+
+  test("shared post loads only its surroundings and fills the rest as the reader scrolls down", async ({
+    page,
+    baseURL,
+  }) => {
+    const { post } = await sharedPostFixture(page, baseURL);
+    // Keep the streamed server seed consistent with the browser's latest page.
+    const seed = await page.request.post(
+      `${getSandboxApiOrigin(baseURL)}/__composer-sandbox/shared-post-feed`
+    );
+    expect(seed.ok()).toBe(true);
+    const chat = page.getByRole("region", {
+      name: "Wave chat file upload area",
+      exact: true,
+    });
+    // Requests that fill the gap between the target's posts (2-39) and the
+    // latest page (102+), from either edge.
+    let gapFills = 0;
+    page.on("request", (request) => {
+      const params = new URL(request.url()).searchParams;
+      const strategy = params.get("search_strategy");
+      const serial = Number(params.get("serial_no_limit"));
+      if (
+        (strategy === "FIND_NEWER" && serial < 102) ||
+        (strategy === "FIND_OLDER" && serial > 39 && serial <= 102)
+      ) {
+        gapFills += 1;
+      }
+    });
+    await page.goto(`/waves/${WAVE}?serialNo=20`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(post(20)).toBeInViewport({ timeout: 30000 });
+    // The fixture serves posts 2-39 around the target and 102-151 as the
+    // latest page. The 62 posts between them must not be loaded or rendered.
+    await expect(post(39)).toBeAttached();
+    await expect(post(151)).toBeAttached();
+    await expect(post(40)).toHaveCount(0);
+    await expect(post(101)).toHaveCount(0);
+    const rendered = await chat
+      .getByText(/^Shared link fixture post \d+$/)
+      .count();
+    expect(rendered).toBeGreaterThan(0);
+    // At most the 38 posts around the target and the 50 latest ones.
+    expect(rendered).toBeLessThanOrEqual(88);
+    // Nothing fills the gap before the reader moves.
+    expect(gapFills).toBe(0);
+
+    // Scroll down as a reader would; wheel input also ends the hold that keeps
+    // the shared post in view.
+    await chat.hover();
+    await expect(async () => {
+      await page.mouse.wheel(0, 400);
+      await expect(post(39)).toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 20000 });
+
+    // Reaching the end of the loaded posts loads the next ones in reading
+    // order, below the reader, without moving what they are looking at.
+    await expect(post(40)).toBeAttached({ timeout: 10000 });
+    await expect(post(89)).toBeAttached();
+    await expect(post(39)).toBeInViewport();
+    // One page per approach: the fill moved the marker beyond its 200px
+    // auto-load margin, so the rest of the gap waits for more scrolling. Match
+    // the marker in every state; a second fill would relabel it.
+    const marker = chat
+      .getByRole("button", { name: /more messages|Could not load messages/ })
+      .last();
+    const viewportHeight = page.viewportSize()?.height ?? 0;
+    await expect
+      .poll(async () => {
+        const box = await marker.boundingBox();
+        return box ? box.y - viewportHeight : null;
+      })
+      .toBeGreaterThan(200);
+    expect(gapFills).toBe(1);
+    await expect(post(90)).toHaveCount(0);
+    await expect(post(39)).toBeInViewport();
+
+    await expect(async () => {
+      await page.mouse.wheel(0, 600);
+      await expect(post(101)).toBeAttached({ timeout: 500 });
+    }).toPass({ timeout: 30000 });
+    // The gap is closed: every post from the target to the latest is present.
+    for (const serial of [41, 60, 90, 101, 102]) {
+      await expect(post(serial)).toBeAttached();
+    }
+    await expectNoHorizontalOverflow(page);
   });
-  await expect(post(20)).toBeInViewport({ timeout: 30000 });
-  // The fixture serves posts 2-39 around the target and 102-151 as the
-  // latest page. The 62 posts between them must not be loaded or rendered.
-  await expect(post(39)).toBeAttached();
-  await expect(post(151)).toBeAttached();
-  await expect(post(40)).toHaveCount(0);
-  await expect(post(101)).toHaveCount(0);
-  const rendered = await chat
-    .getByText(/^Shared link fixture post \d+$/)
-    .count();
-  expect(rendered).toBeGreaterThan(0);
-  // At most the 38 posts around the target and the 50 latest ones.
-  expect(rendered).toBeLessThanOrEqual(88);
-
-  // Scroll down as a reader would; wheel input also ends the hold that keeps
-  // the shared post in view.
-  await chat.hover();
-  await expect(async () => {
-    await page.mouse.wheel(0, 400);
-    await expect(post(39)).toBeInViewport({ timeout: 500 });
-  }).toPass({ timeout: 20000 });
-
-  // Reaching the end of the loaded posts loads the next ones in reading
-  // order, below the reader, without moving what they are looking at.
-  await expect(post(40)).toBeAttached({ timeout: 10000 });
-  await expect(post(89)).toBeAttached();
-  await expect(post(39)).toBeInViewport();
-  // One page per approach: the fill moved the marker beyond its 200px
-  // auto-load margin, so the rest of the gap waits for more scrolling. Match
-  // the marker in every state; a second fill would relabel it.
-  const marker = chat
-    .getByRole("button", { name: /more messages|Could not load messages/ })
-    .last();
-  const viewportHeight = page.viewportSize()?.height ?? 0;
-  await expect
-    .poll(async () => {
-      const box = await marker.boundingBox();
-      return box ? box.y - viewportHeight : null;
-    })
-    .toBeGreaterThan(200);
-  expect(gapFills).toBe(1);
-  await expect(post(90)).toHaveCount(0);
-  await expect(post(39)).toBeInViewport();
-
-  await expect(async () => {
-    await page.mouse.wheel(0, 600);
-    await expect(post(101)).toBeAttached({ timeout: 500 });
-  }).toPass({ timeout: 30000 });
-  // The gap is closed: every post from the target to the latest is present.
-  for (const serial of [41, 60, 90, 101, 102]) {
-    await expect(post(serial)).toBeAttached();
-  }
-  await expectNoHorizontalOverflow(page);
 });
 
 test("copied shared post links settle in a separate tab and when reopened", async ({

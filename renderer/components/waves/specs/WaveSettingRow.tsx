@@ -4,11 +4,13 @@ import PencilIcon, {
   PencilIconSize,
 } from "@/components/utils/icons/PencilIcon";
 import { Cog6ToothIcon } from "@heroicons/react/24/outline";
+import { AnimatePresence } from "framer-motion";
 import { isTouchFirstEnvironment } from "@/helpers/touch-first.helpers";
 import { FocusTrap } from "focus-trap-react";
 import type { ReactNode } from "react";
 import {
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -17,14 +19,27 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import MobileWrapperDialog from "@/components/mobile-wrapper-dialog/MobileWrapperDialog";
-import { useWaveInformationPanel } from "@/components/brain/mobile/WaveInformationPanelContext";
+import {
+  useWaveInformationPanel,
+  WaveInformationPanelContext,
+} from "@/components/brain/mobile/WaveInformationPanelContext";
 import { WaveSettingEditorContext } from "./WaveSettingEditorContext";
+import {
+  MobilePageContext,
+  MobilePageDraft,
+} from "@/components/mobile-navigation/MobilePageContext";
+import MobileNavigationView from "@/components/mobile-navigation/MobileNavigationView";
+import IconButton from "@/components/utils/button/IconButton";
 
 interface WaveSettingRowProps {
   readonly canEdit: boolean;
+  readonly dirty?: boolean;
+  readonly busy?: boolean;
   readonly editIcon?: "gear" | "pencil" | undefined;
   readonly editLabel: string;
   readonly label: string;
+  readonly fullHeightSheetOnPhone?: boolean;
+  readonly phoneLabelClassName?: string | undefined;
   readonly onOpen: () => void;
   readonly renderEditor: (controls: {
     readonly closeEditor: () => void;
@@ -64,9 +79,13 @@ const isInsideElement = (
 
 export default function WaveSettingRow({
   canEdit,
+  dirty = false,
+  busy = false,
   editIcon = "pencil",
   editLabel,
   label,
+  fullHeightSheetOnPhone = false,
+  phoneLabelClassName,
   onOpen,
   renderEditor,
   showContentDivider = true,
@@ -74,11 +93,24 @@ export default function WaveSettingRow({
   variant = "row",
 }: WaveSettingRowProps) {
   const editorId = useId();
-  const panel = useWaveInformationPanel(editLabel);
+  const informationPanel = useContext(WaveInformationPanelContext);
+  const mobilePage = useContext(MobilePageContext);
+  const isInPhoneDetails =
+    informationPanel?.isPhone === true && mobilePage?.springMotion === true;
+  const panel = useWaveInformationPanel(
+    editLabel,
+    undefined,
+    isInPhoneDetails ? "modal" : "page"
+  );
   const { isOpen: isEditorOpen, close: closeEditor, open: openPanel } = panel;
+  const opensOverInformation = isInPhoneDetails && !panel.isInSheet;
+  const isPhoneEditor = panel.isPhone;
+  const [retainCompactEditor, setRetainCompactEditor] = useState(false);
+  const isEditorMounted = isEditorOpen || retainCompactEditor;
   const [useBottomSheet, setUseBottomSheet] = useState(() =>
     shouldUseBottomSheet()
   );
+  const useSheetSurface = useBottomSheet || opensOverInformation;
   const [popoverPosition, setPopoverPosition] = useState<{
     readonly left: number;
     readonly top: number;
@@ -87,7 +119,7 @@ export default function WaveSettingRow({
   const editorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isEditorOpen || useBottomSheet || panel.isInSheet) {
+    if (!isEditorOpen || useSheetSurface || panel.isInSheet) {
       return;
     }
 
@@ -120,13 +152,16 @@ export default function WaveSettingRow({
       globalThis.document.removeEventListener("touchstart", handlePointerDown);
       globalThis.document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [closeEditor, isEditorOpen, useBottomSheet, panel.isInSheet]);
+  }, [closeEditor, isEditorOpen, useSheetSurface, panel.isInSheet]);
 
   const openEditor = useCallback(() => {
     onOpen();
     setPopoverPosition(null);
+    if (opensOverInformation && !fullHeightSheetOnPhone) {
+      setRetainCompactEditor(true);
+    }
     openPanel(editButtonRef.current);
-  }, [onOpen, openPanel]);
+  }, [fullHeightSheetOnPhone, onOpen, openPanel, opensOverInformation]);
 
   const toggleEditor = () => {
     if (isEditorOpen) {
@@ -138,7 +173,7 @@ export default function WaveSettingRow({
   };
 
   const updatePopoverPosition = useCallback(() => {
-    if (!isEditorOpen || useBottomSheet || panel.isInSheet) {
+    if (!isEditorOpen || useSheetSurface || panel.isInSheet) {
       return;
     }
 
@@ -186,7 +221,7 @@ export default function WaveSettingRow({
     const top = Math.min(Math.max(unclampedTop, VIEWPORT_PADDING_PX), maxTop);
 
     setPopoverPosition({ left, top });
-  }, [isEditorOpen, useBottomSheet, panel.isInSheet]);
+  }, [isEditorOpen, useSheetSurface, panel.isInSheet]);
 
   useEffect(() => {
     const updateSurfaceMode = () => {
@@ -205,7 +240,7 @@ export default function WaveSettingRow({
   }, [updatePopoverPosition]);
 
   useEffect(() => {
-    if (!isEditorOpen || useBottomSheet || panel.isInSheet) {
+    if (!isEditorOpen || useSheetSurface || panel.isInSheet) {
       return;
     }
 
@@ -221,16 +256,20 @@ export default function WaveSettingRow({
       globalThis.removeEventListener("scroll", updatePopoverPosition, true);
       observer.disconnect();
     };
-  }, [isEditorOpen, updatePopoverPosition, useBottomSheet, panel.isInSheet]);
+  }, [isEditorOpen, updatePopoverPosition, useSheetSurface, panel.isInSheet]);
 
-  const editorContent = isEditorOpen ? renderEditor({ closeEditor }) : null;
-  const editorForm = (
+  const editorForm = isEditorMounted ? (
     <WaveSettingEditorContext.Provider
-      value={panel.isInSheet || useBottomSheet ? "sheet" : "popover"}
+      value={panel.isInSheet || useSheetSurface ? "sheet" : "popover"}
     >
-      {editorContent}
+      <MobilePageDraft
+        dirty={isEditorOpen && dirty}
+        busy={isEditorOpen && busy}
+      >
+        {renderEditor({ closeEditor })}
+      </MobilePageDraft>
     </WaveSettingEditorContext.Provider>
-  );
+  ) : null;
   const bottomSheetSurface = (
     <MobileWrapperDialog
       isOpen={isEditorOpen}
@@ -273,6 +312,39 @@ export default function WaveSettingRow({
         <div className="tw-px-4">{editorForm}</div>,
         panel.container
       );
+  } else if (opensOverInformation && fullHeightSheetOnPhone) {
+    editorSurface = (
+      <AnimatePresence>
+        {isEditorOpen && (
+          <MobileNavigationView
+            onBack={closeEditor}
+            title={editLabel}
+            slideFromBottom
+          >
+            <div id={editorId} className="tw-px-4 tw-py-4">
+              {editorForm}
+            </div>
+          </MobileNavigationView>
+        )}
+      </AnimatePresence>
+    );
+  } else if (opensOverInformation) {
+    editorSurface = isEditorMounted ? (
+      <MobileNavigationView
+        isOpen={isEditorOpen}
+        onBack={closeEditor}
+        title={editLabel}
+        presentation="form"
+        formDragToClose
+        onAfterLeave={() => {
+          if (!isEditorOpen) setRetainCompactEditor(false);
+        }}
+      >
+        <div id={editorId} className="tw-px-4 tw-pb-4">
+          {editorForm}
+        </div>
+      </MobileNavigationView>
+    ) : null;
   } else if (useBottomSheet) {
     editorSurface = bottomSheetSurface;
   } else if (isEditorOpen) {
@@ -301,30 +373,60 @@ export default function WaveSettingRow({
       <PencilIcon size={PencilIconSize.SMALL} />
     );
   const editButton = canEdit ? (
-    <button
+    <IconButton
       ref={editButtonRef}
       type="button"
+      layout="edit-setting"
+      className={
+        isPhoneEditor && variant === "content"
+          ? "after:tw-absolute after:tw-inset-0 after:tw-content-['']"
+          : undefined
+      }
       aria-label={editLabel}
       aria-controls={panel.isInSheet ? panel.contentId : editorId}
       aria-expanded={isEditorOpen}
       aria-haspopup={panel.isInSheet ? undefined : "dialog"}
       title={editLabel}
       onClick={toggleEditor}
-      className={`tw-flex tw-size-11 tw-shrink-0 tw-items-center tw-justify-center tw-justify-self-end tw-rounded-lg tw-border-none tw-bg-transparent tw-p-0 tw-transition-all tw-duration-300 tw-ease-out hover:tw-bg-iron-800 focus:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400 sm:tw-size-7 ${
-        editIcon === "gear"
-          ? "tw-text-iron-500/70 desktop-hover:hover:tw-text-iron-200"
-          : "tw-text-iron-500 desktop-hover:hover:tw-text-iron-300"
-      }`}
     >
       {editIconContent}
-    </button>
+    </IconButton>
   ) : null;
+
+  if (isPhoneEditor && canEdit && variant === "row")
+    return (
+      <>
+        <button
+          ref={editButtonRef}
+          type="button"
+          onClick={openEditor}
+          aria-label={editLabel}
+          aria-controls={panel.isInSheet ? panel.contentId : editorId}
+          aria-expanded={isEditorOpen}
+          aria-haspopup={panel.isInSheet ? undefined : "dialog"}
+          className="tw-flex tw-min-h-12 tw-w-full tw-items-center tw-gap-3 tw-rounded-lg tw-border-0 tw-bg-transparent tw-px-2 tw-py-2 tw-text-left tw-text-sm focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400"
+        >
+          <span
+            className={`tw-min-w-0 tw-flex-1 ${phoneLabelClassName ?? "tw-text-iron-300"}`}
+          >
+            {label}
+          </span>
+          <span className="tw-min-w-0 tw-break-words tw-text-right tw-font-medium tw-text-iron-50">
+            {valueLabel}
+          </span>
+          <span className="tw-flex tw-shrink-0 tw-text-iron-500">
+            {editIconContent}
+          </span>
+        </button>
+        {editorSurface}
+      </>
+    );
 
   if (variant === "content") {
     return (
-      <section className="tw-px-4 tw-py-4">
-        <div className="tw-flex tw-min-h-7 tw-items-center tw-justify-between tw-gap-x-4">
-          <h2 className="tw-mb-0 !tw-text-[0.6875rem] !tw-font-semibold tw-uppercase !tw-leading-4 tw-tracking-[0.06em] !tw-text-iron-400 sm:tw-tracking-[0.1em]">
+      <section className="tw-relative tw-px-4 tw-py-4 [&_a]:tw-relative [&_a]:tw-z-10">
+        <div className="tailwind-scope tw-flex tw-min-h-7 tw-items-center tw-justify-between tw-gap-x-4">
+          <h2 className="tw-mb-0 tw-text-[0.6875rem] tw-font-semibold tw-uppercase tw-leading-4 tw-tracking-[0.06em] tw-text-iron-400 sm:tw-tracking-[0.1em]">
             {label}
           </h2>
           {editButton}

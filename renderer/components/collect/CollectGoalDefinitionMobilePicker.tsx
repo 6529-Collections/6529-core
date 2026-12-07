@@ -11,24 +11,36 @@ import {
 import { CheckIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
 import type { SupportedLocale } from "@/i18n/locales";
 import { t } from "@/i18n/messages";
-import { useId, useRef, useState } from "react";
-import type { CollectGoalOption } from "./collect.types";
+import { useId, useRef, useState, type ReactNode } from "react";
+import {
+  getDropdownTriggerClasses,
+  DROPDOWN_OPTION_ACTIVE_CLASSES,
+  DROPDOWN_SELECTED_OPTION_CLASSES,
+  DROPDOWN_CHECKMARK_CLASSES,
+} from "@/components/utils/select/dropdown/dropdownTriggerStyles";
 
-interface Props {
+type PickerOption<Id extends string> = {
+  readonly id: Id;
   readonly label: string;
+};
+
+interface Props<Id extends string> {
+  readonly label: string;
+  readonly labelAction?: ReactNode;
   readonly placeholder: string;
   readonly locale: SupportedLocale;
   readonly value: string;
-  readonly definitions: readonly CollectGoalOption[];
+  readonly definitions: readonly PickerOption<Id>[];
   readonly disabled: boolean;
   readonly invalid: boolean;
   readonly errorId?: string | undefined;
-  readonly searchable?: boolean | undefined;
-  readonly onChange: (id: string) => void;
+  readonly searchLabel?: string | undefined;
+  readonly onChange: (id: Id) => void;
 }
 
-export default function CollectGoalDefinitionMobilePicker({
+export default function CollectGoalDefinitionMobilePicker<Id extends string>({
   label,
+  labelAction,
   placeholder,
   locale,
   value,
@@ -36,9 +48,9 @@ export default function CollectGoalDefinitionMobilePicker({
   disabled,
   invalid,
   errorId,
-  searchable = false,
+  searchLabel,
   onChange,
-}: Props) {
+}: Props<Id>) {
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -48,21 +60,21 @@ export default function CollectGoalDefinitionMobilePicker({
   const searchText = (text: string) =>
     text.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase(locale);
   const normalizedQuery = searchText(query.trim());
-  const artistOptions = searchable
+  const searchResults = searchLabel
     ? definitions.filter((definition) =>
         searchText(definition.label).includes(normalizedQuery)
       )
     : [];
-  const filtered = searchable ? artistOptions : definitions;
+  const filtered = searchLabel ? searchResults : definitions;
   const emptyMessage = t(
     locale,
     definitions.length === 0
       ? "collect.goal.noDefinitions"
       : "collect.goal.noMatches"
   );
-  const useArtistCombobox = searchable && definitions.length > 0;
+  const showSearch = Boolean(searchLabel) && definitions.length > 0;
 
-  const choose = (definition: CollectGoalOption) => {
+  const choose = (definition: PickerOption<Id>) => {
     onChange(definition.id);
     setQuery("");
     setIsOpen(false);
@@ -71,12 +83,15 @@ export default function CollectGoalDefinitionMobilePicker({
   return (
     <>
       <div className="tw-min-w-0 tw-space-y-2">
-        <span
-          id={`${id}-label`}
-          className="tw-block tw-text-xs tw-font-semibold tw-text-iron-300"
-        >
-          {label}
-        </span>
+        <div className="tw-flex tw-items-center tw-justify-between tw-gap-2">
+          <span
+            id={`${id}-label`}
+            className="tw-block tw-text-xs tw-font-semibold tw-text-iron-300"
+          >
+            {label}
+          </span>
+          {labelAction}
+        </div>
         <button
           ref={triggerRef}
           type="button"
@@ -89,7 +104,7 @@ export default function CollectGoalDefinitionMobilePicker({
             setQuery("");
             setIsOpen(true);
           }}
-          className={`tw-flex tw-min-h-11 tw-w-full tw-cursor-pointer tw-items-center tw-justify-between tw-gap-3 tw-rounded-lg tw-border tw-border-solid tw-bg-iron-950 tw-px-3 tw-py-2 tw-text-left tw-text-sm tw-text-iron-100 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400 disabled:tw-cursor-not-allowed disabled:tw-opacity-50 ${invalid ? "tw-border-error" : "tw-border-iron-700"}`}
+          className={`${getDropdownTriggerClasses({ variant: "form", metrics: { minHeight: 44, x: 12, y: 8, text: "sm" }, invalid })} tw-flex tw-w-full tw-items-center tw-justify-between tw-gap-3 tw-text-left`}
         >
           <span id={`${id}-value`} className="tw-min-w-0 tw-break-words">
             {selected?.label ?? placeholder}
@@ -117,33 +132,33 @@ export default function CollectGoalDefinitionMobilePicker({
           triggerRef.current?.focus({ preventScroll: true });
         }}
         tall
-        fixedHeight={searchable}
-        showScrollbar={!searchable}
+        fixedHeight={Boolean(searchLabel)}
+        showScrollbar={!searchLabel}
         focusTitleOnOpen
-        surfaceClassName="tw-bg-iron-950"
+        headerClassName="tw-pb-4"
+        surfaceClassName="tw-text-pretty tw-bg-iron-950"
+        zIndexClassName="tw-z-[1020]"
       >
         <div className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-px-4 sm:tw-px-6">
-          {useArtistCombobox && (
+          {showSearch && (
             <Combobox
               value={selected ?? null}
               by="id"
               onChange={(definition) => {
                 if (definition) choose(definition);
               }}
-              virtual={{ options: artistOptions }}
+              virtual={{ options: searchResults }}
               immediate
             >
               <div className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col">
-                <Label className="tw-sr-only">
-                  {t(locale, "collect.goal.searchArtist")}
-                </Label>
+                <Label className="tw-sr-only">{searchLabel}</Label>
                 <ComboboxInput
                   type="search"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder={t(locale, "collect.goal.searchArtist")}
+                  placeholder={searchLabel}
                   autoComplete="off"
-                  className="tw-mb-3 tw-block tw-min-h-11 tw-w-full tw-shrink-0 tw-rounded-lg tw-border tw-border-solid tw-border-iron-700 tw-bg-iron-900 tw-px-3 tw-py-2 tw-text-sm tw-text-iron-100 placeholder:tw-text-iron-500 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400"
+                  className={`${getDropdownTriggerClasses({ variant: "form", metrics: { minHeight: 44, x: 12, y: 8, text: "sm" }, textInput: true })} tw-mb-3 tw-block tw-w-full tw-shrink-0 tw-text-iron-100 placeholder:tw-text-iron-500`}
                 />
                 {filtered.length === 0 && (
                   <output className="tw-block tw-py-4 tw-text-sm tw-text-iron-400">
@@ -160,11 +175,11 @@ export default function CollectGoalDefinitionMobilePicker({
                     {({
                       option: definition,
                     }: {
-                      readonly option: CollectGoalOption;
+                      readonly option: PickerOption<Id>;
                     }) => (
                       <ComboboxOption
                         value={definition}
-                        className="tw-flex tw-min-h-12 tw-w-full tw-cursor-pointer tw-items-center tw-justify-between tw-gap-3 tw-rounded-lg tw-px-3 tw-py-2 tw-text-sm tw-text-iron-100 data-[focus]:tw-bg-iron-800 data-[focus]:tw-ring-2 data-[focus]:tw-ring-inset data-[focus]:tw-ring-primary-400"
+                        className={`tw-flex tw-min-h-12 tw-w-full tw-cursor-pointer tw-items-center tw-justify-between tw-gap-3 tw-rounded-lg tw-px-3 tw-py-2 tw-text-sm tw-text-iron-100 ${DROPDOWN_OPTION_ACTIVE_CLASSES}`}
                       >
                         {({ selected: isSelected }) => (
                           <>
@@ -174,7 +189,7 @@ export default function CollectGoalDefinitionMobilePicker({
                             {isSelected && (
                               <CheckIcon
                                 aria-hidden="true"
-                                className="tw-size-4 tw-shrink-0 tw-text-iron-300"
+                                className={`tw-size-4 tw-shrink-0 ${DROPDOWN_CHECKMARK_CLASSES}`}
                               />
                             )}
                           </>
@@ -186,18 +201,20 @@ export default function CollectGoalDefinitionMobilePicker({
               </div>
             </Combobox>
           )}
-          {!useArtistCombobox && filtered.length === 0 && (
+          {!showSearch && filtered.length === 0 && (
             <output className="tw-block tw-py-4 tw-text-sm tw-text-iron-400">
               {emptyMessage}
             </output>
           )}
-          {!useArtistCombobox && filtered.length > 0 && (
+          {!showSearch && filtered.length > 0 && (
             <fieldset className="tw-m-0 tw-min-w-0 tw-border-0 tw-p-0">
               <legend className="tw-sr-only">{label}</legend>
               <ul className="tw-m-0 tw-list-none tw-p-0">
                 {filtered.map((definition) => (
                   <li key={definition.id}>
-                    <label className="tw-relative tw-flex tw-min-h-12 tw-cursor-pointer tw-items-center tw-justify-between tw-gap-3 tw-rounded-lg tw-px-3 tw-py-2 tw-text-sm tw-text-iron-100 active:tw-bg-iron-800">
+                    <label
+                      className={`tw-relative tw-flex tw-min-h-12 tw-cursor-pointer tw-items-center tw-justify-between tw-gap-3 tw-rounded-lg tw-px-3 tw-py-2 tw-text-sm active:tw-bg-iron-800 ${DROPDOWN_OPTION_ACTIVE_CLASSES} ${definition.id === value ? DROPDOWN_SELECTED_OPTION_CLASSES : "tw-bg-transparent tw-text-iron-200"}`}
+                    >
                       <input
                         type="radio"
                         name={`${id}-definition`}
@@ -215,7 +232,7 @@ export default function CollectGoalDefinitionMobilePicker({
                       {definition.id === value && (
                         <CheckIcon
                           aria-hidden="true"
-                          className="tw-size-4 tw-shrink-0 tw-text-iron-300"
+                          className={`tw-size-4 tw-shrink-0 ${DROPDOWN_CHECKMARK_CLASSES}`}
                         />
                       )}
                       <span

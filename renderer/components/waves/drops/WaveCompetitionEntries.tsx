@@ -3,6 +3,7 @@
 import MediaDisplay from "@/components/drops/view/item/content/media/MediaDisplay";
 import DropVoteProgressing from "@/components/drops/view/utils/DropVoteProgressing";
 import { QueryKey } from "@/components/react-query-wrapper/ReactQueryWrapper";
+import { WavesMoveScope } from "@/components/waves-move/WavesMoveScope";
 import type { ApiDrop } from "@/generated/models/ApiDrop";
 import { ApiDropType } from "@/generated/models/ApiDropType";
 import type { ApiWaveMin } from "@/generated/models/ApiWaveMin";
@@ -22,6 +23,7 @@ import {
 } from "../drop/SingleWaveDropVote";
 import { SubmissionPosition } from "./SubmissionPosition";
 import type { WaveCompetitionPreviewTab } from "./WaveCompetitionBadges";
+import { WaveCompetitionEntriesLoading } from "./WaveCompetitionEntriesLoading";
 import Button from "@/components/utils/button/Button";
 import {
   AuthorSignedLabel,
@@ -64,21 +66,6 @@ const getFirstMedia = (drop: ApiDrop) => {
   return null;
 };
 
-const LoadingState = () => {
-  const locale = useBrowserLocale();
-
-  return (
-    <output className="tw-flex tw-h-72 tw-items-center tw-justify-center">
-      <span className="tw-flex tw-flex-col tw-items-center tw-gap-4">
-        <span className="tw-size-8 tw-animate-spin tw-rounded-full tw-border-x-0 tw-border-b tw-border-t-0 tw-border-solid tw-border-iron-400 motion-reduce:tw-animate-none" />
-        <span className="tw-text-sm tw-text-iron-400">
-          {t(locale, "waves.competitionBadges.loading")}
-        </span>
-      </span>
-    </output>
-  );
-};
-
 export const WaveCompetitionEntries = ({
   authorId,
   wave,
@@ -114,7 +101,7 @@ export const WaveCompetitionEntries = ({
   }, [authorId, kind, queryClient, wave.id]);
 
   if (isLoading) {
-    return <LoadingState />;
+    return <WaveCompetitionEntriesLoading />;
   }
 
   if (isError) {
@@ -271,11 +258,19 @@ export const WaveCompetitionEntries = ({
               </button>
 
               {showVote && (
-                <SingleWaveDropVote
-                  drop={drop}
-                  size={SingleWaveDropVoteSize.MINI}
-                  onVoteSuccess={handleVoteSuccess}
-                />
+                // The preview opens from badges outside any wave too; the
+                // vote follows its own wave's part in the move.
+                <WavesMoveScope
+                  wave={drop.wave}
+                  waveId={drop.wave.id}
+                  dropId={drop.id}
+                >
+                  <SingleWaveDropVote
+                    drop={drop}
+                    size={SingleWaveDropVoteSize.MINI}
+                    onVoteSuccess={handleVoteSuccess}
+                  />
+                </WavesMoveScope>
               )}
             </div>
           );

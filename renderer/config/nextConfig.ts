@@ -5,6 +5,7 @@ import { meebits445Headers } from "./meebits445Headers";
 import { openGraphProxyImageHeaders } from "./openGraphProxyImageHeaders";
 import { profileCmsAssetProxyHeaders } from "./profileCmsAssetProxyHeaders";
 import { staticAssetCacheHeaders } from "./staticAssetCacheHeaders";
+import { validatorCloudInitHeaders } from "./validatorCloudInitHeaders";
 import {
   versionReloadImageHeaders,
   versionUpdateRocketImageHeaders,
@@ -34,7 +35,6 @@ const OG_IMAGE_SHARP_TRACE_INCLUDES = [
   "node_modules/@img/sharp-libvips-*/**/*",
   "node_modules/.pnpm/@img+sharp-libvips-*/node_modules/@img/sharp-libvips-*/**/*",
 ];
-const MUSEUM_PUBLICATION_TRACE_INCLUDES = [".museum-publication/current.json"];
 
 // Upstream size ceiling for the built-in image optimizer. This equals the Next
 // 16.3.8 default and is pinned so an upgrade cannot change it silently. It stays
@@ -62,7 +62,25 @@ const FIRST_PARTY_IMAGE_HOSTNAMES = new Set<string>([
   "staging.6529.io",
 ]);
 
+/**
+ * The configured user-media CDN host (staging sets its own), if https on the
+ * default port. Keep in step with lib/media/first-party-media.ts.
+ */
+function getConfiguredMediaHostname(publicEnv: PublicEnv): string | null {
+  const value = publicEnv.NEXT_PUBLIC_CLOUDFRONT_DOMAIN;
+  if (!value) {
+    return null;
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.port === "" ? url.hostname : null;
+  } catch {
+    return null;
+  }
+}
+
 function getImageRemotePatterns(publicEnv: PublicEnv): RemotePattern[] {
+  const configuredMediaHostname = getConfiguredMediaHostname(publicEnv);
   // Both media resolver hosts (6529.io and the separate content domain) stay
   // allowed whichever one the endpoint selects, so stored URLs keep working.
   const resolverHostnames = new Set([
@@ -76,6 +94,18 @@ function getImageRemotePatterns(publicEnv: PublicEnv): RemotePattern[] {
   ]);
 
   return [
+    ...(configuredMediaHostname &&
+    !(STATIC_ALLOWED_IMAGE_HOSTNAMES as readonly string[]).includes(
+      configuredMediaHostname
+    )
+      ? [
+          {
+            ...HTTPS_DEFAULT_PORT,
+            hostname: configuredMediaHostname,
+            search: "",
+          },
+        ]
+      : []),
     ...STATIC_ALLOWED_IMAGE_HOSTNAMES.filter(
       (hostname) => !IPFS_PATH_GATEWAY_HOSTNAMES.has(hostname)
     ).map((hostname) => ({
@@ -204,6 +234,20 @@ export function sharedConfig(
           destination: "/waves/:wave/decisions/:path*",
           permanent: true,
         },
+        // Devices and encrypted backup moved to Preferences → Devices &
+        // security. A config redirect is a real 308 before rendering; the
+        // page's own redirect would stream as a meta refresh under the
+        // messages loading boundary. Only where encrypted messages exist:
+        // otherwise the page answers 404, as every encrypted route does.
+        ...(isE2eeFlagEnabled(publicEnv.NEXT_PUBLIC_E2EE_DM_ENABLED)
+          ? [
+              {
+                source: "/messages/encrypted/devices",
+                destination: "/preferences?tab=security",
+                permanent: true,
+              },
+            ]
+          : []),
         // The 6529 Stream public contract review was removed; its section is
         // being rebuilt at /stream.
         {
@@ -224,7 +268,6 @@ export function sharedConfig(
       incomingRequests: false,
     },
     outputFileTracingIncludes: {
-      "/*": MUSEUM_PUBLICATION_TRACE_INCLUDES,
       "/api/og-metadata/image": OG_IMAGE_SHARP_TRACE_INCLUDES,
     },
     async headers() {
@@ -251,6 +294,8 @@ export function sharedConfig(
                   publicEnv.NEXT_PUBLIC_E2EE_DM_ENABLED
                 ),
                 webSocketEndpoint: publicEnv["WS_ENDPOINT"],
+                chainGatewayEndpoint: publicEnv.NEXT_PUBLIC_CHAIN_GATEWAY_URL,
+                userMediaEndpoint: publicEnv.NEXT_PUBLIC_CLOUDFRONT_DOMAIN,
                 allowDesktopIpc: isDesktopAppBuild(),
                 // Local development violations are expected noise; only
                 // deployed builds report CSP violations to Sentry.
@@ -271,6 +316,7 @@ export function sharedConfig(
         versionReloadImageHeaders,
         versionUpdateRocketImageHeaders,
         e2eeAssetCacheHeaders,
+        validatorCloudInitHeaders,
         {
           // Connection links carry one-time credentials in the query string.
           // Later entries override the site-wide same-origin policy above.

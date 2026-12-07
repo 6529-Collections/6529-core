@@ -143,6 +143,26 @@ describe("MyStreamWaveTabsMemeSubmit", () => {
     }
   );
 
+  it("says submissions are paused for the move, ahead of eligibility", () => {
+    renderComponent({
+      ...baseInfo,
+      participation: {
+        status: SubmissionStatus.ACTIVE,
+        isEligible: false,
+        isPausedForMove: true,
+        canSubmitNow: false,
+        startTime: 0,
+        endTime: 0,
+      },
+    });
+    expect(screen.getByTestId("paused")).toHaveAccessibleName(
+      "Submissions Paused"
+    );
+    expect(screen.getByTestId("paused")).toHaveAccessibleDescription(
+      "Paused for the move to the 6529 Network."
+    );
+  });
+
   it("renders limit reached state", () => {
     renderComponent({
       ...baseInfo,
@@ -161,6 +181,35 @@ describe("MyStreamWaveTabsMemeSubmit", () => {
     expect(screen.getByTestId("info")).toHaveAccessibleDescription(
       "You have already submitted the maximum allowed (2 submissions)"
     );
+  });
+
+  it("opens the same nomination content through the phone help callback", () => {
+    useWave.mockReturnValue({
+      ...baseInfo,
+      participation: {
+        status: SubmissionStatus.ACTIVE,
+        isEligible: false,
+        startTime: 0,
+        endTime: 0,
+      },
+    });
+    const onShowSubmissionHelp = jest.fn();
+    const onSubmit = jest.fn();
+    render(
+      <MyStreamWaveTabsMemeSubmit
+        wave={wave}
+        handleMemesSubmit={onSubmit}
+        phoneMenu
+        onShowSubmissionHelp={onShowSubmissionHelp}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "How to Submit" }));
+    expect(onShowSubmissionHelp).toHaveBeenCalledWith({
+      label: "How to Submit",
+      restrictionKind: "memes-nomination",
+      restrictionMessage: null,
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("labels an unavailable active submission as restricted", () => {
@@ -210,11 +259,18 @@ describe("MyStreamWaveTabsMemeSubmit", () => {
         "title",
         expect.stringContaining("You have")
       );
-      expect(button).toHaveClass(iconOnly ? "tw-size-8" : "tw-h-8");
+      expect(button).toHaveClass("tw-h-8");
       expect(button).not.toBeDisabled();
-      expect(screen.getByText("Submit Meme")).toBeInTheDocument();
-      expect(screen.getByText("Closing 3h")).toHaveClass("tw-hidden");
-      expect(screen.getByText("2 Left")).toHaveClass("tw-hidden");
+      if (iconOnly) {
+        expect(screen.getByText("Submit")).toBeInTheDocument();
+      } else {
+        expect(screen.getByText("Submit Meme")).toBeInTheDocument();
+        expect(screen.getByText("Closing 3h")).toHaveClass(
+          "tw-hidden",
+          "tw-bg-amber-700"
+        );
+        expect(screen.getByText("2 Left")).toHaveClass("tw-hidden");
+      }
       fireEvent.click(button);
       expect(onSubmit).toHaveBeenCalledTimes(1);
     }

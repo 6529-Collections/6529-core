@@ -1,4 +1,4 @@
-import { DialogTitle } from "@headlessui/react";
+import { Description, DialogTitle } from "@headlessui/react";
 import clsx from "clsx";
 import type { ReactNode, Ref } from "react";
 import MobileWrapperDialogBackButton from "./MobileWrapperDialogBackButton";
@@ -6,6 +6,8 @@ import MobileWrapperDialogCloseButton from "./MobileWrapperDialogCloseButton";
 
 export default function MobileWrapperDialogHeader({
   title,
+  eyebrow,
+  subtitle,
   variant = "default",
   showDesktopCloseButton,
   onClose,
@@ -23,6 +25,8 @@ export default function MobileWrapperDialogHeader({
   disabled = false,
 }: {
   readonly title: string | undefined;
+  readonly eyebrow?: string | undefined;
+  readonly subtitle?: string | undefined;
   readonly variant?: "default" | "minimal" | undefined;
   readonly showDesktopCloseButton: boolean;
   readonly onClose: () => void;
@@ -44,7 +48,7 @@ export default function MobileWrapperDialogHeader({
   return (
     <div
       className={clsx(
-        "tw-px-4 sm:tw-px-6",
+        subtitle ? "tw-px-4" : "tw-px-4 sm:tw-px-6",
         hasHeaderDivider && "tw-pb-4",
         className
       )}
@@ -64,7 +68,17 @@ export default function MobileWrapperDialogHeader({
               disabled={disabled}
             />
           )}
-          <div className="tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-3">
+          <div
+            className={clsx(
+              "tw-flex tw-min-w-0 tw-flex-1",
+              subtitle || eyebrow ? "tw-flex-col" : "tw-items-center tw-gap-3"
+            )}
+          >
+            {eyebrow && (
+              <p className="tw-m-0 tw-text-[11px]/4 tw-font-medium tw-uppercase tw-tracking-wider tw-text-iron-500">
+                {eyebrow}
+              </p>
+            )}
             {title && (
               <DialogTitle
                 ref={titleRef}
@@ -79,6 +93,11 @@ export default function MobileWrapperDialogHeader({
               >
                 {title}
               </DialogTitle>
+            )}
+            {subtitle && (
+              <Description className="tw-mb-0 tw-mt-0.5 tw-truncate tw-text-meta tw-leading-5 tw-text-iron-400">
+                {subtitle}
+              </Description>
             )}
             {titleActions !== undefined && titleActions !== null && (
               <div className="tw-flex tw-shrink-0 tw-items-center">

@@ -7,7 +7,7 @@ import type { CicStatement } from "@/entities/IProfile";
 import { STATEMENT_GROUP, STATEMENT_TYPE } from "@/helpers/Types";
 import { commonApiFetch } from "@/services/api/common-api";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, useReducer } from "react";
+import { useCallback, useMemo, useReducer, useState } from "react";
 import type { MemesSubmissionInitialDraft } from "../utils/submissionDraft";
 import { SubmissionStep } from "../types/Steps";
 import type { ProposalCardLayout } from "@/lib/proposal-card/document";
@@ -18,6 +18,10 @@ import {
   type ProfileDefaults,
   type SubmissionAgreement,
 } from "./artworkSubmissionFormState";
+import {
+  getArtworkDraft,
+  type RestoredArtworkDraft,
+} from "./artworkSubmissionDraft";
 import { useArtworkSubmissionFormActions } from "./useArtworkSubmissionFormActions";
 import { useArtworkSubmissionMediaControls } from "./useArtworkSubmissionMediaControls";
 
@@ -31,8 +35,13 @@ const getProfileBio = (statements: CicStatement[] | null | undefined): string =>
 /** Own the artwork draft and expose field actions while retaining edits across submission steps. */
 export function useArtworkSubmissionForm(
   agreement: SubmissionAgreement,
-  initialDraft?: MemesSubmissionInitialDraft
+  initialDraft?: MemesSubmissionInitialDraft,
+  restoredDraft?: RestoredArtworkDraft,
+  /** Terms the artist accepted when submitting, for an edit of that submission. */
+  initialAgreement?: SubmissionAgreement
 ) {
+  // Read once, like the rest of the initial state.
+  const [submittedAgreement] = useState(initialAgreement);
   const { connectedProfile } = useAuth();
   const isDraftInitialized = Boolean(initialDraft);
   const profileHandle = connectedProfile?.handle ?? "";
@@ -68,9 +77,11 @@ export function useArtworkSubmissionForm(
   const initialStateInput = useMemo<CreateInitialStateInput>(
     () => ({
       initialDraft,
+      restoredDraft,
       profileDefaults: profileIdentityDefaults,
+      initialAgreement: submittedAgreement,
     }),
-    [initialDraft, profileIdentityDefaults]
+    [initialDraft, profileIdentityDefaults, restoredDraft, submittedAgreement]
   );
 
   const [state, dispatch] = useReducer(
@@ -82,6 +93,12 @@ export function useArtworkSubmissionForm(
     state.acceptedAgreement?.waveId === agreement.waveId &&
     state.acceptedAgreement.terms === agreement.terms;
   const acceptedAgreement = agreements ? state.acceptedAgreement : null;
+  // The wave's terms are still the ones agreed to on submitting. Once they
+  // change, the artist accepts the new terms in this form instead.
+  const agreedWhenSubmitted =
+    agreements &&
+    submittedAgreement?.waveId === agreement.waveId &&
+    submittedAgreement.terms === agreement.terms;
 
   const formActions = useArtworkSubmissionFormActions({
     state,
@@ -112,7 +129,9 @@ export function useArtworkSubmissionForm(
       dispatch({ type: "SET_COLLABORATORS", payload: profiles }),
     []
   );
+  const draft = useMemo(() => getArtworkDraft(state), [state]);
   return {
+    draft,
     collaborators: state.collaborators ?? [],
     setCollaborators,
     proposalFrame: state.proposalFrame,
@@ -120,6 +139,7 @@ export function useArtworkSubmissionForm(
     currentStep: agreements ? state.currentStep : SubmissionStep.AGREEMENT,
     agreements,
     agreementReviewRequired: state.acceptedAgreement !== null && !agreements,
+    agreedWhenSubmitted,
     setAgreements: formActions.setAgreements,
     handleContinueFromTerms: formActions.handleContinueFromTerms,
     handleContinueFromArtwork: formActions.handleContinueFromArtwork,

@@ -3,14 +3,30 @@
 import React, { useContext, useState } from "react";
 import type { ApiDrop } from "@/generated/models/ApiDrop";
 import { motion, AnimatePresence } from "framer-motion";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { deleteDrop } from "@/services/api/signed-drop-writes";
 import { isSignedWriteCancelled } from "@/lib/device-signing/signing-decision";
 import { ReactQueryWrapperContext } from "@/components/react-query-wrapper/ReactQueryWrapper";
 import { AuthContext } from "@/components/auth/Auth";
 import { useMyStreamActions } from "@/contexts/wave/MyStreamContext";
-import { getToastErrorDetails } from "@/helpers/toast.helpers";
+import { isUserRejectedSigningError } from "@/helpers/wallet-error.helpers";
+import {
+  chainWriteDetails,
+  chainWriteFailure,
+} from "@/components/chain-waves/chainWavesErrorMessage";
+import { chainIdentityPointer } from "@/components/chain-waves/chainIdentityPointer";
+import {
+  invalidateChainEntryQueries,
+  useChainEntryWriters,
+} from "@/components/chain-waves/useChainEntryWriters";
+import { useWavesMoveWriteCheck } from "@/components/waves-move/WavesMoveScope";
+import { isEntryDrop } from "@/helpers/waves/entry-drop.helpers";
+import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { t } from "@/i18n/messages";
+import { ChainEntryPendingError } from "@/lib/chain-waves/entryWriters";
+import { inBlockWords } from "@/lib/chain-waves/inBlockWords";
 import Button from "@/components/utils/button/Button";
+import { useProfileActionSession } from "@/hooks/useProfileActionSession";
 
 interface WaveDropMobileMenuDeleteProps {
   readonly drop: ApiDrop;
@@ -22,32 +38,81 @@ const WaveDropMobileMenuDelete: React.FC<WaveDropMobileMenuDeleteProps> = ({
   onDropDeleted,
 }) => {
   const [isDeleteMode, setIsDeleteMode] = useState<boolean>(false);
-  const { requestAuth, setToast } = useContext(AuthContext);
+  const auth = useContext(AuthContext);
+  const { setToast } = auth;
+  const {
+    hasProfileSession: hasDeleteSession,
+    isSessionActive,
+    requestAuth,
+  } = useProfileActionSession(auth);
   const { invalidateDrops } = useContext(ReactQueryWrapperContext);
   const { processDropRemoved } = useMyStreamActions();
+  const queryClient = useQueryClient();
+  const locale = useBrowserLocale();
+  // On the 6529 Network an entry's delete is its author's withdrawal; the
+  // delete controls offer it to the author only. An entry the API still
+  // types as chat is an entry here too.
+  const chainEntries = useChainEntryWriters();
+  const writeCheck = useWavesMoveWriteCheck();
+  const chainWithdrawal = isEntryDrop(drop) ? chainEntries : null;
+  // The menu speaks of a withdrawal only once that is where it goes.
+  const withdrawCopy = chainWithdrawal !== null && writeCheck === "known";
   const [mutating, setMutating] = useState<boolean>(false);
   const deleteDropMutation = useMutation({
     mutationFn: async () =>
-      await deleteDrop({ dropId: drop.id, waveId: drop.wave.id }),
+      chainWithdrawal
+        ? await chainWithdrawal.withdrawEntry({ dropId: drop.id })
+        : await deleteDrop({ dropId: drop.id, waveId: drop.wave.id }),
     onSuccess: () => {
-      setToast({
-        message: "Drop deleted.",
-        type: "warning",
-      });
+      const done = t(
+        locale,
+        withdrawCopy
+          ? "waves.drop.actions.delete.entryWithdrawn"
+          : "waves.drop.actions.delete.dropDeleted"
+      );
+      // On the 6529 Network a block holds it; its block is final later.
+      setToast(
+        chainWithdrawal
+          ? {
+              title: done,
+              description: inBlockWords(locale).note,
+              type: "warning",
+            }
+          : { message: done, type: "warning" }
+      );
       invalidateDrops();
+      if (chainWithdrawal) {
+        void invalidateChainEntryQueries(queryClient, drop.wave.id).catch(
+          () => undefined
+        );
+      }
       processDropRemoved(drop.wave.id, drop.id);
       onDropDeleted();
     },
     onError: (error) => {
       // Cancelled at the signing prompt: nothing was sent.
-      if (isSignedWriteCancelled(error)) {
+      if (isSignedWriteCancelled(error) || isUserRejectedSigningError(error)) {
         return;
       }
+      // Sent, in no block yet: it may still land.
+      if (error instanceof ChainEntryPendingError) {
+        setToast({ message: error.message, type: "warning" });
+        return;
+      }
+      // The 6529 Network's reason in plain words, with no second line;
+      // 6529.io's own wording for its delete.
       setToast({
         type: "error",
-        title: "Couldn't delete this drop.",
-        description: "Please try again.",
-        details: getToastErrorDetails(error),
+        title: t(
+          locale,
+          withdrawCopy
+            ? "waves.drop.actions.delete.withdrawFailed"
+            : "waves.drop.actions.delete.dropFailed"
+        ),
+        description:
+          chainIdentityPointer(locale, error) ??
+          chainWriteFailure(locale, error, "Please try again.", "withdrawal"),
+        details: chainWriteDetails(error),
       });
     },
     onSettled: () => {
@@ -55,17 +120,41 @@ const WaveDropMobileMenuDelete: React.FC<WaveDropMobileMenuDeleteProps> = ({
     },
   });
   const onDelete = async () => {
-    if (mutating) {
+    if (!hasDeleteSession || mutating) {
       return;
     }
     setMutating(true);
-    const { success } = await requestAuth();
-    if (!success) {
+    // On the 6529 Network the withdrawal carries its own signature.
+    const { success } = chainWithdrawal
+      ? { success: true }
+      : await requestAuth();
+    if (!success || !isSessionActive()) {
       setMutating(false);
       return;
     }
-    await deleteDropMutation.mutateAsync();
+    try {
+      await deleteDropMutation.mutateAsync();
+    } catch {
+      // The mutation callbacks own the visible error state and reset loading.
+    }
   };
+  const deleteLabel = t(
+    locale,
+    withdrawCopy
+      ? "waves.drop.actions.delete.withdraw"
+      : "waves.drop.actions.delete.delete"
+  );
+  let confirmLabel = t(locale, "waves.drop.actions.delete.areYouSure");
+  if (mutating) {
+    confirmLabel = t(
+      locale,
+      withdrawCopy
+        ? "waves.drop.actions.delete.withdrawing"
+        : "waves.drop.actions.delete.deleting"
+    );
+  }
+
+  if (!hasDeleteSession) return null;
 
   return (
     <div className="tw-w-full tw-border-x-0 tw-border-b-0 tw-border-t tw-border-solid tw-border-iron-800">
@@ -96,7 +185,7 @@ const WaveDropMobileMenuDelete: React.FC<WaveDropMobileMenuDeleteProps> = ({
               />
             </svg>
             <span className="tw-text-base tw-font-semibold tw-text-red">
-              Delete
+              {deleteLabel}
             </span>
           </motion.button>
         ) : (
@@ -115,7 +204,7 @@ const WaveDropMobileMenuDelete: React.FC<WaveDropMobileMenuDeleteProps> = ({
               size="lg"
               fullWidth
             >
-              {mutating ? "Deleting..." : "Are you sure?"}
+              {confirmLabel}
             </Button>
             <Button
               onClick={() => setIsDeleteMode(false)}

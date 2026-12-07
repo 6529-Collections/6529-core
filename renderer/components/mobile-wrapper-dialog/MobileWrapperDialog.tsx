@@ -5,6 +5,7 @@ import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t } from "@/i18n/messages";
 import { Dialog, DialogPanel, TransitionChild } from "@headlessui/react";
 import clsx from "clsx";
+import { getMobileDialogContentClassNames } from "./mobileWrapperDialogContent";
 import {
   Fragment,
   useCallback,
@@ -16,28 +17,22 @@ import {
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import MobileWrapperDialogCloseButton from "./MobileWrapperDialogCloseButton";
 import MobileWrapperDialogHeader from "./MobileWrapperDialogHeader";
+import { useMobileDialogBrowserViewport } from "./useMobileDialogBrowserViewport";
 import { useMobileDialogDrag } from "./useMobileDialogDrag";
+import {
+  getMobileDialogContainerStyle,
+  getMobileDialogSurfaceStyle,
+} from "./mobileDialogSizing";
 import { useAndroidBackLayer } from "@/hooks/useAndroidBackLayer";
-
-// Browser chrome can resize the viewport slightly without opening a keyboard.
-const BROWSER_KEYBOARD_MIN_INSET = 100;
-
-const MOBILE_DIALOG_KEYBOARD_INSET =
-  "var(--mobile-wrapper-dialog-keyboard-inset, 0px)";
-const MOBILE_DIALOG_VIEWPORT_RESERVE =
-  "var(--mobile-wrapper-dialog-viewport-reserve, 4rem)";
-const NATIVE_KEYBOARD_LAYOUT_TRANSITION_DURATION =
-  "var(--native-keyboard-layout-transition-duration, 0ms)";
-// Animate layout offset with the surface height. A compositor transform can
-// outrun height layout on iOS, briefly pushing the sheet offscreen.
-const MOBILE_DIALOG_CONTAINER_STYLE: CSSProperties = {
-  bottom: MOBILE_DIALOG_KEYBOARD_INSET,
-  transition: `bottom ${NATIVE_KEYBOARD_LAYOUT_TRANSITION_DURATION} ease-out`,
-};
+import { useLayoutViewportLock } from "@/components/brain/my-stream/layout/LayoutContext";
+import { observeFocusedField } from "@/helpers/focused-field-visibility";
 
 type MobileWrapperDialogProps = {
   readonly id?: string | undefined;
+  readonly className?: string | undefined;
   readonly title?: string | undefined;
+  readonly eyebrow?: string | undefined;
+  readonly subtitle?: string | undefined;
   readonly ariaLabel?: string | undefined;
   readonly isOpen: boolean;
   readonly onClose: () => void;
@@ -51,11 +46,19 @@ type MobileWrapperDialogProps = {
   readonly noPadding?: boolean | undefined;
   readonly tall?: boolean | undefined;
   readonly fixedHeight?: boolean | undefined;
+  /** Start at half height and let the header grip expand to the usable viewport. */
+  readonly expandableHeight?: boolean | undefined;
+  /** Let an opted-in child own the dialog's single scrolling content area. */
+  readonly scrollableContent?: boolean | undefined;
   /** Also fit the software keyboard viewport in mobile browsers. */
   readonly fitVisualViewport?: boolean | undefined;
   /** Action-only sheets enter at their final position while the keyboard closes. */
   readonly avoidKeyboard?: boolean | undefined;
+  /** Coordinate an opted-in sheet with its surrounding keyboard motion. */
+  readonly keyboardTransitionEasing?: string | undefined;
   readonly tabletModal?: boolean | undefined;
+  /** Center the dialog at every viewport width and scroll its content when needed. */
+  readonly centered?: boolean | undefined;
   /** Keep opt-in desktop dialogs anchored while their content grows. */
   readonly desktopAlign?: "center" | "top" | undefined;
   readonly desktopTopOffset?: number | undefined;
@@ -70,18 +73,24 @@ type MobileWrapperDialogProps = {
   readonly mobileCloseButtonClassName?: string | undefined;
   readonly showDragHandle?: boolean | undefined;
   readonly enableDragToClose?: boolean | undefined;
+  /** Return false to restore the sheet after a swipe that needs confirmation. */
+  readonly onBeforeDragClose?: (() => boolean) | undefined;
   /**
    * Defaults to the shared in-sheet header close button. Disable only for an
    * intentional full-bleed surface that requires the shared floating control.
    */
   readonly showHeaderCloseButton?: boolean | undefined;
+  readonly showCloseButton?: boolean | undefined;
   readonly showHeaderDivider?: boolean | undefined;
   readonly headerCloseButtonClassName?: string | undefined;
   readonly surfaceClassName?: string | undefined;
   readonly titleClassName?: string | undefined;
   readonly focusTitleOnOpen?: boolean | undefined;
+  readonly initialFocusRef?: RefObject<HTMLElement | null> | undefined;
   readonly backLabel?: string | undefined;
   readonly closeLabel?: string | undefined;
+  /** Allow the dialog's backdrop to receive clicks outside its panel. */
+  readonly closeOnBackdropClick?: boolean | undefined;
   readonly dismissible?: boolean | undefined;
   /** Keep header geometry while disabling dismissal during an async action. */
   readonly busy?: boolean | undefined;
@@ -132,22 +141,30 @@ export function useRetainedDialogFocus(
   }, [dialog, enabled, open]);
 }
 
-function getSlideTransition(tabletModal?: boolean) {
+function getSlideTransition(
+  tabletModal: boolean | undefined,
+  centered: boolean
+) {
+  const offscreen = centered
+    ? "tw-translate-y-4 tw-opacity-0 motion-reduce:tw-translate-y-0 motion-reduce:tw-opacity-100"
+    : clsx(
+        "tw-translate-y-full motion-reduce:tw-translate-y-0 motion-reduce:tw-opacity-100",
+        tabletModal && "md:tw-translate-y-4 md:tw-opacity-0"
+      );
+  const onscreen = clsx(
+    "tw-translate-y-0",
+    centered && "tw-opacity-100",
+    tabletModal && "md:tw-opacity-100"
+  );
   return {
     enter:
       "tw-transform tw-transition-[transform,opacity] tw-duration-300 tw-ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:tw-transform-none motion-reduce:tw-transition-none",
-    enterFrom: clsx(
-      "tw-translate-y-full motion-reduce:tw-translate-y-0 motion-reduce:tw-opacity-100",
-      tabletModal && "md:tw-translate-y-4 md:tw-opacity-0"
-    ),
-    enterTo: clsx("tw-translate-y-0", tabletModal && "md:tw-opacity-100"),
+    enterFrom: offscreen,
+    enterTo: onscreen,
     leave:
       "tw-transform tw-transition-[transform,opacity] tw-duration-150 tw-ease-in motion-reduce:tw-transform-none motion-reduce:tw-transition-none",
-    leaveFrom: clsx("tw-translate-y-0", tabletModal && "md:tw-opacity-100"),
-    leaveTo: clsx(
-      "tw-translate-y-full motion-reduce:tw-translate-y-0 motion-reduce:tw-opacity-100",
-      tabletModal && "md:tw-translate-y-4 md:tw-opacity-0"
-    ),
+    leaveFrom: onscreen,
+    leaveTo: offscreen,
   };
 }
 
@@ -174,45 +191,31 @@ function getBottomPadding(
     : "calc(env(safe-area-inset-bottom,0px) + 1.5rem)";
 }
 
-function getDialogHeight({
-  tall,
-  isCapacitor,
-}: {
-  readonly tall?: boolean | undefined;
-  readonly isCapacitor: boolean;
-}): string {
-  const viewportHeight = "min(100vh, 100svh)";
-  const restingHeight =
-    tall && !isCapacitor
-      ? `calc(${viewportHeight} - 4rem)`
-      : `calc(${viewportHeight} - 10rem)`;
-  const keyboardAvailableHeight =
-    `max(0px, calc(${viewportHeight} - ${MOBILE_DIALOG_VIEWPORT_RESERVE} - ` +
-    `${MOBILE_DIALOG_KEYBOARD_INSET}))`;
-
-  return `min(var(--mobile-wrapper-dialog-resting-height, ${restingHeight}), var(--mobile-wrapper-dialog-available-height, ${keyboardAvailableHeight}))`;
-}
-
 function getBeforeLeaveProps(onBeforeLeave?: (() => void) | undefined) {
   return onBeforeLeave ? { beforeLeave: onBeforeLeave } : {};
 }
 
+/*
+ * The overlay, the panel and the floating close button stay mounted but hidden
+ * when their own leave ends. The Dialog still unmounts them with itself unless
+ * keepMounted. Headless UI (2.2.9) does not show an unmounted child again when
+ * the dialog reopens before its own leave has finished, which left a sheet
+ * reopened while closing without a panel.
+ */
 function MobileDialogOverlay({
   onBeforeLeave,
   onAfterLeave,
-  keepMounted,
 }: {
   readonly onBeforeLeave?: (() => void) | undefined;
-  readonly onAfterLeave: () => void;
-  readonly keepMounted: boolean;
+  readonly onAfterLeave?: (() => void) | undefined;
 }) {
   return (
     <TransitionChild
       as={Fragment}
-      unmount={!keepMounted}
+      unmount={false}
       {...getOverlayTransition()}
       {...getBeforeLeaveProps(onBeforeLeave)}
-      afterLeave={onAfterLeave}
+      {...(onAfterLeave ? { afterLeave: onAfterLeave } : {})}
     >
       <div className="tw-fixed tw-inset-0 tw-transform-gpu tw-bg-gray-700/60" />
     </TransitionChild>
@@ -220,23 +223,29 @@ function MobileDialogOverlay({
 }
 
 function getPanelClassNames({
+  centered,
   isIos,
   tabletModal,
   maxWidthClass,
   desktopAlign,
 }: {
+  readonly centered: boolean;
   readonly isIos: boolean;
   readonly tabletModal?: boolean | undefined;
   readonly maxWidthClass?: string | undefined;
   readonly desktopAlign: "center" | "top";
 }) {
   return clsx(
-    "tw-pointer-events-auto tw-relative tw-w-screen",
-    !tabletModal && "md:tw-max-w-screen-md",
+    "tw-pointer-events-auto tw-relative",
+    centered
+      ? ["tw-w-full", maxWidthClass ?? "tw-max-w-md"]
+      : ["tw-w-screen", !tabletModal && "md:tw-max-w-screen-md"],
     !isIos && "tw-transform-gpu",
     !isIos && "tw-will-change-transform",
-    tabletModal && ["md:tw-w-full", maxWidthClass ?? "md:tw-max-w-md"],
-    tabletModal &&
+    !centered &&
+      tabletModal && ["md:tw-w-full", maxWidthClass ?? "md:tw-max-w-md"],
+    !centered &&
+      tabletModal &&
       desktopAlign === "top" &&
       "md:tw-max-h-[calc(100vh-var(--mobile-wrapper-dialog-viewport-reserve))]"
   );
@@ -252,8 +261,12 @@ function getDragPanelClassNames(canDragToClose: boolean) {
 
 function getContainerClassNames(
   tabletModal: boolean | undefined,
-  desktopAlign: "center" | "top"
+  desktopAlign: "center" | "top",
+  centered: boolean
 ) {
+  if (centered) {
+    return "tw-pointer-events-none tw-fixed tw-inset-0 tw-flex tw-items-center tw-justify-center tw-px-3 tw-py-4 [--mobile-wrapper-dialog-keyboard-inset:var(--native-keyboard-inset-bottom,0px)] [--mobile-wrapper-dialog-viewport-reserve:2rem] sm:tw-p-6 sm:[--mobile-wrapper-dialog-viewport-reserve:3rem]";
+  }
   return clsx(
     "tw-pointer-events-none tw-fixed tw-inset-x-0 tw-flex tw-max-w-full tw-justify-center tw-pt-10 [--mobile-wrapper-dialog-keyboard-inset:var(--native-keyboard-inset-bottom,0px)]",
     tabletModal && [
@@ -266,55 +279,24 @@ function getContainerClassNames(
 }
 
 function getSurfaceClassNames({
+  centered,
   surfaceClassName,
   allowOverflow,
   tabletModal,
 }: {
+  readonly centered: boolean;
   readonly surfaceClassName?: string | undefined;
   readonly allowOverflow?: boolean | undefined;
   readonly tabletModal?: boolean | undefined;
 }) {
   return clsx(
-    "tw-flex tw-flex-col tw-rounded-t-2xl tw-ring-1 tw-ring-white/10 md:tw-shadow-2xl md:tw-shadow-black/60",
+    "tw-flex tw-flex-col tw-ring-1 tw-ring-white/10 md:tw-shadow-2xl md:tw-shadow-black/60",
+    centered ? "tw-rounded-xl" : "tw-rounded-t-2xl",
     surfaceClassName ?? "tw-bg-iron-950",
     allowOverflow
       ? "mobile-wrapper-dialog-overflow-surface tw-overflow-visible"
       : "tw-overflow-hidden",
     tabletModal && "md:tw-rounded-xl"
-  );
-}
-
-function getContentClassNames({
-  allowOverflow,
-  noPadding,
-  showScrollbar,
-  hasDragHandle,
-  tabletModal,
-}: {
-  readonly allowOverflow?: boolean | undefined;
-  readonly noPadding?: boolean | undefined;
-  readonly showScrollbar?: boolean | undefined;
-  readonly hasDragHandle: boolean;
-  readonly tabletModal?: boolean | undefined;
-}) {
-  let paddingClassName = "tw-py-0";
-  if (!noPadding) {
-    paddingClassName = clsx(
-      "tw-pb-6",
-      hasDragHandle ? "tw-pt-0" : "tw-pt-4",
-      hasDragHandle && tabletModal && "md:tw-pt-4"
-    );
-  }
-
-  return clsx(
-    "tw-flex tw-min-h-0 tw-flex-1 tw-scroll-py-3 tw-flex-col",
-    allowOverflow
-      ? "mobile-wrapper-dialog-overflow-content tw-overflow-visible"
-      : "tw-overflow-y-auto",
-    paddingClassName,
-    showScrollbar &&
-      !allowOverflow &&
-      "tw-scrollbar-thin tw-scrollbar-track-iron-800 tw-scrollbar-thumb-iron-500 desktop-hover:hover:tw-scrollbar-thumb-iron-300"
   );
 }
 
@@ -340,24 +322,6 @@ function getPanelStyle({
   };
 }
 
-function getSurfaceStyle({
-  dialogHeight,
-  fixedHeight,
-}: {
-  readonly dialogHeight: string;
-  readonly fixedHeight?: boolean | undefined;
-}): CSSProperties {
-  const dimension = fixedHeight ? "height" : "max-height";
-  const size = fixedHeight
-    ? { height: dialogHeight }
-    : { maxHeight: dialogHeight };
-
-  return {
-    ...size,
-    transition: `${dimension} ${NATIVE_KEYBOARD_LAYOUT_TRANSITION_DURATION} ease-out`,
-  };
-}
-
 function FloatingCloseButton({
   show,
   tabletModal,
@@ -378,8 +342,10 @@ function FloatingCloseButton({
   }
 
   return (
+    // Stays mounted but hidden after its leave; see MobileDialogOverlay.
     <TransitionChild
       as={Fragment}
+      unmount={false}
       enter="tw-duration-200 tw-ease-out motion-reduce:tw-transition-none"
       enterFrom="tw-opacity-0"
       enterTo="tw-opacity-100"
@@ -409,12 +375,31 @@ function FloatingCloseButton({
 function DragHandle({
   show,
   tabletModal,
+  onToggleHeight,
+  resizeLabel,
 }: {
   readonly show?: boolean | undefined;
   readonly tabletModal?: boolean | undefined;
+  readonly onToggleHeight?: (() => void) | undefined;
+  readonly resizeLabel?: string | undefined;
 }) {
   if (!show) {
     return null;
+  }
+
+  const gripClassName = "tw-h-1 tw-w-10 tw-rounded-full tw-bg-iron-700";
+  if (onToggleHeight) {
+    return (
+      <button
+        type="button"
+        data-mobile-dialog-resize-handle
+        aria-label={resizeLabel}
+        onClick={onToggleHeight}
+        className="tw-mx-auto tw-flex tw-h-6 tw-w-14 tw-items-center tw-justify-center tw-rounded-md tw-border-0 tw-bg-transparent tw-p-0 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400"
+      >
+        <span className={gripClassName} />
+      </button>
+    );
   }
 
   return (
@@ -425,14 +410,17 @@ function DragHandle({
         tabletModal && "md:tw-hidden"
       )}
     >
-      <div className="tw-h-1 tw-w-10 tw-rounded-full tw-bg-iron-700" />
+      <div className={gripClassName} />
     </div>
   );
 }
 
 export default function MobileWrapperDialog({
   id,
+  className,
   title,
+  eyebrow,
+  subtitle,
   ariaLabel,
   isOpen,
   onClose,
@@ -444,9 +432,13 @@ export default function MobileWrapperDialog({
   noPadding,
   tall,
   fixedHeight,
-  fitVisualViewport = false,
+  expandableHeight = false,
+  scrollableContent = true,
+  fitVisualViewport = true,
   avoidKeyboard = true,
+  keyboardTransitionEasing,
   tabletModal,
+  centered = false,
   desktopAlign = "center",
   desktopTopOffset = 14,
   showScrollbar,
@@ -460,15 +452,19 @@ export default function MobileWrapperDialog({
   mobileCloseButtonClassName,
   showDragHandle,
   enableDragToClose,
+  onBeforeDragClose,
   showHeaderCloseButton = true,
+  showCloseButton = true,
   showHeaderDivider,
   headerCloseButtonClassName,
   surfaceClassName,
   footer,
   titleClassName,
   focusTitleOnOpen = false,
+  initialFocusRef,
   backLabel,
   closeLabel,
+  closeOnBackdropClick = false,
   dismissible = true,
   busy = false,
   preserveFocusOnEscape = false,
@@ -477,14 +473,34 @@ export default function MobileWrapperDialog({
 }: MobileWrapperDialogProps) {
   const locale = useBrowserLocale();
   const { isCapacitor, isIos } = useCapacitor();
+  useLayoutViewportLock(isOpen && isCapacitor);
+  const trackFocusedField = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!isOpen || !element) return;
+      return observeFocusedField(element, {
+        observeContentResize: true,
+      }).disconnect;
+    },
+    [isOpen]
+  );
   const isMobileLayoutViewport = useIsMobileLayoutViewport();
   const isTouchDevice = useIsTouchDevice();
   const titleRef = useRef<HTMLElement>(null);
+  const dialogInitialFocusRef =
+    initialFocusRef ?? (focusTitleOnOpen ? titleRef : undefined);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [dialogMount, setDialogMount] = useState<HTMLSpanElement | null>(null);
   const resolvedBackLabel = backLabel ?? t(locale, "common.back");
   const resolvedCloseLabel = closeLabel ?? t(locale, "common.close");
   const canDismiss = dismissible && !busy;
+  const canResize =
+    expandableHeight && canDismiss && (enableDragToClose ?? true);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const expand = useCallback(() => setIsExpanded(true), []);
+  const toggleHeight = () => setIsExpanded((expanded) => !expanded);
+  const resizeLabel = isExpanded
+    ? "common.collapseSheet"
+    : "common.expandSheet";
   const {
     canDragToClose,
     dragOffset,
@@ -494,19 +510,17 @@ export default function MobileWrapperDialog({
     isDragging,
   } = useMobileDialogDrag({
     dismissible: canDismiss,
-    enableDragToClose,
+    enableDragToClose: !centered && (enableDragToClose ?? true),
     tabletModal,
     onClose,
+    onBeforeDragClose,
+    onExpand: canResize && !isExpanded ? expand : undefined,
     onAfterLeave,
   });
 
   const bottomPadding = getBottomPadding(noPadding, footer);
-  const dialogHeight = getDialogHeight({
-    tall,
-    isCapacitor,
-  });
-
   const panelClassNames = getPanelClassNames({
+    centered,
     isIos,
     tabletModal,
     maxWidthClass,
@@ -514,35 +528,47 @@ export default function MobileWrapperDialog({
   });
   const dragPanelClassNames = getDragPanelClassNames(canDragToClose);
   const hasDragHandle =
-    showDragHandle ?? (dismissible && (enableDragToClose ?? true));
-  const showTouchDragHandle = hasDragHandle && isTouchDevice;
-  const containerClassNames = getContainerClassNames(tabletModal, desktopAlign);
-  const slideTransition = getSlideTransition(tabletModal);
+    !centered &&
+    (showDragHandle ?? (dismissible && (enableDragToClose ?? true)));
+  const shouldShowDragHandle = hasDragHandle && (isTouchDevice || canResize);
+  const containerClassNames = getContainerClassNames(
+    tabletModal,
+    desktopAlign,
+    centered
+  );
+  const slideTransition = getSlideTransition(tabletModal, centered);
   const panelStyle = getPanelStyle({
     canDragToClose,
-    dragOffset,
+    dragOffset: Math.max(0, dragOffset),
     isDragging,
   });
   const surfaceClassNames = getSurfaceClassNames({
+    centered,
     surfaceClassName,
     allowOverflow,
     tabletModal,
   });
-  const contentClassNames = getContentClassNames({
+  const contentClassNames = getMobileDialogContentClassNames({
     allowOverflow,
     noPadding,
     showScrollbar,
-    hasDragHandle: showTouchDragHandle,
+    hasDragHandle: shouldShowDragHandle,
     tabletModal,
+    scrollableContent,
   });
-  const surfaceStyle = getSurfaceStyle({
-    dialogHeight,
+  const surfaceStyle = getMobileDialogSurfaceStyle({
+    tall: centered || tall === true,
+    isCapacitor,
     fixedHeight,
+    keyboardTransitionEasing,
+    resize: canResize ? { isExpanded, dragOffset, isDragging } : undefined,
   });
   const showDesktopHeaderCloseButton =
-    dismissible && !!tabletModal && !showHeaderCloseButton;
-  const showFloatingCloseButton = dismissible && !showHeaderCloseButton;
-  const showInlineHeaderCloseButton = dismissible && !!showHeaderCloseButton;
+    dismissible && showCloseButton && !!tabletModal && !showHeaderCloseButton;
+  const showFloatingCloseButton =
+    dismissible && showCloseButton && !showHeaderCloseButton;
+  const showInlineHeaderCloseButton =
+    dismissible && showCloseButton && !!showHeaderCloseButton;
   const shouldHideOnDesktopHover =
     hideOnDesktopHover && !isMobileLayoutViewport && !isTouchDevice;
   const dialogOpen = isOpen && dialogMount !== null;
@@ -551,66 +577,12 @@ export default function MobileWrapperDialog({
   });
   useRetainedDialogFocus(keepMounted, dialogOpen, dialogRef);
 
-  const fitBrowserViewport = useCallback(
-    (container: HTMLDivElement | null) => {
-      const viewport = globalThis.visualViewport;
-      if (
-        !avoidKeyboard ||
-        !fitVisualViewport ||
-        isCapacitor ||
-        !container ||
-        !viewport
-      ) {
-        return;
-      }
-      // Native shells already own this inset. Browsers expose their keyboard
-      // avoidance through the visual viewport instead of native plugin events.
-      const updateInset = () => {
-        const isZoomed = viewport.scale > 1;
-        const inset = isZoomed
-          ? 0
-          : Math.max(
-              0,
-              globalThis.innerHeight - viewport.height - viewport.offsetTop
-            );
-        if (isZoomed) {
-          container.style.removeProperty(
-            "--mobile-wrapper-dialog-available-height"
-          );
-        } else {
-          container.style.setProperty(
-            "--mobile-wrapper-dialog-available-height",
-            `max(0px, calc(${viewport.height}px - ${MOBILE_DIALOG_VIEWPORT_RESERVE}))`
-          );
-        }
-        container.style.setProperty(
-          "--mobile-wrapper-dialog-keyboard-inset",
-          `${inset}px`
-        );
-        container.dataset["mobileDialogKeyboardVisible"] = String(
-          inset > BROWSER_KEYBOARD_MIN_INSET
-        );
-      };
-      updateInset();
-      viewport.addEventListener("resize", updateInset);
-      viewport.addEventListener("scroll", updateInset, { passive: true });
-      return () => {
-        viewport.removeEventListener("resize", updateInset);
-        viewport.removeEventListener("scroll", updateInset);
-        container.style.removeProperty(
-          "--mobile-wrapper-dialog-keyboard-inset"
-        );
-        container.style.removeProperty(
-          "--mobile-wrapper-dialog-available-height"
-        );
-        delete container.dataset["mobileDialogKeyboardVisible"];
-      };
-    },
-    [avoidKeyboard, fitVisualViewport, isCapacitor]
+  const fitBrowserViewport = useMobileDialogBrowserViewport(
+    avoidKeyboard && fitVisualViewport && !isCapacitor
   );
 
   useEffect(() => {
-    if (!dialogOpen || !focusTitleOnOpen) {
+    if (!dialogOpen || !focusTitleOnOpen || initialFocusRef) {
       return;
     }
 
@@ -619,7 +591,7 @@ export default function MobileWrapperDialog({
     });
 
     return () => globalThis.cancelAnimationFrame(frame);
-  }, [focusTitleOnOpen, dialogOpen, title]);
+  }, [focusTitleOnOpen, initialFocusRef, dialogOpen, title]);
 
   if (shouldHideOnDesktopHover) {
     return null;
@@ -637,7 +609,12 @@ export default function MobileWrapperDialog({
         as="div"
         open={dialogOpen}
         unmount={!keepMounted}
-        className={clsx("tailwind-scope tw-absolute", zIndexClassName)}
+        className={clsx(
+          "tailwind-scope",
+          centered ? "tw-fixed tw-inset-0" : "tw-absolute",
+          zIndexClassName,
+          className
+        )}
         onClose={handleClose}
         onKeyDown={(event) => {
           // Headless UI blurs focus before calling onClose for Escape. Keep
@@ -655,45 +632,83 @@ export default function MobileWrapperDialog({
           }
         }}
         aria-label={ariaLabel}
-        {...(focusTitleOnOpen ? { initialFocus: titleRef } : {})}
+        onFocusCapture={(event) => {
+          // Touch dialogs default to container focus. Only an explicit content
+          // target opts back into field focus for a user-opened composer.
+          if (
+            !dialogOpen ||
+            !initialFocusRef ||
+            event.target !== event.currentTarget
+          )
+            return;
+          const container = event.currentTarget;
+          // Let the dialog finish its touch-device fallback focus first.
+          queueMicrotask(() => {
+            const target = initialFocusRef.current;
+            if (
+              container.isConnected &&
+              document.activeElement === container &&
+              target &&
+              container.contains(target)
+            ) {
+              target.focus({ preventScroll: true });
+            }
+          });
+        }}
+        {...(dialogInitialFocusRef
+          ? { initialFocus: dialogInitialFocusRef }
+          : {})}
       >
         <MobileDialogOverlay
-          onBeforeLeave={onBeforeLeave}
-          onAfterLeave={handleAfterLeave}
-          keepMounted={keepMounted}
+          onBeforeLeave={centered ? undefined : onBeforeLeave}
+          onAfterLeave={centered ? undefined : handleAfterLeave}
         />
 
         <div
           className="tw-fixed tw-inset-0"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleClose();
-          }}
+          onClick={
+            closeOnBackdropClick
+              ? undefined
+              : (event) => {
+                  event.stopPropagation();
+                  handleClose();
+                }
+          }
         >
           <div
-            className="tw-absolute tw-inset-0 tw-overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+            className={clsx(
+              "tw-absolute tw-inset-0 tw-overflow-hidden",
+              closeOnBackdropClick && "tw-pointer-events-none"
+            )}
+            onClick={
+              closeOnBackdropClick ? undefined : (e) => e.stopPropagation()
+            }
           >
             <div
               ref={fitVisualViewport ? fitBrowserViewport : undefined}
               className={containerClassNames}
-              style={
-                {
-                  ...MOBILE_DIALOG_CONTAINER_STYLE,
-                  "--mobile-wrapper-dialog-top-offset": `${desktopTopOffset}vh`,
-                  ...(!avoidKeyboard && {
-                    "--mobile-wrapper-dialog-keyboard-inset": "0px",
-                  }),
-                } as CSSProperties
-              }
+              style={getMobileDialogContainerStyle({
+                keyboardTransitionEasing,
+                desktopTopOffset,
+                canResize,
+                avoidKeyboard,
+              })}
             >
+              {/* Stays mounted but hidden after its leave; see MobileDialogOverlay. */}
               <TransitionChild
                 as={Fragment}
-                unmount={!keepMounted}
+                unmount={false}
                 {...slideTransition}
+                {...(centered
+                  ? {
+                      ...getBeforeLeaveProps(onBeforeLeave),
+                      afterLeave: handleAfterLeave,
+                    }
+                  : {})}
               >
                 <div className={panelClassNames}>
                   <DialogPanel
+                    data-testid={centered ? "centered-dialog-panel" : undefined}
                     className={dragPanelClassNames}
                     style={panelStyle}
                     onClick={(e) => e.stopPropagation()}
@@ -706,8 +721,16 @@ export default function MobileWrapperDialog({
                       closeLabel={resolvedCloseLabel}
                       disabled={busy}
                     />
-                    <div className={surfaceClassNames} style={surfaceStyle}>
+                    <div
+                      className={clsx(
+                        surfaceClassNames,
+                        canResize && "motion-reduce:!tw-transition-none"
+                      )}
+                      style={surfaceStyle}
+                    >
                       <div
+                        ref={trackFocusedField}
+                        data-keyboard-scroll-container
                         className={contentClassNames}
                         style={{
                           paddingBottom: bottomPadding,
@@ -723,11 +746,19 @@ export default function MobileWrapperDialog({
                           }
                         >
                           <DragHandle
-                            show={showTouchDragHandle}
+                            show={shouldShowDragHandle}
                             tabletModal={tabletModal}
+                            onToggleHeight={
+                              canResize ? toggleHeight : undefined
+                            }
+                            resizeLabel={
+                              canResize ? t(locale, resizeLabel) : undefined
+                            }
                           />
                           <MobileWrapperDialogHeader
                             title={title}
+                            eyebrow={eyebrow}
+                            subtitle={subtitle}
                             showDesktopCloseButton={
                               showDesktopHeaderCloseButton
                             }

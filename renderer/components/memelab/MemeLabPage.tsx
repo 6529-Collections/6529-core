@@ -17,6 +17,7 @@ import {
 } from "@/components/the-memes/MemePageSkeleton";
 import { MEME_FOCUS } from "@/components/the-memes/MemeShared";
 import CommonDropdown from "@/components/utils/select/dropdown/CommonDropdown";
+import DropdownToolbar from "@/components/utils/select/dropdown/DropdownToolbar";
 import CommonTabs from "@/components/utils/select/tabs/CommonTabs";
 import ProfileCollectedReturnLink from "@/components/user/collected/ProfileCollectedReturnLink";
 import { apiUrl } from "@/services/api/api-endpoints";
@@ -24,7 +25,8 @@ import { MEMELAB_CONTRACT, MEMES_CONTRACT } from "@/constants/constants";
 import { useTitle } from "@/contexts/TitleContext";
 import type { DBResponse } from "@/entities/IDBResponse";
 import type { LabExtendedData, LabNFT, NFT, NFTHistory } from "@/entities/INFT";
-import type { Transaction } from "@/entities/ITransaction";
+import type { ApiTransaction } from "@/generated/models/ApiTransaction";
+import type { ApiTransactionPage } from "@/generated/models/ApiTransactionPage";
 import { areEqualAddresses } from "@/helpers/Helpers";
 import {
   getProfileCollectedReturnContext,
@@ -35,6 +37,11 @@ import useCapacitor from "@/hooks/useCapacitor";
 import { DEFAULT_LOCALE, type SupportedLocale } from "@/i18n/locales";
 import { t } from "@/i18n/messages";
 import { fetchAllPages, fetchUrl } from "@/services/6529api";
+import {
+  toMemeLabExtendedData,
+  toMemeLabNft,
+} from "@/services/api/meme-lab-card";
+import { fetchMemeLabs } from "@/services/api/meme-labs";
 import { ArrowLeftIcon } from "@heroicons/react/20/solid";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -93,7 +100,7 @@ export default function MemeLabPageComponent({
   const [nftMeta, setNftMeta] = useState<LabExtendedData>();
   const [nftLoading, setNftLoading] = useState(true);
   const [nftBalance, setNftBalance] = useState<number>(0);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [transactions, setTransactions] = useState<ApiTransaction[]>([]);
   const [marketRefreshVersion, setMarketRefreshVersion] = useState(0);
 
   const [userLoaded, setUserLoaded] = useState(false);
@@ -131,7 +138,7 @@ export default function MemeLabPageComponent({
     [hasUserTransactions, locale]
   );
   const routeFocus = getMemeLabRouteFocus(activeTab, activeHistoryTab);
-  const isLoadingNft = nftLoading && (!nft || !nftMeta);
+  const isLoadingNft = nftLoading && !nft;
 
   useEffect(() => {
     setTitle(getMemeLabBrowserTitle({ nft, nftId, routeFocus, locale }));
@@ -194,63 +201,35 @@ export default function MemeLabPageComponent({
       setOriginalMemesState([]);
     };
 
-    const getSingleMeta = (
-      response: DBResponse<LabExtendedData>
-    ): LabExtendedData | undefined => {
-      const nftMetas = response.data;
-      if (Array.isArray(nftMetas) && nftMetas.length === 1) {
-        return nftMetas[0];
-      }
-      console.warn(
-        `Expected exactly 1 meta for id ${nftId}, got ${
-          Array.isArray(nftMetas) ? nftMetas.length : 0
-        }`
-      );
-      return undefined;
-    };
-
     const loadNft = async () => {
       try {
-        const metaResponse = await fetchUrl<DBResponse<LabExtendedData>>(
-          apiUrl(`/api/lab_extended_data?id=${nftId}`),
+        const id = Number(nftId);
+        const response = await fetchMemeLabs(
+          {
+            id,
+            include_stats: true,
+            include_metadata: true,
+            include_market_data: true,
+          },
           { signal }
         );
         if (cancelled) {
           return;
         }
 
-        const meta = getSingleMeta(metaResponse);
-        if (!meta) {
-          resetNftState();
-          return;
-        }
-
-        setNftMeta(meta);
-
-        const nftResponse = await fetchUrl<DBResponse<LabNFT>>(
-          apiUrl(`/api/nfts_memelab?id=${nftId}`),
-          { signal }
-        );
-        if (cancelled) {
-          return;
-        }
-
-        const fetchedNft: LabNFT | undefined =
-          Array.isArray(nftResponse.data) && nftResponse.data.length === 1
-            ? nftResponse.data[0]
+        const card =
+          Array.isArray(response.data) && response.data.length === 1
+            ? response.data[0]
             : undefined;
 
-        if (!fetchedNft) {
-          console.warn(
-            `Expected exactly 1 NFT for id ${nftId}, got ${
-              nftResponse.data?.length ?? 0
-            }`
-          );
+        if (card?.id !== id) {
+          console.warn(`Unexpected Meme Lab response for card ${nftId}`);
           resetNftState();
           return;
         }
 
-        setNft(fetchedNft);
+        setNft(toMemeLabNft(card));
+        setNftMeta(toMemeLabExtendedData(card));
         setNftLoading(false);
       } catch (error) {
         if (cancelled || isAbortError(error)) {
@@ -321,20 +300,20 @@ export default function MemeLabPageComponent({
     const { signal } = abortController;
 
     if (wallets.length > 0 && nftId) {
-      fetchUrl(
+      fetchUrl<ApiTransactionPage>(
         apiUrl(
           `/api/transactions_memelab?wallet=${wallets.join(",")}&id=${nftId}`
         ),
         { signal }
       )
-        .then((response: DBResponse<Transaction>) => {
+        .then((response) => {
           if (cancelled) {
             return;
           }
           setTransactions(response.data);
           let countIn = 0;
           let countOut = 0;
-          response.data.forEach((d: Transaction) => {
+          response.data.forEach((d) => {
             if (wallets.some((w) => areEqualAddresses(w, d.from_address))) {
               countOut += d.token_count;
             }
@@ -511,15 +490,20 @@ export default function MemeLabPageComponent({
           aria-labelledby="meme-lab-card-activity-heading"
           className="tw-scroll-mt-24"
         >
-          <div className="tw-mb-4 tw-flex tw-flex-col tw-items-stretch tw-justify-between tw-gap-3 md:tw-flex-row md:tw-items-center">
+          <div className="tw-mb-4 tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-3">
             <h3
               id="meme-lab-card-activity-heading"
-              className="tw-mb-0 tw-text-base tw-font-semibold tw-text-iron-200 sm:tw-text-lg md:tw-text-base md:tw-leading-6 md:tw-text-iron-100"
+              className="tw-m-0 tw-text-base tw-font-semibold tw-text-iron-200 sm:tw-text-lg md:tw-text-base md:tw-leading-6 md:tw-text-iron-100"
             >
               {t(locale, "memeLab.detail.tabs.cardActivity")}
             </h3>
-            <div className="tw-w-full tw-shrink-0 md:tw-w-72">
+            <DropdownToolbar
+              variant="regular"
+              className="tw-w-fit tw-max-w-full tw-shrink-0"
+            >
               <CommonDropdown
+                variant="regular"
+                presentation="toolbar"
                 items={getActivityTypeItems(locale)}
                 activeItem={activityTypeFilter}
                 filterLabel={t(
@@ -530,7 +514,7 @@ export default function MemeLabPageComponent({
                   setActivityTypeFilter(filter);
                 }}
               />
-            </div>
+            </DropdownToolbar>
           </div>
           <NftMarketActivity
             contract={MEMELAB_CONTRACT}
@@ -581,17 +565,19 @@ export default function MemeLabPageComponent({
                 </Link>
               </div>
             </div>
-            {nftMeta && nft ? (
+            {nft ? (
               <div className="tw-flex tw-min-w-0 tw-items-center tw-justify-between tw-gap-x-4 tw-gap-y-3 md:tw-flex-wrap md:tw-justify-start">
-                <div className="tw-order-2 tw-flex tw-shrink-0 tw-justify-end md:tw-order-1">
-                  <NftNavigation
-                    nftId={nft.id}
-                    path="/meme-lab"
-                    startIndex={1}
-                    endIndex={nftMeta.collection_size}
-                    params={searchParams}
-                  />
-                </div>
+                {nftMeta && (
+                  <div className="tw-order-2 tw-flex tw-shrink-0 tw-justify-end md:tw-order-1">
+                    <NftNavigation
+                      nftId={nft.id}
+                      path="/meme-lab"
+                      startIndex={1}
+                      endIndex={nftMeta.collection_size}
+                      params={searchParams}
+                    />
+                  </div>
+                )}
                 <div className="tw-order-1 tw-min-w-0 tw-flex-1 md:tw-order-2">
                   <h1
                     className="tw-m-0 tw-flex tw-min-w-0 tw-flex-wrap tw-items-baseline tw-gap-y-1 md:tw-flex-nowrap"
@@ -636,7 +622,7 @@ export default function MemeLabPageComponent({
           </div>
         </header>
         {isLoadingNft && <MemePageSkeleton />}
-        {nftMeta && nft && (
+        {nft && (
           <>
             <MemeLabStaticHeader
               nft={nft}

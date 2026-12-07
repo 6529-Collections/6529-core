@@ -3,6 +3,8 @@ import displayTimeZoneMessages from "@/i18n/messages/displayTimeZone.de-DE.json"
 import shareDropsImageMessages from "@/i18n/messages/shareDropsImage.de-DE.json";
 import delegationTapGuideMessages from "@/i18n/messages/delegationTapGuide.de-DE.json";
 import networkTdhConsolidationMessages from "@/i18n/messages/networkTdhConsolidation.de-DE.json";
+import identityMoveMessages from "@/i18n/messages/identityMove.de-DE.json";
+import safeCollectingNetworkMessages from "@/i18n/messages/safeCollectingNetwork.de-DE.json";
 import { DE_DE_DROP_METADATA_MESSAGES } from "@/i18n/messages/drop-metadata";
 import { DE_SUBMISSION_DISCOVERY_MESSAGES } from "@/i18n/messages/submission-discovery";
 import { DE_DE_DROP_REQUIREMENT_MESSAGES } from "@/i18n/messages/drop-requirements";
@@ -30,7 +32,11 @@ import profileCmsStudioMessages from "@/i18n/messages/profileCmsStudio.de-DE.jso
 const RETRY_LABEL = "Erneut versuchen";
 
 export const DE_DE_MESSAGES = {
+  "rep.categories.validation.unavailable":
+    "Dieser Kategoriename ist nicht verfügbar. Versuche es mit einem anderen Namen.",
   "waves.drops.searchModal.result.emoji": "Emoji {shortcode}",
+  "waves.discovery.activeSubmissions.one": "{count} aktive Einreichung",
+  "waves.discovery.activeSubmissions.other": "{count} aktive Einreichungen",
   "waves.historyGap.load": "Weitere Nachrichten laden",
   "waves.historyGap.loaded": "Weitere Nachrichten geladen",
   "waves.historyGap.loading": "Weitere Nachrichten werden geladen…",
@@ -38,6 +44,10 @@ export const DE_DE_MESSAGES = {
     "Nachrichten konnten nicht geladen werden. Erneut versuchen",
 
   "waves.myVotes.sort": "Sortieren nach",
+  "waves.myVotes.select": "Auswählen",
+  "waves.myVotes.yourVotesInCredit": "Deine Stimmen in {credit}",
+  "waves.myVotes.maxRating": "{label} {value}",
+  "waves.myVotes.doneSelecting": "Fertig",
   "waves.myVotes.sort.voteAmount": "Deine Stimmenzahl",
   "waves.myVotes.sort.leaderboard": "Ranglistenposition",
   "waves.myVotes.sort.lastVoted": "Zuletzt abgestimmt",
@@ -49,6 +59,8 @@ export const DE_DE_MESSAGES = {
   ...shareDropsImageMessages,
   ...delegationTapGuideMessages,
   ...networkTdhConsolidationMessages,
+  ...identityMoveMessages,
+  ...safeCollectingNetworkMessages,
   ...DE_SUBMISSION_DISCOVERY_MESSAGES,
   ...DE_DE_DROP_REQUIREMENT_MESSAGES,
   ...DE_DE_DROP_METADATA_MESSAGES,
@@ -267,6 +279,57 @@ export const DE_DE_MESSAGES = {
   "media.video.captions": "Untertitel",
   "media.video.download": "Medien herunterladen",
   "media.video.downloading": "Medien werden heruntergeladen",
+  "media.saveOrShare": "Speichern oder teilen",
+  "media.saveOrShareNamed": "Speichern oder teilen: {name}",
+  "media.close": "Medien schließen",
+  "media.cancelDownload": "Download abbrechen",
+  "media.downloadComplete": "Download abgeschlossen",
+  "media.downloadDone": "Fertig",
+  "media.dismissDownloadComplete": "Download-Hinweis schließen",
+  "media.downloadFile": "Herunterladen: Datei",
+  "media.downloadingFile": "Datei wird heruntergeladen",
+  "media.downloadingProgress": "Download läuft: {percentage} %",
+  "media.openInNewTab": "In neuem Tab öffnen",
+  "nextgen.token.resolutionLoading": "{resolution} wird geladen…",
+  "nextgen.token.resolutionComingSoon": "{resolution} folgt bald",
+  "nextgen.token.comingSoon": "Folgt bald",
+  "nextgen.token.openResolutionInNewTab":
+    "In neuem Tab öffnen: {resolution}-Bild",
+  "waves.voteInsights.downloadError":
+    "Wähler konnten nicht heruntergeladen werden.",
+  "waves.voteInsights.downloadErrorDescription": "Bitte versuche es erneut.",
+  "media.download": "Herunterladen",
+  "media.downloading": "Wird heruntergeladen",
+  "media.saveOrShareMedia": "Medien speichern oder teilen",
+  "saveToDevice.share": "Teilen",
+  "saveToDevice.shareNamed": "Teilen: {name}",
+  "saveToDevice.shareMedia": "Medien teilen",
+  "saveToDevice.downloadNamed": "Herunterladen: {name}",
+  "saveToDevice.savedToGallery": "In deiner Galerie gespeichert.",
+  "saveToDevice.savedToDownloads": "In Downloads gespeichert.",
+  "saveToDevice.failed":
+    "Speichern auf deinem Telefon fehlgeschlagen. Versuche es erneut oder nutze Teilen.",
+  "saveToDevice.denied":
+    "Ohne Speicherzugriff kann nichts gespeichert werden. Erlaube ihn in den Einstellungen deines Telefons und versuche es erneut.",
+  "saveToDevice.sharePage": "Seite teilen",
+  "saveToDevice.shareAllPages": "Alle Seiten teilen",
+  "saveToDevice.shareResolution": "Teilen: {resolution}-Bild",
+  "saveToDevice.shareTokenImage": "Teilen: Token-Bild",
+  "saveToDevice.shareTokenImageOptions": "Optionen zum Teilen des Token-Bilds",
+  "saveToDevice.shareAllVoters": "Teilen: alle Wähler als CSV",
+  "leaderboard.downloadPage": "Seite herunterladen",
+  "leaderboard.downloadAllPages": "Alle Seiten herunterladen",
+  "nextgen.token.downloadResolution": "Herunterladen: {resolution}-Bild",
+  "nextgen.token.downloadImage": "Herunterladen: Token-Bild",
+  "nextgen.token.downloadImageOptions":
+    "Optionen zum Herunterladen des Token-Bilds",
+  "nextgen.token.saveOrShareOptions": "Optionen zum Speichern oder Teilen",
+  "leaderboard.saveOrSharePage": "Seite speichern oder teilen",
+  "leaderboard.saveOrShareAllPages": "Alle Seiten speichern oder teilen",
+  "nextgen.token.saveOrShareResolution":
+    "Speichern oder teilen: {resolution}-Bild",
+  "waves.voteInsights.saveOrShareAllVoters":
+    "Speichern oder teilen: alle Wähler als CSV",
   "media.video.exitFullscreen": "Vollbild beenden",
   "media.video.fullscreen": "Vollbild",
   "media.video.mute": "Video stummschalten",
@@ -905,7 +968,6 @@ export const DE_DE_MESSAGES = {
     "Aktuelle Zielgruppe nicht verfügbar",
   "waves.create.groups.members.view": "Mitglieder anzeigen",
   "waves.create.groups.members.previewDraft": "Treffer ansehen",
-  "waves.create.groups.members.dialogTitle": "{role}: {group}",
   "waves.create.groups.members.dynamicDescription":
     "Diese Live-Vorschau basiert auf aktuellen Profil-, Reputations- und Besitzdaten. Die Mitgliedschaft kann sich ändern.",
   "waves.create.groups.members.criteriaSummary":
@@ -1316,6 +1378,25 @@ export const DE_DE_MESSAGES = {
   "desktop.profiles.saveError": "Deine Profile konnten nicht gespeichert werden. Versuche es vor dem Beenden erneut, um deine Änderungen zu behalten.",
   "desktop.profiles.saveRetrying": "Profile werden erneut gespeichert…",
   "desktop.profiles.retry": "Erneut versuchen",
+  "e2ee.list.pinned": "Angeheftet",
+  "e2ee.list.pinnedChat": "{title}, angehefteter Chat",
+  "e2ee.list.pinChat": "{title} oben anheften",
+  "e2ee.list.pinDragInstructions":
+    "Drücke die Leertaste, um diesen Chat aufzunehmen. Verschiebe ihn mit den Pfeiltasten und drücke die Leertaste zum Ablegen oder die Esc-Taste zum Abbrechen.",
+  "e2ee.list.pinDragStarted": "Angehefteten Chat aufgenommen.",
+  "e2ee.list.pinDragPosition": "Position {position}.",
+  "e2ee.list.pinDragCancelled": "Sortierung abgebrochen.",
+  "e2ee.list.pinOrderSaved": "Reihenfolge der angehefteten Chats gespeichert.",
+  "e2ee.list.pinOrderError":
+    "Die Reihenfolge der angehefteten Chats konnte nicht gespeichert werden. Versuche es erneut.",
+  "e2ee.info.pin": "Oben anheften",
+  "e2ee.info.unpin": "Anheftung aufheben",
+  "e2ee.info.pinSyncHelp":
+    "Angeheftete Chats werden privat mit deinen anderen vertrauenswürdigen Geräten synchronisiert.",
+  "e2ee.info.pinLocalHelp":
+    "Angeheftete Chats bleiben auf diesem Gerät, bis die verschlüsselte Synchronisierung verfügbar ist.",
+  "e2ee.info.pinFailed":
+    "Die Anheftung konnte nicht geändert werden. Versuch es erneut.",
   "e2ee.message.taskChecked": "Markierte Aufgabe",
   "e2ee.message.taskUnchecked": "Nicht markierte Aufgabe",
   "e2ee.message.imageLink": "Bildlink",

@@ -7,14 +7,19 @@ import { mapDelegationLogs } from "./delegation-logs";
 
 const a = "0x1000000000000000000000000000000000000001";
 const b = "0x2000000000000000000000000000000000000002";
-function log(name: string, values: unknown[], index: number): Log {
+function log(
+  name: string,
+  values: unknown[],
+  index: number,
+  blockNumber = 100,
+): Log {
   const encoded = DELEGATIONS_IFACE.encodeEventLog(
     DELEGATIONS_IFACE.getEvent(name)!,
     values,
   );
   return {
     ...encoded,
-    blockNumber: 100,
+    blockNumber,
     index,
     transactionHash: "Safe-or-batch",
     address: "unused",
@@ -94,6 +99,27 @@ it("keeps consolidation logs ordered and stamps actual block seconds, failing cl
     mapDelegationLogs(logs, async () => NaN, warn),
     /Missing timestamp/,
   );
+});
+
+it("reads timestamps only for in-scope consolidations", async () => {
+  const result = await mapDelegationLogs(
+    [
+      log("RegisterDelegation", [a, MEMES_CONTRACT, b, 999, true, 0], 2),
+      log("RevokeDelegation", [b, MEMES_CONTRACT, a, 999], 1, 101),
+      log("RegisterDelegation", [a, MEMES_CONTRACT, b, 2, true, 0], 0, 102),
+    ],
+    async (block) => {
+      assert.equal(block, 100);
+      return timestamp();
+    },
+    warn,
+    (event) => event.wallet1 === a,
+  );
+  assert.deepEqual(
+    result.consolidations.map((event) => event.log_index),
+    [2],
+  );
+  assert.deepEqual(result.registrationLogs, []);
 });
 
 it("retains oversized token entries for later live-state matching without emitting them", async () => {

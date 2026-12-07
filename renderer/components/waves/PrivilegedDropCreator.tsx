@@ -1,5 +1,10 @@
 import { isAuthResolving } from "@/components/auth/authResolution";
+import {
+  getAuthSessionRole,
+  isProxyRoleAuthSession,
+} from "@/components/auth/auth-session-scope";
 import type { ApiWave } from "@/generated/models/ApiWave";
+import { useWavesWritesPaused } from "@/hooks/useWavesMovePhase";
 import type { ApiDrop } from "@/generated/models/ApiDrop";
 import {
   ActiveDropAction,
@@ -12,7 +17,7 @@ import { ChatRestriction, useDropPrivileges } from "@/hooks/useDropPriviledges";
 import { usePublicProfileModerationStatus } from "@/hooks/content-moderation/usePublicProfileModerationStatus";
 import { useWaveEligibility } from "@/contexts/wave/WaveEligibilityContext";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, type ReactNode } from "react";
 import { useAuth } from "../auth/Auth";
 import { useSeizeConnectContext } from "../auth/SeizeConnectContext";
 import { shouldShowUserSetUpProfileCta } from "../user/utils/set-up-profile/UserSetUpProfileCta";
@@ -26,7 +31,9 @@ import {
 
 export { DropMode } from "./dropComposer.types";
 
-interface PrivilegedDropCreatorProps {
+export interface PrivilegedDropCreatorProps {
+  readonly autoFocus?: boolean | undefined;
+  readonly onAutoFocusRoot?: ((root: HTMLElement | null) => void) | undefined;
   readonly activeDrop: ActiveDropState | null;
   readonly onCancelReplyQuote: () => void;
   readonly onReplyTargetUnavailable?: (() => void) | undefined;
@@ -56,9 +63,15 @@ interface PrivilegedDropCreatorProps {
   readonly identityPickerPlacement?: IdentityPickerPlacement | undefined;
   readonly forceStandardDropComposer?: boolean | undefined;
   readonly focusOnInitialActiveDrop?: boolean | undefined;
+  readonly stableReplyPreviewLayout?: boolean | undefined;
   readonly initialMarkdown?: string | null | undefined;
   readonly initialMarkdownKey?: string | null | undefined;
+  readonly renderRestriction?:
+    | ((restriction: ReactNode) => ReactNode)
+    | undefined;
 }
+
+const renderInlineRestriction = (restriction: ReactNode) => restriction;
 
 function getProfileModerationPlaceholder({
   profileId,
@@ -118,8 +131,12 @@ export default function PrivilegedDropCreator({
   identityPickerPlacement = "modal",
   forceStandardDropComposer = false,
   focusOnInitialActiveDrop = false,
+  stableReplyPreviewLayout,
+  autoFocus = false,
+  onAutoFocusRoot,
   initialMarkdown = null,
   initialMarkdownKey = null,
+  renderRestriction = renderInlineRestriction,
 }: PrivilegedDropCreatorProps) {
   const queryClient = useQueryClient();
   const { connectedProfile, activeProfileProxy, fetchingProfile } = useAuth();
@@ -158,11 +175,20 @@ export default function PrivilegedDropCreator({
     wave.chat,
     activeDrop
   );
+  // Entries move to the 6529 Network: from the freeze the composer says so
+  // instead of opening for an entry, until entries open there.
+  const entriesPausedForMove = useWavesWritesPaused("entries");
   const competition = presentationCompetition(wave);
   const { submissionRestriction, chatRestriction } = useDropPrivileges({
     isLoggedIn: hasProfile || isProfileLoadingForWallet,
     needsProfile: shouldOfferProfileSetup,
-    isProxy: !!activeProfileProxy,
+    // A proxy-role token without a listed received proxy still can't post.
+    isProxy:
+      !!activeProfileProxy ||
+      isProxyRoleAuthSession({
+        authRole: getAuthSessionRole(),
+        profileId: connectedProfile?.id,
+      }),
     canChat,
     canDrop: wave.participation.authenticated_user_eligible,
     chatDisabled: !wave.chat.enabled,
@@ -175,6 +201,7 @@ export default function PrivilegedDropCreator({
     identityDropsCount: competition
       ? (competition.your_active_entries_count ?? null)
       : wave.metrics.your_participation_drops_count,
+    submissionsPaused: entriesPausedForMove,
     onSlowModeCooldownExpired: refreshWaveAfterSlowModeExpires,
   });
   const blockingChatRestriction =
@@ -187,7 +214,7 @@ export default function PrivilegedDropCreator({
   }, [chatRestriction, updateEligibility, wave.id]);
 
   if (isAuthResolving(connectionState) || isProfileLoadingForWallet) {
-    return <DropPlaceholder type="profile-check" />;
+    return renderRestriction(<DropPlaceholder type="profile-check" />);
   }
 
   const profileModerationPlaceholder = getProfileModerationPlaceholder({
@@ -196,11 +223,11 @@ export default function PrivilegedDropCreator({
     isSuspended: profileModerationStatus.isSuspended,
   });
   if (profileModerationPlaceholder !== null) {
-    return profileModerationPlaceholder;
+    return renderRestriction(profileModerationPlaceholder);
   }
 
   if (submissionRestriction !== null && blockingChatRestriction !== null) {
-    return (
+    return renderRestriction(
       <DropPlaceholder
         type="both"
         chatRestriction={blockingChatRestriction}
@@ -212,7 +239,7 @@ export default function PrivilegedDropCreator({
   }
 
   if (fixedDropMode === DropMode.CHAT && blockingChatRestriction !== null) {
-    return (
+    return renderRestriction(
       <DropPlaceholder
         type="chat"
         chatRestriction={blockingChatRestriction}
@@ -226,7 +253,7 @@ export default function PrivilegedDropCreator({
     fixedDropMode === DropMode.PARTICIPATION &&
     submissionRestriction !== null
   ) {
-    return (
+    return renderRestriction(
       <DropPlaceholder
         type="submission"
         submissionRestriction={submissionRestriction}
@@ -262,6 +289,9 @@ export default function PrivilegedDropCreator({
       identityPickerPlacement={identityPickerPlacement}
       forceStandardDropComposer={forceStandardDropComposer}
       focusOnInitialActiveDrop={focusOnInitialActiveDrop}
+      stableReplyPreviewLayout={stableReplyPreviewLayout}
+      autoFocus={autoFocus}
+      onAutoFocusRoot={onAutoFocusRoot}
       initialMarkdown={initialMarkdown}
       initialMarkdownKey={initialMarkdownKey}
     />

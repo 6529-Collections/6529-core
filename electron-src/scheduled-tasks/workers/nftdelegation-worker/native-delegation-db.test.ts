@@ -5,6 +5,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DataSource } from "typeorm";
+import type { ethers } from "ethers";
+import { DELEGATIONS_IFACE } from "../../../../shared/abis/delegations";
+import { MEMES_CONTRACT } from "../../../../shared/abis/memes";
 import {
   Consolidation,
   Delegation,
@@ -57,7 +60,9 @@ const syncNativeDelegations = (
   });
 import { DelegationStateReader } from "./delegation-registration-expiry";
 import { retryReplayTransaction } from "./replay-transaction";
+import { repairStagedDelegationsAtFreeze } from "./delegation-freeze-repair";
 import {
+  DELEGATION_ALL_ADDRESS,
   DELEGATION_CONTRACT,
   NATIVE_DELEGATION_INDEX_VERSION,
 } from "../../../../electron-constants";
@@ -209,6 +214,268 @@ describe("native delegation persistence and resumable atomic replay", () => {
       rmSync(temporaryDirectory, { recursive: true, force: true });
       temporaryDirectory = undefined;
     }
+  });
+
+  it("repairs a later checkpoint with shared historical windows and shuffled logs", async () => {
+    const [a, b, c, d, e, f] = ["11", "22", "33", "44", "55", "66"].map(
+      (byte) => "0x" + byte.repeat(20),
+    );
+    const old = DELEGATION_CONTRACT.deploy_block + 1;
+    const freeze = old + 4;
+    const tip = freeze + 4;
+    const timestamp = (block: number) => block * 12;
+    const hash = (block: number) => "block-" + block;
+    let logIndex = 0;
+    const event = (
+      name: string,
+      blockNumber: number,
+      from: string,
+      to: string,
+      useCase: number,
+      collection = DELEGATION_ALL_ADDRESS,
+    ) =>
+      ({
+        ...DELEGATIONS_IFACE.encodeEventLog(DELEGATIONS_IFACE.getEvent(name)!, [
+          from,
+          collection,
+          to,
+          useCase,
+          ...(name.startsWith("Register") ? [true, 0] : []),
+        ]),
+        blockNumber,
+        index: logIndex++,
+      }) as unknown as ethers.Log;
+    const logs = [
+      event("RegisterDelegation", old, a, a, 997),
+      event("RegisterDelegation", old, c, d, 999),
+      event("RegisterDelegation", old, e, f, 999),
+      event("RegisterDelegation", old + 1, d, c, 999),
+      event("RegisterDelegation", old + 1, f, e, 999),
+      event("RevokeDelegation", old + 2, c, d, 999),
+      event("RegisterDelegation", old + 2, e, c, 999),
+      event("RegisterDelegation", old + 3, c, d, 999, MEMES_CONTRACT),
+      event("RegisterDelegation", freeze + 1, a, b, 999),
+      event("RegisterDelegation", freeze + 2, b, a, 999),
+      event("RevokeDelegation", freeze + 3, a, a, 997),
+      event("RevokeDelegation", freeze + 3, c, d, 999, MEMES_CONTRACT),
+      event("RevokeDelegation", tip, e, f, 999),
+    ];
+    const ranges: [number, number][] = [];
+    let currentTipHash = hash(tip);
+    const provider = {
+      getBlockNumber: async () => tip + 5_000,
+      send: async (method: string, params: unknown[]) => {
+        assert.equal(method, "eth_getBlockByNumber");
+        const block = Number(params[0]);
+        return { hash: block === tip ? currentTipHash : hash(block) };
+      },
+      getBlock: async (block: number) =>
+        ({
+          number: block,
+          timestamp: timestamp(block),
+          hash: hash(block),
+        }) as ethers.Block,
+      getLogs: async (filter: ethers.Filter) => {
+        const from = Number(filter.fromBlock);
+        const to = Number(filter.toBlock);
+        ranges.push([from, to]);
+        return logs
+          .slice()
+          .reverse()
+          .filter(
+            (log) =>
+              from <= log.blockNumber &&
+              log.blockNumber <= to &&
+              (filter.topics ?? []).every(
+                (topic, i) =>
+                  topic === null ||
+                  (Array.isArray(topic)
+                    ? topic.includes(log.topics[i])
+                    : topic === log.topics[i]),
+              ),
+          );
+      },
+    };
+    const slots = [
+      {
+        from: a,
+        to: a,
+        useCase: 997,
+        first: old,
+        last: freeze,
+        collection: DELEGATION_ALL_ADDRESS,
+      },
+      {
+        from: c,
+        to: d,
+        useCase: 999,
+        first: old,
+        last: old + 1,
+        collection: DELEGATION_ALL_ADDRESS,
+      },
+      {
+        from: d,
+        to: c,
+        useCase: 999,
+        first: old + 1,
+        last: freeze,
+        collection: DELEGATION_ALL_ADDRESS,
+      },
+      {
+        from: c,
+        to: d,
+        useCase: 999,
+        first: old + 3,
+        last: freeze,
+        collection: MEMES_CONTRACT,
+      },
+      {
+        from: e,
+        to: f,
+        useCase: 999,
+        first: old,
+        last: freeze,
+        collection: DELEGATION_ALL_ADDRESS,
+      },
+      {
+        from: f,
+        to: e,
+        useCase: 999,
+        first: old + 1,
+        last: freeze,
+        collection: DELEGATION_ALL_ADDRESS,
+      },
+    ];
+    const activeSlots = (
+      query: Parameters<DelegationStateReader["readDelegates"]>[0],
+    ) =>
+      slots.filter(
+        (slot) =>
+          slot.from === query.delegator &&
+          slot.useCase === query.useCase &&
+          slot.collection === query.collection &&
+          slot.first <= query.block &&
+          query.block <= slot.last,
+      );
+    const reader: DelegationStateReader = {
+      readDelegates: async (query) => activeSlots(query).map((slot) => slot.to),
+      readEntry: async (query, delegate) => {
+        const slot = activeSlots(query).find((entry) => entry.to === delegate);
+        assert.ok(slot, "RPC can only read an active slot");
+        return {
+          delegator: slot.from,
+          delegate: slot.to,
+          allTokens: true,
+          registeredAt: BigInt(timestamp(slot.first)),
+          expiry: 123n,
+          tokenId: 0n,
+        };
+      },
+    };
+    const live = db.getRepository(NFTDelegationBlock);
+    await live.save({
+      id: 1,
+      block: tip,
+      timestamp: timestamp(tip),
+      block_hash: hash(tip),
+      index_version: NATIVE_DELEGATION_INDEX_VERSION,
+    });
+    await db
+      .getRepository(Consolidation)
+      .save({ wallet1: a, wallet2: b, confirmed: true, block: freeze + 2 });
+    const sync = (repairReader: DelegationStateReader) =>
+      syncWithConfirmations(
+        db,
+        provider,
+        reader,
+        async () => assert.fail("must not scan beyond the freeze"),
+        () => {},
+        undefined,
+        {
+          freeze: {
+            block: freeze,
+            repair: (start) =>
+              repairStagedDelegationsAtFreeze(
+                db,
+                provider,
+                repairReader,
+                start,
+                freeze,
+                2,
+              ),
+          },
+        },
+      );
+    await assert.rejects(
+      sync({
+        ...reader,
+        readEntry: async () => {
+          throw new Error("historical state unavailable");
+        },
+      }),
+      /historical state unavailable/,
+    );
+    assert.equal(await getLatestNFTDBlock(db), tip);
+    assert.equal(
+      await db.getRepository(Consolidation).countBy({ wallet1: a, wallet2: b }),
+      1,
+    );
+    currentTipHash = "reorganized";
+    await assert.rejects(
+      sync(reader),
+      /Ethereum changed during delegation freeze repair/,
+    );
+    assert.equal(await getLatestNFTDBlock(db), tip);
+    currentTipHash = hash(tip);
+    ranges.length = 0;
+    assert.deepEqual(await sync(reader), { block: freeze, upgrade: false });
+    assert.deepEqual(ranges, [
+      [freeze + 1, freeze + 2],
+      [freeze + 3, tip],
+      [old, old],
+      [old, old + 1],
+      [old + 2, old + 3],
+      [freeze, freeze],
+    ]);
+    assert.equal(await getLatestNFTDBlock(db), freeze);
+    assert.equal(
+      await db.getRepository(Consolidation).countBy({ wallet1: a, wallet2: b }),
+      0,
+    );
+    const pairs = db.getRepository(Consolidation);
+    assert.equal(
+      (await pairs.findOneByOrFail({ wallet1: d, wallet2: c, confirmed: true }))
+        .block,
+      old + 3,
+    );
+    assert.equal(
+      (await pairs.findOneByOrFail({ wallet1: e, wallet2: f, confirmed: true }))
+        .block,
+      old + 1,
+    );
+    assert.equal(await pairs.countBy({ wallet1: e, wallet2: c }), 0);
+    const restored = await db
+      .getRepository(NativeDelegationRegistration)
+      .findOneByOrFail({ from_address: a, use_case: 997 });
+    assert.equal(restored.block, old);
+    assert.equal(restored.expiry, 123);
+    assert.equal(
+      await db
+        .getRepository(Delegation)
+        .countBy({ from_address: a, block: old }),
+      1,
+    );
+    assert.deepEqual((await getPendingTdhConsolidations(db.manager))?.wallets, [
+      a,
+      b,
+      c,
+      d,
+      e,
+      f,
+    ]);
+    ranges.length = 0;
+    await sync(reader);
+    assert.deepEqual(ranges, []);
   });
 
   async function openCompetingConnection() {

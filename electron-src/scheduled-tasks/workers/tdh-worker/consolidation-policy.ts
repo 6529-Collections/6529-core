@@ -1,12 +1,21 @@
+import {
+  loadChainWalletGroups,
+  type ChainTdhSource,
+} from "./chain-wallet-groups";
+
 export interface ConsolidationSettingsRequest {
   readonly url: string;
   readonly headers: Record<string, string>;
+  readonly chain?: ChainTdhSource;
+  readonly chainConfigurationError?: string;
 }
 export interface ConsolidationPolicy {
   readonly activationTimestamp: number;
   readonly maxWallets: number;
   readonly ungatedMaxWallets: number;
   readonly key: string;
+  readonly chainWalletGroups?: ReadonlyMap<string, readonly string[]>;
+  readonly chainSnapshotHeight?: number;
 }
 
 export function parseConsolidationPolicy(
@@ -60,9 +69,12 @@ export function parseConsolidationPolicy(
 /** One fresh snapshot per calculation, with no production-date fallback. */
 export async function loadConsolidationPolicy(
   request: ConsolidationSettingsRequest | undefined,
+  onChainSnapshotStart?: () => void,
 ): Promise<ConsolidationPolicy> {
   if (!request)
     throw new Error("Selected backend settings request is not configured");
+  if (request.chainConfigurationError)
+    throw new Error(request.chainConfigurationError);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
@@ -72,7 +84,16 @@ export async function loadConsolidationPolicy(
     });
     if (!response.ok)
       throw new Error(`Backend settings request failed (${response.status})`);
-    return parseConsolidationPolicy(await response.json(), request.url);
+    const policy = parseConsolidationPolicy(await response.json(), request.url);
+    if (!request.chain) return policy;
+    onChainSnapshotStart?.();
+    const chain = await loadChainWalletGroups(request.chain, policy.maxWallets);
+    return {
+      ...policy,
+      key: `${policy.key}:6529-chain:${request.chain.network}:${chain.height}:${chain.root}`,
+      chainWalletGroups: chain.walletGroups,
+      chainSnapshotHeight: chain.height,
+    };
   } finally {
     clearTimeout(timeout);
   }

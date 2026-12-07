@@ -6,18 +6,15 @@ import { QueryKey } from "@/components/react-query-wrapper/ReactQueryWrapper";
 import GroupCardConfigs from "@/components/groups/page/list/card/GroupCardConfigs";
 import GroupCardVoteAll from "@/components/groups/page/list/card/vote-all/GroupCardVoteAll";
 import Button from "@/components/utils/button/Button";
-import type { ApiGroup } from "@/generated/models/ApiGroup";
-import type { ApiGroupFull } from "@/generated/models/ApiGroupFull";
 import { ApiRateMatter } from "@/generated/models/ApiRateMatter";
 import { getGroupCriteriaSummary } from "@/helpers/groups/group-criteria-summary";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { useIdentityEditingPaused } from "@/hooks/useIdentityMovePhase";
 import { t } from "@/i18n/messages";
-import { commonApiFetch } from "@/services/api/common-api";
+import { fetchGroupById } from "@/services/api/groups-api";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-
-type InspectableGroup = ApiGroupFull & Pick<Partial<ApiGroup>, "is_hidden">;
 
 const INSPECTION_SURFACE_CLASSES =
   "tw-mt-3 tw-rounded-xl tw-border tw-border-solid tw-border-white/5 tw-bg-iron-950 tw-p-4 sm:tw-p-5 lg:tw-p-6";
@@ -40,6 +37,7 @@ export default function CommunityMembersGroupDetails({
 }) {
   const locale = useBrowserLocale();
   const { connectedProfile } = useAuth();
+  const identityEditingPaused = useIdentityEditingPaused();
   const [activeRateSelection, setActiveRateSelection] = useState<{
     readonly groupId: string;
     readonly matter: GroupCardRateMatter | null;
@@ -66,12 +64,9 @@ export default function CommunityMembersGroupDetails({
     data: group,
     isLoading,
     isError,
-  } = useQuery<InspectableGroup>({
+  } = useQuery({
     queryKey: [QueryKey.GROUP, groupId, { viewerIdentityKey }],
-    queryFn: async () =>
-      await commonApiFetch<InspectableGroup>({
-        endpoint: `groups/${encodeURIComponent(groupId)}`,
-      }),
+    queryFn: () => fetchGroupById(groupId),
   });
   const closeButton = (
     <Button
@@ -111,7 +106,7 @@ export default function CommunityMembersGroupDetails({
     group.name.trim().length === 0 ||
     typeof group.id !== "string" ||
     group.id.trim().length === 0 ||
-    group.is_hidden === true ||
+    ("is_hidden" in group && group.is_hidden === true) ||
     group.is_direct_message === true ||
     group.visible === false
   ) {
@@ -136,37 +131,34 @@ export default function CommunityMembersGroupDetails({
     );
   }
 
-  const groupName = group.name.trim();
   const criteriaSummary = getGroupCriteriaSummary({
     group: group.group,
     locale,
   });
   const hasActiveCriteria =
     criteriaSummary.status === "available" && criteriaSummary.text !== null;
-  const showBulkRateActions =
+  const canBulkRate =
     hasActiveCriteria &&
     Boolean(connectedProfile?.handle) &&
     (!group.is_private || viewerIdentityKey !== null);
+  const showBulkRateActions = canBulkRate && !identityEditingPaused;
 
   return (
     <section
-      aria-labelledby="selected-group-name"
+      aria-label={t(locale, "network.groupInspection.selectedGroup")}
       className={INSPECTION_SURFACE_CLASSES}
     >
       <div className="tw-flex tw-items-start tw-justify-between tw-gap-3">
         <div className="tw-min-w-0 tw-flex-1">
-          <p className="tw-mb-1 tw-mt-0 tw-text-xs tw-font-medium tw-leading-4 tw-text-iron-400">
-            {t(locale, "network.groupInspection.selectedGroup")}
-          </p>
-          <h2
-            id="selected-group-name"
-            className="tw-m-0 tw-break-words !tw-text-base !tw-font-semibold !tw-leading-5 !tw-text-iron-100 sm:!tw-text-lg sm:!tw-leading-6"
-          >
-            {groupName}
-          </h2>
+          <GroupCardConfigs group={group} quiet />
         </div>
         {closeButton}
       </div>
+      {canBulkRate && identityEditingPaused ? (
+        <p className="tw-mb-0 tw-mt-4 tw-text-sm tw-leading-5 tw-text-iron-400">
+          {t(locale, "identityMove.paused")}
+        </p>
+      ) : null}
       {showBulkRateActions && activeRateMatter === null ? (
         <div
           role="group"
@@ -215,9 +207,6 @@ export default function CommunityMembersGroupDetails({
           />
         </div>
       ) : null}
-      <div className="tw-mt-5 tw-border-x-0 tw-border-b-0 tw-border-t tw-border-solid tw-border-white/5 tw-pt-4">
-        <GroupCardConfigs group={group} quiet />
-      </div>
     </section>
   );
 }

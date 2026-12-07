@@ -5,6 +5,12 @@ import type { ApiDrop } from "@/generated/models/ApiDrop";
 import { ApiDropType } from "@/generated/models/ApiDropType";
 import { DropVoteState } from "./types";
 import { Time } from "@/helpers/time";
+import { useWavesWritesPaused } from "@/hooks/useWavesMovePhase";
+import { canReplyFromSession } from "@/helpers/waves/drop-reply-eligibility";
+import {
+  isEntryDrop,
+  isEntryKnownOutOfRunning,
+} from "@/helpers/waves/entry-drop.helpers";
 
 interface DropInteractionRules {
   canShowVote: boolean; // determines if voting UI should be visible
@@ -24,7 +30,14 @@ interface DropInteractionRules {
  * @returns Object containing boolean flags for different interaction possibilities
  */
 export function useDropInteractionRules(drop: ApiDrop): DropInteractionRules {
-  const { connectedProfile, activeProfileProxy } = useAuth();
+  const auth = useAuth();
+  const { connectedProfile } = auth;
+  const hasProfileSession = canReplyFromSession(auth);
+  const votesPaused = useWavesWritesPaused("votes");
+  const entriesPaused = useWavesWritesPaused("entries");
+  // Deleting someone else's entry is moderation, which stays closed from the
+  // freeze until it opens on the 6529 Network.
+  const entryModerationPaused = useWavesWritesPaused();
 
   // Check if this is a winner drop
   const isWinner = drop.drop_type === ApiDropType.Winner;
@@ -32,13 +45,13 @@ export function useDropInteractionRules(drop: ApiDrop): DropInteractionRules {
 
   // Determine vote state in order of precedence
   const getVoteState = (): DropVoteState => {
-    if (!connectedProfile) {
+    if (!connectedProfile || !auth.isAuthenticated || auth.fetchingProfile) {
       return DropVoteState.NOT_LOGGED_IN;
     }
-    if (!connectedProfile.handle) {
+    if (!connectedProfile.handle?.trim()) {
       return DropVoteState.NO_PROFILE;
     }
-    if (activeProfileProxy) {
+    if (!hasProfileSession) {
       return DropVoteState.PROXY;
     }
 
@@ -80,6 +93,12 @@ export function useDropInteractionRules(drop: ApiDrop): DropInteractionRules {
       return DropVoteState.CANT_VOTE;
     }
 
+    // Votes on entries move to the 6529 Network: shown, but not changeable
+    // here. Ratings of chat drops stay on this site.
+    if (votesPaused && drop.drop_type !== ApiDropType.Chat) {
+      return DropVoteState.PAUSED;
+    }
+
     if (!drop.context_profile_context?.max_rating) {
       return DropVoteState.NO_CREDIT;
     }
@@ -91,8 +110,7 @@ export function useDropInteractionRules(drop: ApiDrop): DropInteractionRules {
 
   // Base rules that apply to all interactions
   const baseRules =
-    !!connectedProfile?.handle && // must have profile
-    !activeProfileProxy && // must not be using proxy
+    hasProfileSession && // must have an authenticated own-profile session
     !drop.id.startsWith("temp-"); // must not be temporary drop
 
   // Rules for showing vote UI - show only if none of these states are active
@@ -121,10 +139,31 @@ export function useDropInteractionRules(drop: ApiDrop): DropInteractionRules {
   // Waves with open replies let posters and admins remove replies.
   const canDeleteAsReplyModerator =
     !!drop.reply_to && drop.wave.authenticated_user_can_delete_replies === true;
+  // Deleting an entry withdraws or disqualifies it, which moves to the 6529
+  // Network with the other entry changes. Chat drops stay deletable. An entry
+  // the API still types as chat, before its decision is read, is an entry.
+  const isEntry = isEntryDrop(drop);
+  const isEntryDeletePaused = entriesPaused && isEntry;
+  // On the 6529 Network an author withdraws their own entry while it is in
+  // the running; a winner stays, and so does an entry the page's decision
+  // lookup gives any status but active.
+  const isChainWithdrawal = isEntry && entryModerationPaused;
+  const canDeleteEntryOrDrop = isChainWithdrawal
+    ? isAuthor &&
+      drop.drop_type !== ApiDropType.Winner &&
+      !isEntryKnownOutOfRunning(drop)
+    : isAuthor || canDeleteAsAdmin || canDeleteAsReplyModerator;
   // Delete rules
+  // A post with a poll can't be deleted here once its wave moves: the poll
+  // footer says why.
+  const isPollDeletePaused = entryModerationPaused && !!drop.poll;
   const canDelete =
-    baseRules && (isAuthor || canDeleteAsAdmin || canDeleteAsReplyModerator);
-  const canSetPinnedDrop = baseRules && isAdmin;
+    baseRules &&
+    !isEntryDeletePaused &&
+    !isPollDeletePaused &&
+    canDeleteEntryOrDrop;
+  // The pinned drop is a wave setting, closed with the others.
+  const canSetPinnedDrop = baseRules && isAdmin && !entryModerationPaused;
 
   // Check if voting has ended by comparing current time with voting period end time
   const now = Time.currentMillis();
