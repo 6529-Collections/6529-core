@@ -118,7 +118,7 @@ With `CORE_TDH_6529_CHAIN_ENABLED=true`, each TDH run reads the latest
 finalized 6529 Chain height and root from the gateway and fetches identity pages
 pinned to that snapshot. TDH uses those wallet groups for the full calculation.
 The TDH card shows **Fetching 6529 Chain snapshot** and then reports
-**6529 Chain snapshot used: block {height}** below the completed Ethereum TDH
+**6529 Chain Snapshot Used: Block {height}** below the completed Ethereum TDH
 block. A failed or invalid snapshot defers the run and preserves prior results.
 
 Live and Test enable the snapshot fetch by default and use the same 6529 Chain
