@@ -53,6 +53,7 @@ function fakeTimers() {
 interface FakeWindow extends SecretWindow {
   readonly webContents: { readonly mainFrame: { url: string } };
   visible: boolean;
+  minimized: boolean;
   destroyed: boolean;
   readonly protection: boolean[];
 }
@@ -62,9 +63,11 @@ function fakeWindow(): FakeWindow {
   const window: FakeWindow = {
     webContents: { mainFrame: { url: `http://localhost:${PORT}/core/core-wallets` } },
     visible: true,
+    minimized: false,
     destroyed: false,
     protection,
     isDestroyed: () => window.destroyed,
+    isMinimized: () => window.minimized,
     isVisible: () => window.visible,
     setContentProtection: (enable) => {
       protection.push(enable);
@@ -260,6 +263,7 @@ describe("screen-capture protection for revealed secrets", () => {
     assert.deepEqual(window.protection, []);
     const linux: SecretWindow = {
       isDestroyed: () => false,
+      isMinimized: () => false,
       isVisible: () => true,
       setContentProtection: () => {
         throw new Error("not supported");
@@ -268,6 +272,55 @@ describe("screen-capture protection for revealed secrets", () => {
     assert.doesNotThrow(() => {
       createSecretWindowProtection(() => linux, 500, clock.timers).hold();
     });
+  });
+
+  it("stays on while the window is minimized or hidden, until it is shown again and has had time to draw", () => {
+    for (const away of ["minimized", "hidden"] as const) {
+      const window = fakeWindow();
+      const clock = fakeTimers();
+      const protection = createSecretWindowProtection(() => window, 500, clock.timers);
+      const leave = (gone: boolean) => {
+        if (away === "minimized") window.minimized = gone;
+        else window.visible = !gone;
+      };
+      protection.hold();
+      leave(true);
+      protection.release();
+      clock.runAll();
+      assert.deepEqual(window.protection, [true], `${away}: still on`);
+      assert.equal(clock.pending(), 0);
+      leave(false);
+      protection.windowShown();
+      assert.equal(clock.pending(), 1, `${away}: the delay starts when the window is shown`);
+      clock.runAll();
+      assert.deepEqual(window.protection, [true, false], `${away}: off after the delay`);
+      protection.windowShown();
+      assert.equal(clock.pending(), 0, `${away}: nothing left to turn off`);
+    }
+  });
+
+  it("restarts the delay when the window comes back during it, and a new secret cancels a deferred turn-off", () => {
+    const window = fakeWindow();
+    const clock = fakeTimers();
+    const protection = createSecretWindowProtection(() => window, 500, clock.timers);
+    protection.hold();
+    protection.release();
+    window.minimized = true;
+    window.minimized = false;
+    protection.windowShown();
+    assert.equal(clock.pending(), 1, "one countdown, restarted");
+    clock.runAll();
+    assert.deepEqual(window.protection, [true, false]);
+
+    protection.hold();
+    window.minimized = true;
+    protection.release();
+    clock.runAll();
+    protection.hold();
+    window.minimized = false;
+    protection.windowShown();
+    assert.equal(clock.pending(), 0, "a secret is on screen again");
+    assert.deepEqual(window.protection, [true, false, true, true]);
   });
 });
 
@@ -468,6 +521,15 @@ describe("index.ts wiring", () => {
       indexSource,
       /mw\.webContents\.on\("render-process-gone", \(\) => \{\s*seedWalletSession\.lock\(\);\s*secretWindowProtection\.reset\(\);/,
     );
+  });
+
+  it("tells the protection when the window is restored or shown", () => {
+    for (const event of ["restore", "show"]) {
+      assert.match(
+        indexSource,
+        new RegExp(`mw\\.on\\("${event}", \\(\\) => secretWindowProtection\\.windowShown\\(\\)\\)`),
+      );
+    }
   });
 
   it("the handler module never logs", () => {

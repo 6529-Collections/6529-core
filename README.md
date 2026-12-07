@@ -240,8 +240,10 @@ says so in a notice and lets seed-wallet users take their keys out.
   plain-text recovery file download is gone.
 - **Screen capture.** The main process asks Windows and macOS to keep the
   window out of screenshots and screen sharing before it returns a phrase or
-  private key to the page, and allows capture again shortly after the last one
-  closes or the page navigates (Linux ignores this).
+  private key to the page, and allows capture again only after the last one
+  has closed, the page has drawn without it while visible, and a short delay
+  has passed; a minimized or hidden window stays protected until it is shown
+  again. A navigation also resets it (Linux ignores all of this).
 
 Users without seed wallets see only the notice.
 

@@ -3693,6 +3693,8 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.walletExport.copyKeyDone":
     "Private key copied. After one minute Classic removes it from the clipboard if it is still there.",
   "desktop.walletExport.copyKeyFailed": "Could not copy the private key.",
+  "desktop.walletExport.copyKeyClosed":
+    "Nothing was copied: the private key closed first. Show it again to copy it.",
   "desktop.classicRetirement.title": "6529 Desktop replaces 6529 Desktop Classic",
   "desktop.classicRetirement.lastUpdate":
     "This is the last planned update of 6529 Desktop Classic.",

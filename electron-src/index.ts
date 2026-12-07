@@ -1761,6 +1761,10 @@ function initListeners(mw: BrowserWindow, rendererOrigin: string) {
   // A page that showed a recovery phrase or private key cannot leave screen
   // capture blocked for the next page.
   mw.webContents.on("did-navigate", () => secretWindowProtection.reset());
+  // A minimized or hidden window keeps showing its last frame; capture stays
+  // blocked until the window is back on screen and has drawn again.
+  mw.on("restore", () => secretWindowProtection.windowShown());
+  mw.on("show", () => secretWindowProtection.windowShown());
   mw.webContents.on("render-process-gone", () => {
     seedWalletSession.lock();
     secretWindowProtection.reset();

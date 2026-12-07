@@ -18,6 +18,7 @@ import {
 /** The parts of the main window these handlers use. */
 export interface SecretWindow {
   isDestroyed(): boolean;
+  isMinimized(): boolean;
   isVisible(): boolean;
   setContentProtection(enable: boolean): void;
 }
@@ -43,7 +44,10 @@ export const SECRET_PROTECTION_OFF_DELAY_MS = 500;
  * window asks the system to keep it out of screenshots, recordings and
  * screen sharing (Windows and macOS; Linux ignores it). `hold` turns the
  * protection on at once; the last `release`, or `reset` when the page
- * changes, turns it off a moment later.
+ * changes, turns it off a moment later. A minimized or hidden window keeps
+ * its last frame, which may still show the secret, so the protection stays
+ * on until the window is shown again (`windowShown`) and a moment has
+ * passed for it to draw a new frame.
  */
 export function createSecretWindowProtection(
   getWindow: () => SecretWindow | null,
@@ -52,6 +56,7 @@ export function createSecretWindowProtection(
 ) {
   let views = 0;
   let pendingOff: unknown = null;
+  let offWhenShown = false;
   const apply = (enable: boolean) => {
     const window = getWindow();
     if (!window || window.isDestroyed()) return;
@@ -61,7 +66,18 @@ export function createSecretWindowProtection(
       // Not supported on this system; nothing else to do.
     }
   };
+  /** False while the window is minimized or hidden. */
+  const onScreen = () => {
+    const window = getWindow();
+    if (!window || window.isDestroyed()) return true;
+    try {
+      return !window.isMinimized() && window.isVisible();
+    } catch {
+      return false;
+    }
+  };
   const cancelOff = () => {
+    offWhenShown = false;
     if (pendingOff === null) return;
     timers.clear(pendingOff);
     pendingOff = null;
@@ -70,7 +86,9 @@ export function createSecretWindowProtection(
     cancelOff();
     pendingOff = timers.set(() => {
       pendingOff = null;
-      if (views === 0) apply(false);
+      if (views !== 0) return;
+      if (onScreen()) apply(false);
+      else offWhenShown = true;
     }, offDelayMs);
   };
   return {
@@ -88,6 +106,13 @@ export function createSecretWindowProtection(
       if (views === 0) return;
       views = 0;
       scheduleOff();
+    },
+    /**
+     * The window was restored or shown. A turn-off that waited for this, or
+     * one already counting down, starts its delay again from now.
+     */
+    windowShown(): void {
+      if (views === 0 && (offWhenShown || pendingOff !== null)) scheduleOff();
     },
     /** How many secrets are on screen. */
     count: (): number => views,

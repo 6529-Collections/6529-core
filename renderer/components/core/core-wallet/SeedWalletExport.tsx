@@ -40,12 +40,44 @@ function releaseWindowProtection(): void {
 }
 
 /**
+ * Releases once the page is visible and has drawn two more frames, so a
+ * frame without the secret is on screen before capture is allowed again. A
+ * hidden or minimized page draws nothing, so it waits until it is shown.
+ */
+function releaseWhenRedrawn(): void {
+  const nextFrame = (run: () => void) => {
+    if (typeof globalThis.requestAnimationFrame === "function") {
+      globalThis.requestAnimationFrame(() => run());
+    } else {
+      setTimeout(run, 16);
+    }
+  };
+  const afterTwoFrames = () => nextFrame(() => nextFrame(releaseWindowProtection));
+  if (document.visibilityState !== "hidden") {
+    afterTwoFrames();
+    return;
+  }
+  const onVisible = () => {
+    if (document.visibilityState === "hidden") return;
+    document.removeEventListener("visibilitychange", onVisible);
+    afterTwoFrames();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+}
+
+function isEmptySecret(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  return (typeof value === "string" || Array.isArray(value)) && value.length === 0;
+}
+
+/**
  * A recovery phrase or private key that `walletPasswords.recover` returned.
  * Main turned on screen-capture protection before returning it, so the
  * secret is never drawn unprotected; this hook tells main when the secret
- * has left the screen: on `close`, when another secret replaces it, and when
- * the page unmounts. A result without the secret, or one that arrives after
- * unmount, is released at once.
+ * has left the screen: after `close` or unmount once the page has drawn
+ * without it, and at once when another secret replaces it. A result without
+ * the secret (missing or empty), or one that arrives after unmount, is
+ * released at once, since it was never drawn.
  */
 export function useRevealedSecret<T>(): {
   readonly secret: T | null;
@@ -62,27 +94,27 @@ export function useRevealedSecret<T>(): {
       mounted.current = false;
       if (held.current) {
         held.current = false;
-        releaseWindowProtection();
+        releaseWhenRedrawn();
       }
     };
   }, []);
 
   const open = useCallback((value: T | null | undefined) => {
-    if (value === null || value === undefined || !mounted.current) {
+    if (isEmptySecret(value) || !mounted.current) {
       releaseWindowProtection();
       return;
     }
     if (held.current) releaseWindowProtection();
     held.current = true;
-    setSecret(value);
+    setSecret(value as T);
   }, []);
 
   const close = useCallback(() => {
+    setSecret(null);
     if (held.current) {
       held.current = false;
-      releaseWindowProtection();
+      releaseWhenRedrawn();
     }
-    setSecret(null);
   }, []);
 
   return { secret, open, close };
@@ -123,6 +155,8 @@ function useSecretDialogGuards(show: boolean, onClose: () => void): boolean {
     }
     document.addEventListener("visibilitychange", closeWhenHidden);
     const timer = setTimeout(close, SECRET_DIALOG_MINUTES * 60_000);
+    // The window may already be hidden when the secret arrives.
+    closeWhenHidden();
     return () => {
       for (const name of BLOCKED_EVENTS) {
         document.removeEventListener(name, block, true);
@@ -480,7 +514,14 @@ export function PrivateKeyDialog(
       t(locale, "desktop.walletExport.copyKeyMessage"),
       () => {
         const key = keyRef.current;
-        if (!key) return;
+        if (!key) {
+          showToast(
+            t(locale, "desktop.walletExport.copyKeyClosed"),
+            "error",
+            true
+          );
+          return;
+        }
         void (async () => {
           try {
             if (await window.walletPasswords?.copyPrivateKey(key)) {

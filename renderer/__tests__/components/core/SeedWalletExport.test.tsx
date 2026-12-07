@@ -57,20 +57,38 @@ function installBridge() {
   return { exportKeystore, copyPrivateKey, releaseWindowProtection };
 }
 
-function setVisibility(state: DocumentVisibilityState) {
+function setVisibility(state: DocumentVisibilityState, notify = true) {
   Object.defineProperty(document, "visibilityState", {
     configurable: true,
     get: () => state,
   });
-  fireEvent(document, new Event("visibilitychange"));
+  if (notify) fireEvent(document, new Event("visibilitychange"));
+}
+
+let frameSpy: jest.SpyInstance | undefined;
+
+/** Holds animation frames until the test draws them. */
+function queueFrames() {
+  const frames: FrameRequestCallback[] = [];
+  frameSpy = jest
+    .spyOn(globalThis, "requestAnimationFrame")
+    .mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+  return {
+    draw: () => {
+      for (const callback of frames.splice(0)) callback(0);
+    },
+    pending: () => frames.length,
+  };
 }
 
 afterEach(() => {
   delete window.walletPasswords;
-  Object.defineProperty(document, "visibilityState", {
-    configurable: true,
-    get: () => "visible",
-  });
+  setVisibility("visible", false);
+  frameSpy?.mockRestore();
+  frameSpy = undefined;
   jest.useRealTimers();
   jest.clearAllMocks();
 });
@@ -242,6 +260,14 @@ it("closes the recovery phrase when the window is hidden or minimized", () => {
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
+it("closes the recovery phrase at once when the window is already hidden", () => {
+  installBridge();
+  setVisibility("hidden", false);
+  const onClose = jest.fn();
+  render(<RecoveryPhraseDialog words={WORDS} name="Test" onClose={onClose} />);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
 it("shows the private key once, copies it only after the confirmation, and blocks other copying", async () => {
   const { copyPrivateKey } = installBridge();
   const onClose = jest.fn();
@@ -275,7 +301,7 @@ it("shows the private key once, copies it only after the confirmation, and block
   expect(screen.queryByText(PRIVATE_KEY)).not.toBeInTheDocument();
 });
 
-it("does not copy a key whose dialog closed while the confirmation was open", async () => {
+it("does not copy a key whose dialog closed while the confirmation was open, and says so", async () => {
   const { copyPrivateKey } = installBridge();
   let confirm: (() => void) | undefined;
   showConfirm.mockImplementationOnce((_title, _message, onConfirm) => {
@@ -290,6 +316,11 @@ it("does not copy a key whose dialog closed while the confirmation was open", as
   rerender(<PrivateKeyDialog privateKey={null} name="Test" onClose={onClose} />);
   act(() => confirm?.());
   expect(copyPrivateKey).not.toHaveBeenCalled();
+  expect(showToast).toHaveBeenCalledWith(
+    "Nothing was copied: the private key closed first. Show it again to copy it.",
+    "error",
+    true
+  );
 });
 
 it("closes the private key after five minutes or when the window is hidden", () => {
@@ -319,28 +350,67 @@ it("closes the private key after five minutes or when the window is hidden", () 
 
 it("never turns capture protection on itself and releases it once per revealed secret", () => {
   const { releaseWindowProtection } = installBridge();
+  const frames = queueFrames();
   const { result, unmount } = renderHook(() => useRevealedSecret<string[]>());
 
-  // Main counted a result without the secret; it is released at once.
+  // Main counted a result without the secret, or with an empty one; it was
+  // never drawn, so it is released at once.
   act(() => result.current.open(undefined));
-  expect(releaseWindowProtection).toHaveBeenCalledTimes(1);
+  act(() => result.current.open([]));
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(2);
   expect(result.current.secret).toBeNull();
 
   act(() => result.current.open(WORDS));
   expect(result.current.secret).toEqual(WORDS);
-  expect(releaseWindowProtection).toHaveBeenCalledTimes(1);
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(2);
   act(() => result.current.close());
   expect(result.current.secret).toBeNull();
+  // Released only after two more frames have been drawn without it.
   expect(releaseWindowProtection).toHaveBeenCalledTimes(2);
+  frames.draw();
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(2);
+  frames.draw();
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(3);
   act(() => result.current.close());
-  expect(releaseWindowProtection).toHaveBeenCalledTimes(2);
+  frames.draw();
+  frames.draw();
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(3);
 
-  // A secret still on screen when the page goes is released on unmount.
+  // A secret still on screen when the page goes is released on unmount,
+  // after the page has drawn without it.
   act(() => result.current.open(WORDS));
   unmount();
-  expect(releaseWindowProtection).toHaveBeenCalledTimes(3);
+  frames.draw();
+  frames.draw();
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(4);
 
   // A secret that arrives after unmount is released at once.
   act(() => result.current.open(WORDS));
-  expect(releaseWindowProtection).toHaveBeenCalledTimes(4);
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(5);
+});
+
+it("waits for a hidden or minimized window to be shown and redrawn before releasing", () => {
+  const { releaseWindowProtection } = installBridge();
+  const frames = queueFrames();
+  const { result } = renderHook(() => useRevealedSecret<string>());
+  act(() => result.current.open(""));
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(1);
+
+  act(() => result.current.open(PRIVATE_KEY));
+  setVisibility("hidden");
+  act(() => result.current.close());
+  frames.draw();
+  expect(frames.pending()).toBe(0);
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(1);
+
+  setVisibility("visible");
+  frames.draw();
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(1);
+  frames.draw();
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(2);
+  setVisibility("hidden");
+  setVisibility("visible");
+  frames.draw();
+  frames.draw();
+  expect(releaseWindowProtection).toHaveBeenCalledTimes(2);
 });
