@@ -243,8 +243,9 @@ says so in a notice and lets seed-wallet users take their keys out.
   window out of screenshots and screen sharing before it returns a phrase or
   private key to the page, and allows capture again only after the last one
   has closed, the page has drawn without it while visible, and a short delay
-  has passed; a minimized or hidden window stays protected until it is shown
-  again. A navigation also resets it (Linux ignores all of this).
+  has passed; a minimized or hidden window stays protected until it is back on
+  screen. A reload or navigation resets it, with capture allowed again a few
+  seconds later (Linux ignores all of this).
 
 Users without seed wallets see only the notice.
 

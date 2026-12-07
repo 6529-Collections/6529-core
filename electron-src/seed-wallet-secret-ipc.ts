@@ -34,29 +34,39 @@ const DEFAULT_TIMERS: Timers = {
 };
 
 /**
- * How long screen-capture protection stays on after the last secret leaves
- * the screen, so the page has drawn the frame without it first.
+ * How long screen-capture protection stays on after the page has released
+ * the last secret (it releases only once it has drawn without it).
  */
 export const SECRET_PROTECTION_OFF_DELAY_MS = 500;
+
+/**
+ * How long it stays on after a reload or navigation. The window can keep
+ * showing the old page's last frame, with the secret, until the new page
+ * draws, which can take a few seconds on a slow machine.
+ */
+export const SECRET_PROTECTION_RESET_OFF_DELAY_MS = 5_000;
 
 /**
  * Counts the recovery phrases and private keys on screen. While any is, the
  * window asks the system to keep it out of screenshots, recordings and
  * screen sharing (Windows and macOS; Linux ignores it). `hold` turns the
- * protection on at once; the last `release`, or `reset` when the page
- * changes, turns it off a moment later. A minimized or hidden window keeps
- * its last frame, which may still show the secret, so the protection stays
- * on until the window is shown again (`windowShown`) and a moment has
- * passed for it to draw a new frame.
+ * protection on at once. The last `release` turns it off a moment later;
+ * `reset`, when the page changes, a few seconds later. A minimized or
+ * hidden window keeps its last frame, which may still show the secret, so
+ * the protection stays on while the window is off screen and for a full
+ * delay after it is back (`windowShown`, or the next check that finds it on
+ * screen).
  */
 export function createSecretWindowProtection(
   getWindow: () => SecretWindow | null,
   offDelayMs: number = SECRET_PROTECTION_OFF_DELAY_MS,
   timers: Timers = DEFAULT_TIMERS,
+  resetOffDelayMs: number = SECRET_PROTECTION_RESET_OFF_DELAY_MS,
 ) {
   let views = 0;
   let pendingOff: unknown = null;
-  let offWhenShown = false;
+  let pendingDelay = offDelayMs;
+  let sawOffScreen = false;
   const apply = (enable: boolean) => {
     const window = getWindow();
     if (!window || window.isDestroyed()) return;
@@ -77,19 +87,33 @@ export function createSecretWindowProtection(
     }
   };
   const cancelOff = () => {
-    offWhenShown = false;
+    sawOffScreen = false;
     if (pendingOff === null) return;
     timers.clear(pendingOff);
     pendingOff = null;
   };
-  const scheduleOff = () => {
+  const check = () => {
+    pendingOff = null;
+    if (views !== 0) return;
+    if (!onScreen()) {
+      // Still showing its last frame; check again after another delay.
+      sawOffScreen = true;
+      pendingOff = timers.set(check, pendingDelay);
+      return;
+    }
+    if (sawOffScreen) {
+      // Back on screen without a restore or show event: allow a full
+      // delay for it to draw before turning the protection off.
+      sawOffScreen = false;
+      pendingOff = timers.set(check, pendingDelay);
+      return;
+    }
+    apply(false);
+  };
+  const scheduleOff = (delay: number) => {
     cancelOff();
-    pendingOff = timers.set(() => {
-      pendingOff = null;
-      if (views !== 0) return;
-      if (onScreen()) apply(false);
-      else offWhenShown = true;
-    }, offDelayMs);
+    pendingDelay = delay;
+    pendingOff = timers.set(check, delay);
   };
   return {
     hold(): void {
@@ -100,19 +124,20 @@ export function createSecretWindowProtection(
     release(): void {
       if (views === 0) return;
       views -= 1;
-      if (views === 0) scheduleOff();
+      if (views === 0) scheduleOff(offDelayMs);
     },
+    /** The page changed; a turn-off already counting down waits the longer delay. */
     reset(): void {
-      if (views === 0) return;
+      if (views === 0 && pendingOff === null) return;
       views = 0;
-      scheduleOff();
+      scheduleOff(resetOffDelayMs);
     },
     /**
-     * The window was restored or shown. A turn-off that waited for this, or
-     * one already counting down, starts its delay again from now.
+     * The window was restored or shown. A turn-off still counting down
+     * starts its delay again from now.
      */
     windowShown(): void {
-      if (views === 0 && (offWhenShown || pendingOff !== null)) scheduleOff();
+      if (views === 0 && pendingOff !== null) scheduleOff(pendingDelay);
     },
     /** How many secrets are on screen. */
     count: (): number => views,

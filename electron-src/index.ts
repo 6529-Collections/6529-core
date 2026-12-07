@@ -2565,7 +2565,9 @@ const privateKeyClipboard = createPrivateKeyClipboard(
 // While a recovery phrase or private key is on screen the window asks the
 // system to keep it out of screenshots, recordings and screen sharing
 // (Windows and macOS; Linux ignores it). Main turns it on before it returns
-// the secret; the page turns it off when the secret closes.
+// the secret, and turns it off a short delay after the page has released it
+// (the page releases once it has drawn without the secret while visible), or
+// a few seconds after a reload or navigation.
 const secretWindowProtection = createSecretWindowProtection(() => mainWindow);
 
 // Showing a seed wallet's recovery phrase or private key, and exporting it as

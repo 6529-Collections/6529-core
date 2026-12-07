@@ -28,13 +28,14 @@ const indexSource = fs.readFileSync(
 );
 
 function fakeTimers() {
-  const pending = new Map<number, () => void>();
+  const pending = new Map<number, { run: () => void; at: number; ms: number }>();
   let next = 0;
+  let now = 0;
   return {
     timers: {
-      set: (run: () => void) => {
+      set: (run: () => void, ms: number) => {
         next += 1;
-        pending.set(next, run);
+        pending.set(next, { run, at: now + ms, ms });
         return next;
       },
       clear: (handle: unknown) => {
@@ -42,10 +43,29 @@ function fakeTimers() {
       },
     },
     pending: () => pending.size,
+    delays: () => [...pending.values()].map((timer) => timer.ms),
+    /** Moves the clock forward, running every timer that comes due. */
+    advance: (ms: number) => {
+      const until = now + ms;
+      for (;;) {
+        const due = [...pending.entries()]
+          .filter(([, timer]) => timer.at <= until)
+          .sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        pending.delete(due[0]);
+        now = due[1].at;
+        due[1].run();
+      }
+      now = until;
+    },
+    /** Runs the timers pending now, however far away they are. */
     runAll: () => {
       const runs = [...pending.values()];
       pending.clear();
-      for (const run of runs) run();
+      for (const timer of runs) {
+        now = Math.max(now, timer.at);
+        timer.run();
+      }
     },
   };
 }
@@ -286,17 +306,81 @@ describe("screen-capture protection for revealed secrets", () => {
       protection.hold();
       leave(true);
       protection.release();
-      clock.runAll();
+      clock.advance(5_000);
       assert.deepEqual(window.protection, [true], `${away}: still on`);
-      assert.equal(clock.pending(), 0);
+      assert.equal(clock.pending(), 1, `${away}: checks again later`);
       leave(false);
       protection.windowShown();
-      assert.equal(clock.pending(), 1, `${away}: the delay starts when the window is shown`);
-      clock.runAll();
+      assert.deepEqual(clock.delays(), [500], `${away}: the delay starts when the window is shown`);
+      clock.advance(499);
+      assert.deepEqual(window.protection, [true]);
+      clock.advance(1);
       assert.deepEqual(window.protection, [true, false], `${away}: off after the delay`);
       protection.windowShown();
       assert.equal(clock.pending(), 0, `${away}: nothing left to turn off`);
     }
+  });
+
+  it("turns off a full delay after the window is back on screen even without a restore or show event", () => {
+    const window = fakeWindow();
+    const clock = fakeTimers();
+    const protection = createSecretWindowProtection(() => window, 500, clock.timers);
+    protection.hold();
+    window.minimized = true;
+    protection.release();
+    clock.advance(500);
+    clock.advance(500);
+    assert.deepEqual(window.protection, [true]);
+    window.minimized = false;
+    clock.advance(500);
+    assert.deepEqual(window.protection, [true], "the check that finds it back waits one more delay");
+    clock.advance(500);
+    assert.deepEqual(window.protection, [true, false]);
+    assert.equal(clock.pending(), 0);
+  });
+
+  it("waits the longer delay after a reload or navigation, also for a turn-off already counting down", () => {
+    const window = fakeWindow();
+    const clock = fakeTimers();
+    const protection = createSecretWindowProtection(() => window, 500, clock.timers, 5_000);
+    protection.hold();
+    protection.reset();
+    assert.deepEqual(clock.delays(), [5_000]);
+    clock.advance(4_999);
+    assert.deepEqual(window.protection, [true], "still on before the reset delay");
+    clock.advance(1);
+    assert.deepEqual(window.protection, [true, false]);
+
+    protection.hold();
+    protection.release();
+    clock.advance(100);
+    protection.reset();
+    assert.deepEqual(clock.delays(), [5_000], "a pending release turn-off becomes the longer one");
+    clock.advance(4_999);
+    assert.deepEqual(window.protection, [true, false, true]);
+    clock.advance(1);
+    assert.deepEqual(window.protection, [true, false, true, false]);
+
+    protection.reset();
+    assert.equal(clock.pending(), 0, "nothing to reset");
+  });
+
+  it("keeps the reset delay when the window comes back during it", () => {
+    const window = fakeWindow();
+    const clock = fakeTimers();
+    const protection = createSecretWindowProtection(() => window, 500, clock.timers, 5_000);
+    protection.hold();
+    window.minimized = true;
+    protection.reset();
+    clock.advance(5_000);
+    assert.deepEqual(window.protection, [true]);
+    window.minimized = false;
+    protection.windowShown();
+    assert.deepEqual(clock.delays(), [5_000]);
+    clock.advance(4_999);
+    assert.deepEqual(window.protection, [true]);
+    clock.advance(1);
+    assert.deepEqual(window.protection, [true, false]);
   });
 
   it("restarts the delay when the window comes back during it, and a new secret cancels a deferred turn-off", () => {
@@ -316,7 +400,9 @@ describe("screen-capture protection for revealed secrets", () => {
     window.minimized = true;
     protection.release();
     clock.runAll();
+    assert.equal(clock.pending(), 1, "checks again while minimized");
     protection.hold();
+    assert.equal(clock.pending(), 0, "a new secret cancels the check");
     window.minimized = false;
     protection.windowShown();
     assert.equal(clock.pending(), 0, "a secret is on screen again");
