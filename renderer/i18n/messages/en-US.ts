@@ -3633,6 +3633,55 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.walletPasswords.saveFailed": "Could not save the wallet password in macOS Keychain.",
   "desktop.walletPasswords.showPassword": "Show wallet password",
   "desktop.walletPasswords.hidePassword": "Hide wallet password",
+  "desktop.walletExport.sectionTitle": "Move this wallet to another app",
+  "desktop.walletExport.sectionIntro":
+    "6529 Desktop has no built-in wallet. To keep using this wallet, add it to a wallet app you trust, such as MetaMask or Rabby, then sign in to 6529 Desktop with it. Choose one of these:",
+  "desktop.walletExport.keystoreButton": "Save encrypted file",
+  "desktop.walletExport.keystoreHelp":
+    "Recommended. A keystore file (JSON) holding the private key, locked with a new password you choose. Wallets such as MetaMask import it under Import account, JSON file.",
+  "desktop.walletExport.phraseButton": "Show recovery phrase",
+  "desktop.walletExport.phraseHelp":
+    "The 12 words that restore this wallet in most wallet apps. Shown once: write them down on paper.",
+  "desktop.walletExport.phraseUnavailable":
+    "This wallet was imported with a private key, so it has no recovery phrase. Use the encrypted file.",
+  "desktop.walletExport.never":
+    "6529 never asks for your recovery phrase, private key or wallet file. Never type them into a website.",
+  "desktop.walletExport.keystoreTitle": "Save encrypted wallet file",
+  "desktop.walletExport.keystoreIntro":
+    "Classic saves the private key of “{name}” to a file on this computer, encrypted with the new password you choose here. Nothing is sent anywhere.",
+  "desktop.walletExport.filePassword": "New password for the file",
+  "desktop.walletExport.filePasswordConfirm": "New password again",
+  "desktop.walletExport.filePasswordHelp":
+    "At least {count} characters: letters, numbers, spaces and symbols without accents. Use a long passphrase that is not your Classic wallet password. Without it the file cannot be opened, and Classic cannot recover it.",
+  "desktop.walletExport.problem.tooShort": "Use at least {count} characters.",
+  "desktop.walletExport.problem.tooLong": "Use at most {count} characters.",
+  "desktop.walletExport.problem.characters":
+    "Use only letters, numbers, spaces and symbols without accents.",
+  "desktop.walletExport.problem.edgeSpace": "Do not start or end the password with a space.",
+  "desktop.walletExport.problem.mismatch": "The two new passwords do not match.",
+  "desktop.walletExport.acknowledge":
+    "I will keep the file and its password in different places. Anyone who has both can take everything in this wallet.",
+  "desktop.walletExport.save": "Save file",
+  "desktop.walletExport.saving": "Encrypting…",
+  "desktop.walletExport.saved":
+    "Saved {fileName}. Import it into your wallet app with the file’s password.",
+  "desktop.walletExport.saveFailed": "Could not save the file. Try again.",
+  "desktop.walletExport.busy": "Another wallet window is open. Finish it, then try again.",
+  "desktop.walletExport.phraseTitle": "Recovery phrase for “{name}”",
+  "desktop.walletExport.phraseWarning":
+    "Anyone who sees these words can take everything in this wallet. Make sure no one can see your screen, then write the words down on paper, in order. Do not take a screenshot, save them in a file or paste them into a website.",
+  "desktop.walletExport.phraseOnce":
+    "Shown once. To see the words again you need your wallet password.",
+  "desktop.walletExport.phraseCopyBlocked":
+    "Copying is turned off for the recovery phrase. Write the words down.",
+  "desktop.walletExport.phraseConfirm": "I wrote down all {count} words, in order.",
+  "desktop.walletExport.done": "Done",
+  "desktop.walletExport.copyKeyTitle": "Copy private key?",
+  "desktop.walletExport.copyKeyMessage":
+    "Other apps on this computer can read the clipboard. Paste the key only into a wallet app you trust. Classic clears the clipboard after one minute.",
+  "desktop.walletExport.copyKeyDone":
+    "Private key copied. Classic clears the clipboard in one minute.",
+  "desktop.walletExport.copyKeyFailed": "Could not copy the private key.",
   "desktop.localIpfs.title": "Local IPFS",
   "desktop.localIpfs.enable": "Enable local IPFS node",
   "desktop.localIpfs.help":

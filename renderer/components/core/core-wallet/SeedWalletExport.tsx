@@ -1,0 +1,424 @@
+"use client";
+
+// Taking a Classic seed wallet to another wallet app (6529 decision D256).
+// The encrypted file is made and written by the main process; this page only
+// collects the passwords and never sees the private key on that path. The
+// recovery phrase is shown once, with copying blocked.
+
+import {
+  ConfirmModalShell,
+  confirmBtnPrimary,
+  confirmBtnSecondary,
+  confirmBtnSecondarySmall,
+  confirmInputClass,
+} from "@/components/shared/ConfirmModalShell";
+import { useToast } from "@/contexts/ToastContext";
+import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import type { SupportedLocale } from "@/i18n/locales";
+import { t } from "@/i18n/messages";
+import {
+  checkKeystorePassword,
+  KEYSTORE_PASSWORD_MAX_LENGTH,
+  KEYSTORE_PASSWORD_MIN_LENGTH,
+  type KeystorePasswordProblem,
+} from "@/shared/seed-wallet-export";
+import type { ClipboardEvent, SyntheticEvent } from "react";
+import { useEffect, useId, useState } from "react";
+import { SEED_MIN_PASS_LENGTH } from "./SeedWalletModal";
+
+/** Blocks screen capture of the window while `active` (Windows and macOS). */
+export function useProtectWindow(active: boolean): void {
+  useEffect(() => {
+    if (!active) return undefined;
+    const bridge = window.walletPasswords;
+    bridge?.protectWindow(true).catch(() => undefined);
+    return () => {
+      bridge?.protectWindow(false).catch(() => undefined);
+    };
+  }, [active]);
+}
+
+const PROBLEM_KEYS = {
+  "too-short": "desktop.walletExport.problem.tooShort",
+  "too-long": "desktop.walletExport.problem.tooLong",
+  characters: "desktop.walletExport.problem.characters",
+  "edge-space": "desktop.walletExport.problem.edgeSpace",
+  mismatch: "desktop.walletExport.problem.mismatch",
+} as const satisfies Record<KeystorePasswordProblem, string>;
+
+/** The message for a file password problem, or null before the user types. */
+export function keystorePasswordMessage(
+  locale: SupportedLocale,
+  password: string,
+  confirmation: string
+): string | null {
+  if (!password) return null;
+  const problem = checkKeystorePassword(password, confirmation);
+  if (!problem || (problem === "mismatch" && !confirmation)) return null;
+  return t(locale, PROBLEM_KEYS[problem], {
+    count:
+      problem === "too-long"
+        ? KEYSTORE_PASSWORD_MAX_LENGTH
+        : KEYSTORE_PASSWORD_MIN_LENGTH,
+  });
+}
+
+export function ExportKeystoreModal(
+  props: Readonly<{
+    show: boolean;
+    address: string;
+    name: string;
+    onHide: () => void;
+  }>
+) {
+  const locale = useBrowserLocale();
+  const { showToast } = useToast();
+  const ids = useId();
+  const [walletPass, setWalletPass] = useState("");
+  const [filePass, setFilePass] = useState("");
+  const [filePassAgain, setFilePassAgain] = useState("");
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const reset = () => {
+    setWalletPass("");
+    setFilePass("");
+    setFilePassAgain("");
+    setAcknowledged(false);
+    setError("");
+  };
+
+  const hide = () => {
+    if (saving) return;
+    reset();
+    props.onHide();
+  };
+
+  const passwordMessage = keystorePasswordMessage(
+    locale,
+    filePass,
+    filePassAgain
+  );
+  const canSave =
+    !saving &&
+    acknowledged &&
+    walletPass.length >= SEED_MIN_PASS_LENGTH &&
+    checkKeystorePassword(filePass, filePassAgain) === null;
+
+  const save = async () => {
+    if (!canSave) return;
+    setError("");
+    setSaving(true);
+    try {
+      const result = await window.walletPasswords?.exportKeystore(
+        props.address,
+        walletPass,
+        filePass,
+        filePassAgain
+      );
+      if (result?.ok) {
+        showToast(
+          t(locale, "desktop.walletExport.saved", {
+            fileName: result.value.fileName,
+          }),
+          "success"
+        );
+        reset();
+        props.onHide();
+        return;
+      }
+      if (result?.code === "cancelled") return;
+      setError(
+        t(
+          locale,
+          result?.code === "invalid-password"
+            ? "desktop.walletPasswords.unlockFailed"
+            : result?.code === "busy"
+              ? "desktop.walletExport.busy"
+              : "desktop.walletExport.saveFailed"
+        )
+      );
+    } catch {
+      setError(t(locale, "desktop.walletExport.saveFailed"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ConfirmModalShell
+      show={props.show}
+      title={t(locale, "desktop.walletExport.keystoreTitle")}
+      descriptionId={`${ids}-intro`}
+      onBackdropClick={hide}
+      footer={
+        <>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={hide}
+            className={confirmBtnSecondary}
+          >
+            {t(locale, "desktop.walletPasswords.cancel")}
+          </button>
+          <button
+            type="button"
+            disabled={!canSave}
+            onClick={() => void save()}
+            className={confirmBtnPrimary}
+          >
+            {t(
+              locale,
+              saving
+                ? "desktop.walletExport.saving"
+                : "desktop.walletExport.save"
+            )}
+          </button>
+        </>
+      }
+    >
+      <p id={`${ids}-intro`} className="tw-mb-3 tw-mt-0 tw-text-sm">
+        {t(locale, "desktop.walletExport.keystoreIntro", { name: props.name })}
+      </p>
+      <label htmlFor={`${ids}-wallet`} className="tw-block tw-pb-1">
+        {t(locale, "desktop.walletPasswords.walletPassword")}
+      </label>
+      <input
+        id={`${ids}-wallet`}
+        type="password"
+        autoComplete="current-password"
+        autoFocus
+        readOnly={saving}
+        value={walletPass}
+        className={confirmInputClass}
+        onChange={(event) =>
+          setWalletPass(event.target.value.replace(/\s/g, ""))
+        }
+      />
+      <label htmlFor={`${ids}-file`} className="tw-block tw-pb-1 tw-pt-3">
+        {t(locale, "desktop.walletExport.filePassword")}
+      </label>
+      <input
+        id={`${ids}-file`}
+        type="password"
+        autoComplete="new-password"
+        readOnly={saving}
+        aria-describedby={`${ids}-help ${ids}-problem`}
+        maxLength={KEYSTORE_PASSWORD_MAX_LENGTH + 1}
+        value={filePass}
+        className={confirmInputClass}
+        onChange={(event) => setFilePass(event.target.value)}
+      />
+      <label htmlFor={`${ids}-again`} className="tw-block tw-pb-1 tw-pt-3">
+        {t(locale, "desktop.walletExport.filePasswordConfirm")}
+      </label>
+      <input
+        id={`${ids}-again`}
+        type="password"
+        autoComplete="new-password"
+        readOnly={saving}
+        aria-describedby={`${ids}-problem`}
+        maxLength={KEYSTORE_PASSWORD_MAX_LENGTH + 1}
+        value={filePassAgain}
+        className={confirmInputClass}
+        onChange={(event) => setFilePassAgain(event.target.value)}
+      />
+      <p
+        id={`${ids}-help`}
+        className="tw-mb-0 tw-mt-2 tw-text-sm tw-text-iron-400"
+      >
+        {t(locale, "desktop.walletExport.filePasswordHelp", {
+          count: KEYSTORE_PASSWORD_MIN_LENGTH,
+        })}
+      </p>
+      <p
+        id={`${ids}-problem`}
+        className="tw-text-red-400 tw-mb-0 tw-mt-1 tw-min-h-5 tw-text-sm"
+        aria-live="polite"
+      >
+        {passwordMessage}
+      </p>
+      <label className="tw-mt-3 tw-flex tw-items-start tw-gap-2 tw-text-sm">
+        <input
+          type="checkbox"
+          className="tw-mt-0.5 tw-size-4 tw-shrink-0"
+          checked={acknowledged}
+          disabled={saving}
+          onChange={(event) => setAcknowledged(event.target.checked)}
+        />
+        {t(locale, "desktop.walletExport.acknowledge")}
+      </label>
+      <p className="tw-mb-1 tw-mt-3 tw-text-sm" aria-live="polite">
+        {error ? <span className="tw-text-red-400">{error}</span> : null}
+      </p>
+    </ConfirmModalShell>
+  );
+}
+
+/**
+ * The recovery phrase, shown once after the wallet password and the native
+ * warning. Copying, cutting, dragging and the context menu are blocked, the
+ * window blocks screen capture while it is open, and closing it drops the
+ * words: seeing them again needs the password again.
+ */
+export function RecoveryPhraseDialog(
+  props: Readonly<{
+    words: readonly string[] | null;
+    name: string;
+    onClose: () => void;
+  }>
+) {
+  const locale = useBrowserLocale();
+  const ids = useId();
+  const [confirmed, setConfirmed] = useState(false);
+  const [copyBlocked, setCopyBlocked] = useState(false);
+  const show = props.words !== null && props.words.length > 0;
+  useProtectWindow(show);
+
+  useEffect(() => {
+    if (!show) {
+      setConfirmed(false);
+      setCopyBlocked(false);
+    }
+  }, [show]);
+
+  const block = (event: SyntheticEvent | ClipboardEvent) => {
+    event.preventDefault();
+    setCopyBlocked(true);
+  };
+
+  const words = (props.words ?? []).map((word, index) => ({
+    position: index + 1,
+    word,
+  }));
+  return (
+    <ConfirmModalShell
+      show={show}
+      title={t(locale, "desktop.walletExport.phraseTitle", {
+        name: props.name,
+      })}
+      descriptionId={`${ids}-warning`}
+      dismissOnBackdropClick={false}
+      onBackdropClick={props.onClose}
+      footer={
+        <button
+          type="button"
+          disabled={!confirmed}
+          onClick={props.onClose}
+          className={confirmBtnPrimary}
+        >
+          {t(locale, "desktop.walletExport.done")}
+        </button>
+      }
+    >
+      <p
+        id={`${ids}-warning`}
+        className="tw-mb-3 tw-mt-0 tw-text-sm tw-text-amber-300"
+      >
+        {t(locale, "desktop.walletExport.phraseWarning")}
+      </p>
+      <ol
+        className="tw-m-0 tw-grid tw-select-none tw-list-none tw-grid-cols-2 tw-gap-2 tw-p-0 sm:tw-grid-cols-3"
+        onCopy={block}
+        onCut={block}
+        onContextMenu={block}
+        onDragStart={block}
+      >
+        {words.map(({ position, word }) => (
+          <li
+            key={position}
+            className="tw-flex tw-gap-2 tw-rounded-lg tw-px-3 tw-py-2 tw-ring-1 tw-ring-inset tw-ring-iron-800"
+          >
+            <span className="tw-text-iron-400">{position}</span>
+            <span className="tw-font-medium">{word}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="tw-mb-0 tw-mt-3 tw-text-sm tw-text-iron-400">
+        {t(locale, "desktop.walletExport.phraseOnce")}
+      </p>
+      <p
+        className="tw-mb-0 tw-mt-1 tw-min-h-5 tw-text-sm tw-text-amber-300"
+        aria-live="polite"
+      >
+        {copyBlocked
+          ? t(locale, "desktop.walletExport.phraseCopyBlocked")
+          : null}
+      </p>
+      <label className="tw-mt-2 tw-flex tw-items-start tw-gap-2 tw-text-sm">
+        <input
+          type="checkbox"
+          className="tw-mt-0.5 tw-size-4 tw-shrink-0"
+          checked={confirmed}
+          onChange={(event) => setConfirmed(event.target.checked)}
+        />
+        {t(locale, "desktop.walletExport.phraseConfirm", {
+          count: words.length,
+        })}
+      </label>
+    </ConfirmModalShell>
+  );
+}
+
+/** The "Move this wallet to another app" section of a Classic wallet page. */
+export function SeedWalletExportPanel(
+  props: Readonly<{
+    mnemonicAvailable: boolean;
+    onSaveFile: () => void;
+    onShowPhrase: () => void;
+  }>
+) {
+  const locale = useBrowserLocale();
+  const headingId = useId();
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="tw-mt-5 tw-rounded-xl tw-bg-iron-900 tw-p-4 tw-ring-1 tw-ring-inset tw-ring-iron-700"
+    >
+      <h4 id={headingId} className="tw-m-0 tw-text-base tw-font-semibold">
+        {t(locale, "desktop.walletExport.sectionTitle")}
+      </h4>
+      <p className="tw-mb-3 tw-mt-2 tw-text-sm">
+        {t(locale, "desktop.walletExport.sectionIntro")}
+      </p>
+      <div className="tw-flex tw-flex-col tw-gap-3 sm:tw-flex-row">
+        <div className="tw-flex-1">
+          <button
+            type="button"
+            className={confirmBtnPrimary}
+            onClick={props.onSaveFile}
+          >
+            {t(locale, "desktop.walletExport.keystoreButton")}
+          </button>
+          <p className="tw-mb-0 tw-mt-2 tw-text-sm tw-text-iron-400">
+            {t(locale, "desktop.walletExport.keystoreHelp")}
+          </p>
+        </div>
+        <div className="tw-flex-1">
+          {props.mnemonicAvailable ? (
+            <>
+              <button
+                type="button"
+                className={confirmBtnSecondarySmall}
+                onClick={props.onShowPhrase}
+              >
+                {t(locale, "desktop.walletExport.phraseButton")}
+              </button>
+              <p className="tw-mb-0 tw-mt-2 tw-text-sm tw-text-iron-400">
+                {t(locale, "desktop.walletExport.phraseHelp")}
+              </p>
+            </>
+          ) : (
+            <p className="tw-m-0 tw-text-sm tw-text-iron-400">
+              {t(locale, "desktop.walletExport.phraseUnavailable")}
+            </p>
+          )}
+        </div>
+      </div>
+      <p className="tw-mb-0 tw-mt-3 tw-text-sm tw-font-medium">
+        {t(locale, "desktop.walletExport.never")}
+      </p>
+    </section>
+  );
+}
