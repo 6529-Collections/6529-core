@@ -5,6 +5,7 @@ export type WalletPasswordError =
   | "not-saved"
   | "invalid-password"
   | "wallet-setup-failed"
+  | "keystore-password-invalid"
   | "failed";
 
 export type WalletPasswordResult<T> =
@@ -16,6 +17,11 @@ export type WalletRecoveryField = "mnemonic" | "privateKey" | "both";
 export interface WalletRecoveryResult {
   readonly mnemonic?: string;
   readonly privateKey?: string;
+}
+
+/** A saved keystore file. Only its name comes back, never key material. */
+export interface WalletKeystoreExport {
+  readonly fileName: string;
 }
 
 export interface SeedWalletImport {
@@ -42,6 +48,24 @@ export interface ElectronWalletPasswords {
     field: WalletRecoveryField,
     password: string,
   ): Promise<WalletPasswordResult<WalletRecoveryResult>>;
+  /**
+   * Saves an encrypted keystore (v3) file of the wallet's private key, after
+   * the wallet password, a native warning and a native Save dialog. The key
+   * stays in main.
+   */
+  exportKeystore(
+    address: string,
+    walletPassword: string,
+    filePassword: string,
+    confirmation: string,
+  ): Promise<WalletPasswordResult<WalletKeystoreExport>>;
+  /**
+   * Copies a revealed private key; main clears the clipboard after a minute
+   * if it still holds it. False when the text is not a private key.
+   */
+  copyPrivateKey(privateKey: string): Promise<boolean>;
+  /** Asks the window to block screen capture while a secret is on screen. */
+  protectWindow(protect: boolean): Promise<void>;
   offerSave(
     address: string,
     password: string,

@@ -69,6 +69,18 @@ const walletPasswords: ElectronWalletPasswords = {
   lock: () => ipcRenderer.invoke("wallet-passwords:lock"),
   recover: (address, field, password) =>
     ipcRenderer.invoke("wallet-passwords:recover", address, field, password),
+  exportKeystore: (address, walletPassword, filePassword, confirmation) =>
+    ipcRenderer.invoke(
+      "wallet-passwords:export-keystore",
+      address,
+      walletPassword,
+      filePassword,
+      confirmation,
+    ),
+  copyPrivateKey: (privateKey) =>
+    ipcRenderer.invoke("wallet-passwords:copy-private-key", privateKey),
+  protectWindow: (protect) =>
+    ipcRenderer.invoke("wallet-passwords:protect-window", protect),
   offerSave: (address, password) =>
     ipcRenderer.invoke("wallet-passwords:offer-save", address, password),
   setupWithKeychain: (name, password, source) =>

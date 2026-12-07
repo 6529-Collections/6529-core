@@ -1,0 +1,221 @@
+// Exporting a Classic seed wallet so its owner can take it to another wallet
+// app (6529 decision D256). Everything here runs in the main process. Nothing
+// in this module logs: no key, password, file content or error object leaves
+// it except through the return values described below.
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import {
+  decryptKeystoreJson,
+  encryptKeystoreJson,
+  getAddress,
+  isAddress,
+  Wallet,
+} from "ethers";
+import {
+  checkKeystorePassword,
+  isPrivateKeyText,
+} from "../shared/seed-wallet-export";
+import type {
+  WalletKeystoreExport,
+  WalletPasswordResult,
+  WalletRecoveryResult,
+} from "../shared/wallet-passwords";
+
+/** scrypt cost; production uses ethers' defaults (N=2^17, r=8, p=1). */
+export interface KeystoreScrypt {
+  readonly N: number;
+  readonly r: number;
+  readonly p: number;
+}
+
+/**
+ * geth's keystore file name, `UTC--<time>--<address>`, with `.json` added so
+ * the operating system knows the file type.
+ */
+export function keystoreFileName(address: string, now: Date): string {
+  const time = now.toISOString().replace(/:/g, "-");
+  return `UTC--${time}--${getAddress(address).slice(2).toLowerCase()}.json`;
+}
+
+/**
+ * A Web3 Secret Storage (v3) keystore for `privateKey`, protected by
+ * `password`: scrypt, aes-128-ctr and a keccak-256 MAC, spelled with the
+ * spec's lowercase `crypto` and without ethers' `x-ethers` extension, so
+ * geth, MetaMask, MyEtherWallet and web3.js read it. The result is decrypted
+ * again before it is returned; throws when the key is not `expectedAddress`'s
+ * or the file would not open to the same key.
+ */
+export async function createKeystoreJson(
+  privateKey: string,
+  expectedAddress: string,
+  password: string,
+  scrypt?: KeystoreScrypt,
+): Promise<string> {
+  const wallet = new Wallet(privateKey);
+  if (wallet.address !== getAddress(expectedAddress)) {
+    throw new Error("The key does not belong to this wallet");
+  }
+  const encrypted = JSON.parse(
+    await encryptKeystoreJson(
+      { address: wallet.address, privateKey: wallet.privateKey },
+      password,
+      scrypt ? { scrypt } : {},
+    ),
+  ) as { address: string; id: string; version: number; Crypto: unknown };
+  const json = JSON.stringify({
+    version: 3,
+    id: encrypted.id,
+    address: encrypted.address,
+    crypto: encrypted.Crypto,
+  });
+  const check = await decryptKeystoreJson(json, password);
+  if (
+    getAddress(check.address) !== wallet.address ||
+    check.privateKey.toLowerCase() !== wallet.privateKey.toLowerCase()
+  ) {
+    throw new Error("The keystore did not open to the same key");
+  }
+  return json;
+}
+
+/**
+ * Writes `contents` to `filePath` readable by its owner only on macOS and
+ * Linux (0600, also when the file already existed). On Windows the file
+ * takes the folder's permissions, normally the user's own.
+ */
+export async function writePrivateFile(
+  filePath: string,
+  contents: string,
+): Promise<void> {
+  const handle = await fs.open(filePath, "w", 0o600);
+  try {
+    await handle.writeFile(contents, "utf8");
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  if (process.platform !== "win32") await fs.chmod(filePath, 0o600);
+}
+
+export interface KeystoreExportSteps {
+  /**
+   * Checks the typed wallet password and, only when it is right and
+   * `approve` resolves true, decrypts the private key
+   * (`SeedWalletSession.recover` with field "privateKey").
+   */
+  readonly recoverPrivateKey: (
+    approve: () => Promise<boolean>,
+  ) => Promise<WalletPasswordResult<WalletRecoveryResult>>;
+  /** The native warning; true when the user chooses to continue. */
+  readonly confirm: () => Promise<boolean>;
+  /** The native Save dialog; the chosen path, or null when cancelled. */
+  readonly chooseFile: (defaultName: string) => Promise<string | null>;
+  /** False once the window, page or wallet session the request came from has changed. */
+  readonly isCurrent: () => boolean;
+  readonly now: () => Date;
+  readonly writeFile?: (filePath: string, contents: string) => Promise<void>;
+  readonly scrypt?: KeystoreScrypt;
+}
+
+/**
+ * Saves an encrypted keystore file for one Classic seed wallet. Order: the
+ * file password rules, then the wallet password, then the warning and the
+ * Save dialog, then decryption, encryption, verification and writing. The
+ * result carries the file's name only, never key material.
+ */
+export async function exportSeedWalletKeystore(
+  address: unknown,
+  filePassword: unknown,
+  confirmation: unknown,
+  steps: KeystoreExportSteps,
+): Promise<WalletPasswordResult<WalletKeystoreExport>> {
+  if (typeof address !== "string" || !isAddress(address)) {
+    return { ok: false, code: "failed" };
+  }
+  if (checkKeystorePassword(filePassword, confirmation) !== null) {
+    return { ok: false, code: "keystore-password-invalid" };
+  }
+  const password = filePassword as string;
+  try {
+    let filePath: string | null = null;
+    const recovered = await steps.recoverPrivateKey(async () => {
+      if (!steps.isCurrent() || !(await steps.confirm())) return false;
+      if (!steps.isCurrent()) return false;
+      filePath = await steps.chooseFile(keystoreFileName(address, steps.now()));
+      return filePath !== null && steps.isCurrent();
+    });
+    if (!recovered.ok) return recovered;
+    const privateKey = recovered.value.privateKey;
+    if (filePath === null || !isPrivateKeyText(privateKey)) {
+      return { ok: false, code: "failed" };
+    }
+    const json = await createKeystoreJson(
+      privateKey,
+      address,
+      password,
+      steps.scrypt,
+    );
+    if (!steps.isCurrent()) return { ok: false, code: "unavailable" };
+    await (steps.writeFile ?? writePrivateFile)(filePath, json);
+    return { ok: true, value: { fileName: path.basename(filePath) } };
+  } catch {
+    return { ok: false, code: "failed" };
+  }
+}
+
+export interface ClipboardLike {
+  readText(): Promise<string> | string;
+  writeText(text: string): Promise<void> | void;
+  clear(): void;
+}
+
+/**
+ * Copies a private key the user chose to copy, and clears the clipboard
+ * after `delayMs` if it still holds that key; anything the user copied since
+ * is left alone. At quit there is no time to read the clipboard back, so
+ * `clearAtQuit` clears it whenever a copied key may still be there. Only text
+ * shaped like a private key is accepted.
+ */
+export function createPrivateKeyClipboard(
+  clipboard: ClipboardLike,
+  delayMs: number,
+  timers: {
+    readonly set: (run: () => void, ms: number) => unknown;
+    readonly clear: (handle: unknown) => void;
+  } = {
+    set: (run, ms) => setTimeout(run, ms),
+    clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  },
+) {
+  let pending: { readonly text: string; readonly handle: unknown } | null =
+    null;
+  const take = () => {
+    const current = pending;
+    pending = null;
+    if (current) timers.clear(current.handle);
+    return current;
+  };
+  const clearIfUnchanged = async () => {
+    const current = take();
+    if (!current) return;
+    try {
+      if ((await clipboard.readText()) === current.text) clipboard.clear();
+    } catch {
+      // The clipboard could not be read; leave it.
+    }
+  };
+  const copy = async (value: unknown): Promise<boolean> => {
+    if (!isPrivateKeyText(value)) return false;
+    await clearIfUnchanged();
+    await clipboard.writeText(value);
+    pending = {
+      text: value,
+      handle: timers.set(() => void clearIfUnchanged(), delayMs),
+    };
+    return true;
+  };
+  const clearAtQuit = () => {
+    if (take()) clipboard.clear();
+  };
+  return { copy, clearIfUnchanged, clearAtQuit };
+}
