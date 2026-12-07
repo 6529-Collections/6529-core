@@ -15,6 +15,7 @@ import {
   isPrivateKeyText,
   KEYSTORE_PASSWORD_MAX_LENGTH,
   KEYSTORE_PASSWORD_MIN_LENGTH,
+  normalizePrivateKey,
 } from "../shared/seed-wallet-export";
 import type { ISeedWallet } from "../shared/types";
 import {
@@ -59,13 +60,14 @@ function specDecrypt(json: string, password: string): string {
   return `0x${Buffer.concat([decipher.update(body), decipher.final()]).toString("hex")}`;
 }
 
-async function walletFixture(withMnemonic = true) {
+async function walletFixture(withMnemonic = true, storedKeyPrefix = true) {
   const wallet = Wallet.createRandom();
   const mnemonic = wallet.mnemonic?.phrase ?? "";
+  const storedKey = storedKeyPrefix ? wallet.privateKey : wallet.privateKey.slice(2);
   const record: ISeedWallet = {
     address: wallet.address,
     address_hashed: await encryptData(wallet.address, WALLET_PASSWORD),
-    private_key: await encryptData(wallet.privateKey, WALLET_PASSWORD),
+    private_key: await encryptData(storedKey, WALLET_PASSWORD),
     mnemonic: withMnemonic ? await encryptData(mnemonic, WALLET_PASSWORD) : MNEMONIC_NA,
     name: "Throwaway",
     imported: false,
@@ -136,7 +138,12 @@ describe("keystore file password rules", () => {
   });
 
   it("recognises private key text only", () => {
-    assert.equal(isPrivateKeyText(Wallet.createRandom().privateKey), true);
+    const key = Wallet.createRandom().privateKey;
+    assert.equal(isPrivateKeyText(key), true);
+    assert.equal(isPrivateKeyText(key.slice(2)), true);
+    assert.equal(normalizePrivateKey(key.slice(2).toUpperCase()), key);
+    assert.equal(normalizePrivateKey(`0X${key.slice(2)}`), key);
+    assert.equal(normalizePrivateKey(`${key}00`), null);
     assert.equal(isPrivateKeyText("0x1234"), false);
     assert.equal(isPrivateKeyText("abandon ability able about above absent"), false);
     assert.equal(isPrivateKeyText(42), false);
@@ -220,6 +227,18 @@ describe("exportSeedWalletKeystore", () => {
       const json = fs.readFileSync(target, "utf8");
       assert.equal(specDecrypt(json, FILE_PASSWORD), wallet.privateKey);
       assert.equal(json.includes(mnemonic.split(" ").slice(0, 3).join(" ")), false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("exports a wallet whose stored key has no 0x prefix", async () => {
+    const { wallet, record, session } = await walletFixture(false, false);
+    const { value, dir, target } = steps(session, record.address, WALLET_PASSWORD);
+    try {
+      const result = await exportSeedWalletKeystore(record.address, FILE_PASSWORD, FILE_PASSWORD, value);
+      assert.equal(result.ok, true);
+      assert.equal(specDecrypt(fs.readFileSync(target, "utf8"), FILE_PASSWORD), wallet.privateKey);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

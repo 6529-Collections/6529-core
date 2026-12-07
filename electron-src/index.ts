@@ -2674,8 +2674,11 @@ ipcMain.handle("wallet-passwords:copy-private-key", (event, privateKey: unknown)
 // (Windows and macOS; Linux ignores it).
 let secretViews = 0;
 function applySecretWindowProtection(): void {
-  if (mainWindow && !mainWindow.isDestroyed()) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
     mainWindow.setContentProtection(secretViews > 0);
+  } catch {
+    // Not supported on this system (Linux); nothing else to do.
   }
 }
 function resetSecretWindowProtection(): void {

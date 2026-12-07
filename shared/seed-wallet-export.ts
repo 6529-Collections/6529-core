@@ -35,9 +35,19 @@ export function checkKeystorePassword(
   return null;
 }
 
-/** A private key exactly as Classic stores it: 0x and 64 hex digits. */
+/**
+ * A private key as 0x and 64 lowercase hex digits, or null. Classic stores
+ * keys with the 0x prefix; a record written without it is accepted too.
+ */
+export function normalizePrivateKey(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const hex = /^0x/i.test(value) ? value.slice(2) : value;
+  return /^[0-9a-fA-F]{64}$/.test(hex) ? `0x${hex.toLowerCase()}` : null;
+}
+
+/** Whether `value` is a private key, with or without the 0x prefix. */
 export function isPrivateKeyText(value: unknown): value is string {
-  return typeof value === "string" && /^0x[0-9a-fA-F]{64}$/.test(value);
+  return normalizePrivateKey(value) !== null;
 }
 
 /** How long a copied private key stays on the clipboard. */

@@ -14,6 +14,7 @@ import {
 import {
   checkKeystorePassword,
   isPrivateKeyText,
+  normalizePrivateKey,
 } from "../shared/seed-wallet-export";
 import type {
   WalletKeystoreExport,
@@ -145,8 +146,8 @@ export async function exportSeedWalletKeystore(
       return filePath !== null && steps.isCurrent();
     });
     if (!recovered.ok) return recovered;
-    const privateKey = recovered.value.privateKey;
-    if (filePath === null || !isPrivateKeyText(privateKey)) {
+    const privateKey = normalizePrivateKey(recovered.value.privateKey);
+    if (filePath === null || privateKey === null) {
       return { ok: false, code: "failed" };
     }
     const json = await createKeystoreJson(
