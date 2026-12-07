@@ -204,6 +204,39 @@ Encrypted desktop notifications contain no sender, message text or image.
 Clicking one restores/focuses the existing main window and opens the chat;
 foreign navigation targets fall back to Notifications.
 
+## Moving to 6529 Desktop
+
+6529 Desktop replaces Classic (6529 decision D256). The last Classic update
+says so in a notice and lets seed-wallet users take their keys out.
+
+- **Notice.** A card names https://6529.io/desktop, what carries over (the
+  identity, waves and drops, through signing in with the same wallet) and what
+  does not (Classic's seed wallets, local IPFS node, pins and indexers), and
+  that this is the last update. **Remind me later** hides it for three days,
+  stored in the main-process store; a yellow title-bar button reopens it at any
+  time. The wallet lines and **Export wallets** appear only when the user has
+  Classic seed wallets. Standalone routes, including the browser connector,
+  do not show it.
+- **Encrypted keystore file.** On a wallet's page, **Save encrypted file** asks
+  for the wallet password and a new file password (printable ASCII, 12-256
+  characters, typed twice). The main process checks the wallet password, shows
+  a native warning and Save dialog, then writes a Web3 Secret Storage v3 file
+  (scrypt N=2^17, r=8, p=1; aes-128-ctr; lowercase `crypto`, no `x-ethers`),
+  checked by decrypting it again, with mode 0600 under geth's
+  `UTC--<time>--<address>.json` name. The renderer receives only the file name.
+- **Recovery phrase.** Shown once in a dialog after the wallet password and the
+  native warning: no copy button, copy/cut/drag/context menu blocked, closed
+  with **Done** after confirming the words were written down.
+- **No clipboard by default.** The phrase cannot be copied. Copying a revealed
+  private key needs a confirmation; the main process clears the clipboard a
+  minute later if it still holds the key, and at quit. The old plain-text
+  recovery file download is gone.
+- **Screen capture.** While a phrase or private key is visible the window asks
+  Windows and macOS to keep it out of screenshots and screen sharing (Linux
+  ignores this).
+
+Users without seed wallets see only the notice.
+
 ## Building and Publishing
 
 For the separate 6529 Validator Companion app, see [Companion release signing](.github/companion-signing/README.md).

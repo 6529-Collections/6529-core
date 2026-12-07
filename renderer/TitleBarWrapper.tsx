@@ -1,5 +1,6 @@
 "use client";
 
+import ClassicRetirementNotice from "@/components/core/classic-retirement/ClassicRetirementNotice";
 import SearchBar from "@/components/core/search-bar/SearchBar";
 import TitleBar from "@/components/header/titlebar/TitleBar";
 import DesktopNotificationsBridge from "@/components/notifications/DesktopNotificationsBridge";
@@ -16,6 +17,7 @@ export default function TitleBarWrapper({
       <DesktopNotificationsBridge />
       <SearchBar />
       {children}
+      <ClassicRetirementNotice />
     </>
   ) : null;
 }

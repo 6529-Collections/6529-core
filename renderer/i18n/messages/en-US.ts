@@ -3682,6 +3682,24 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.walletExport.copyKeyDone":
     "Private key copied. Classic clears the clipboard in one minute.",
   "desktop.walletExport.copyKeyFailed": "Could not copy the private key.",
+  "desktop.classicRetirement.title": "6529 Desktop replaces 6529 Desktop Classic",
+  "desktop.classicRetirement.lastUpdate":
+    "This is the last update of 6529 Desktop Classic. Classic gets no more updates, including security fixes.",
+  "desktop.classicRetirement.download": "Download 6529 Desktop from {link}.",
+  "desktop.classicRetirement.carriesTitle": "Carries over",
+  "desktop.classicRetirement.carries":
+    "Your identity, waves and drops. They are on 6529’s network, not in this app. Sign in to 6529 Desktop with the same wallet, using a phone wallet (WalletConnect) or a browser wallet such as MetaMask or Rabby.",
+  "desktop.classicRetirement.notCarriedTitle": "Does not carry over",
+  "desktop.classicRetirement.notCarriedWallets":
+    "Wallets created or imported in Classic. 6529 Desktop has no built-in wallet, so export each one and add it to a wallet app first.",
+  "desktop.classicRetirement.notCarriedIpfs":
+    "Classic’s local IPFS node, its pins, and its indexers (TDH calculation and transaction scanner). They are not part of 6529 Desktop; they are planned for 6529 AI. Nothing is deleted from this computer.",
+  "desktop.classicRetirement.getDesktop": "Get 6529 Desktop",
+  "desktop.classicRetirement.exportWallets": "Export wallets",
+  "desktop.classicRetirement.remindLater": "Remind me later",
+  "desktop.classicRetirement.titlebarButton": "Get 6529 Desktop",
+  "desktop.classicRetirement.titlebarButtonLabel":
+    "6529 Desktop replaces Classic. Show what to do",
   "desktop.localIpfs.title": "Local IPFS",
   "desktop.localIpfs.enable": "Enable local IPFS node",
   "desktop.localIpfs.help":
