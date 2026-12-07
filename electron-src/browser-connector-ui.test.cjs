@@ -623,17 +623,23 @@ test("a browser without a wallet connection can connect on the request page and 
   );
 });
 
-test("connecting a different wallet on the request page still offers nothing to sign", async () => {
+test("switching from the wrong wallet lets the same request continue", async () => {
   await withConnector(
-    async ({ button, calls }) => {
-      await React.act(async () => button("Connect wallet").click());
+    async ({ button, calls, connectClicks, fetched }) => {
       assert.equal(button("Sign"), undefined);
       assert.ok(button("Cancel"));
+      assert.equal(calls(), 0);
+
+      await React.act(async () => button("Switch wallet").click());
+      assert.equal(connectClicks(), 1);
+      assert.equal(fetched.length, 1);
+      assert.equal(button("Switch wallet"), undefined);
+      assert.ok(button("Sign"));
       assert.equal(calls(), 0);
     },
     "personal_sign",
     undefined,
-    { connectedAs: null, connectsAs: `0x${"33".repeat(20)}` },
+    { connectedAs: `0x${"33".repeat(20)}`, connectsAs: address },
   );
 });
 
