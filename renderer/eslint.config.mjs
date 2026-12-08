@@ -515,6 +515,7 @@ export const baseGlobalIgnores = Object.freeze([
   ".claude/**",
   ".codex/**",
   ".deepsec/**",
+  "standalone/api-docs/**",
 ]);
 
 export const typeCheckedFileIgnores = Object.freeze([
