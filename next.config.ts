@@ -562,6 +562,11 @@ function sharedConfig(publicEnv: PublicEnv, assetPrefix: string): NextConfig {
           permanent: false,
         },
         {
+          source: "/tools/api/:path*",
+          destination: "https://6529.io/tools/api/:path*",
+          permanent: false,
+        },
+        {
           source: "/delegation/delegation-center",
           destination: "/safe-collecting",
           permanent: true,
