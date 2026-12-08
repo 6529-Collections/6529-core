@@ -78,6 +78,29 @@ function TestComponent() {
   );
 }
 
+it("reserves the Classic notice height above the Waves view until it closes", () => {
+  function Probe({ visible }: { readonly visible: boolean }) {
+    const { registerRef, waveViewStyle } = useLayout();
+    const setNotice = useCallback(
+      (node: HTMLDivElement | null) => {
+        if (node) node.getBoundingClientRect = () => new DOMRect(0, 0, 400, 180);
+        registerRef("classicNotice", node);
+      },
+      [registerRef]
+    );
+    return (
+      <>
+        {visible && <div ref={setNotice} />}
+        <div data-testid="wave-view" style={waveViewStyle} />
+      </>
+    );
+  }
+  const { rerender } = render(<LayoutProvider><Probe visible /></LayoutProvider>);
+  expect(screen.getByTestId("wave-view").style.height).toContain("- 180px");
+  rerender(<LayoutProvider><Probe visible={false} /></LayoutProvider>);
+  expect(screen.getByTestId("wave-view").style.height).not.toContain("- 180px");
+});
+
 function ScopedHeaderProbe({
   name,
   height,

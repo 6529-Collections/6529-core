@@ -4,6 +4,7 @@
 // (6529 decision D256). The card opens until "Remind me later", then again
 // three days later; the title bar keeps a button that reopens it at any time.
 
+import { useLayout } from "@/components/brain/my-stream/layout/LayoutContext";
 import { getSeedWallets } from "@/electron";
 import { openInExternalBrowser } from "@/helpers";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
@@ -14,7 +15,14 @@ import {
   shouldShowClassicRetirementNotice,
 } from "@/shared/classic-retirement";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   CLASSIC_RETIREMENT_BUTTON_ID,
   closeClassicRetirementNotice,
@@ -48,6 +56,11 @@ export default function ClassicRetirementNotice() {
   const locale = useBrowserLocale();
   const router = useRouter();
   const headingId = useId();
+  const { registerRef } = useLayout();
+  const registerNotice = useCallback(
+    (element: HTMLDivElement | null) => registerRef("classicNotice", element),
+    [registerRef]
+  );
   const notice = useSyncExternalStore(
     subscribeClassicRetirementNotice,
     getClassicRetirementNotice,
@@ -57,6 +70,9 @@ export default function ClassicRetirementNotice() {
   const locallyDismissedAt = useRef<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [hasSeedWallets, setHasSeedWallets] = useState(false);
+  const [failedDismissal, setFailedDismissal] = useState<number | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const savingDismissal = useRef<number | null>(null);
 
   // Classic often runs for weeks in the tray: check at start, when the
   // window gains focus and every hour.
@@ -90,27 +106,46 @@ export default function ClassicRetirementNotice() {
 
   useEffect(() => {
     if (!open) return undefined;
-    let active = true;
-    getSeedWallets()
-      .then((result) => {
-        if (active) setHasSeedWallets(!result.error && result.data.length > 0);
-      })
-      .catch(() => undefined);
+    let revision = 0;
+    const refresh = async () => {
+      const request = ++revision;
+      const result = await getSeedWallets().catch(() => null);
+      if (request === revision) {
+        setHasSeedWallets(!!result && !result.error && result.data.length > 0);
+      }
+    };
+    const onWalletsChanged = () => void refresh();
+    window.api?.onSeedWalletsChange?.(onWalletsChanged);
+    void refresh();
     return () => {
-      active = false;
+      revision += 1;
+      window.api?.offSeedWalletsChange?.(onWalletsChanged);
     };
   }, [open]);
 
-  if (!open) return null;
+  const saveDismissal = async (dismissedAt: number) => {
+    if (savingDismissal.current === dismissedAt) return;
+    savingDismissal.current = dismissedAt;
+    try {
+      const store = window.store;
+      if (!store) throw new Error("Desktop store unavailable");
+      await store.set(CLASSIC_RETIREMENT_DISMISSED_KEY, dismissedAt);
+      if (locallyDismissedAt.current === dismissedAt) setFailedDismissal(null);
+    } catch {
+      if (locallyDismissedAt.current === dismissedAt) setFailedDismissal(dismissedAt);
+    } finally {
+      if (savingDismissal.current === dismissedAt) savingDismissal.current = null;
+    }
+  };
 
   const remindLater = () => {
     const now = Date.now();
     locallyDismissedAt.current = now;
+    setFailedDismissal(null);
+    setHasSeedWallets(false);
     closeClassicRetirementNotice();
     document.getElementById(CLASSIC_RETIREMENT_BUTTON_ID)?.focus();
-    void window.store
-      ?.set(CLASSIC_RETIREMENT_DISMISSED_KEY, now)
-      .catch(() => undefined);
+    void saveDismissal(now);
   };
   const getDesktop = () => openInExternalBrowser(DESKTOP_DOWNLOAD_PAGE);
   const exportWallets = () => {
@@ -118,7 +153,27 @@ export default function ClassicRetirementNotice() {
     router.push("/core/core-wallets");
   };
 
-  return (
+  const retryBanner = failedDismissal !== null && (
+    <div className={CARD_CLASS}>
+      <p className="tw-mb-2" role="alert">
+        {t(locale, "desktop.classicRetirement.reminderSaveFailed")}
+      </p>
+      <button
+        type="button"
+        className={SECONDARY_CLASS}
+        disabled={retrying}
+        onClick={() => {
+          setRetrying(true);
+          void saveDismissal(failedDismissal).finally(() => setRetrying(false));
+        }}
+      >
+        {t(locale, "desktop.classicRetirement.retryReminderSave")}
+      </button>
+    </div>
+  );
+  if (!open && failedDismissal === null) return null;
+
+  const card = open && (
     <section
       aria-labelledby={headingId}
       className={CARD_CLASS}
@@ -187,5 +242,14 @@ export default function ClassicRetirementNotice() {
         </button>
       </div>
     </section>
+  );
+  return (
+    <div
+      className="tw-flow-root tw-max-h-[40dvh] tw-overflow-y-auto"
+      ref={registerNotice}
+    >
+      {card}
+      {retryBanner}
+    </div>
   );
 }

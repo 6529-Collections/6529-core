@@ -1290,7 +1290,23 @@ if (!gotTheLock) {
   app.on("before-quit", () => {
     Logger.info("Before quitting app");
     browserWalletRequests.cancelAll();
-    privateKeyClipboard.clearAtQuit();
+  });
+
+  let clipboardCleanupStarted = false;
+  let clipboardCleanupFinished = false;
+  app.on("will-quit", (event) => {
+    // The updater starts after its own cleanup. Preserve its native quit flow.
+    if (isUpdateInitiatedQuit || clipboardCleanupFinished ||
+        !privateKeyClipboard.hasPendingCleanup()) return;
+    event.preventDefault();
+    if (clipboardCleanupStarted) return;
+    clipboardCleanupStarted = true;
+    void privateKeyClipboard.clearAtQuit()
+      .catch(() => undefined)
+      .then(() => {
+        clipboardCleanupFinished = true;
+        app.quit();
+      });
   });
 
   const menu = Menu.buildFromTemplate(menuTemplate);
@@ -2920,8 +2936,16 @@ ipcMain.on("download-update", () => {
   downloadUpdate();
 });
 
+let preparingUpdateInstall = false;
 ipcMain.on("install-update", () => {
-  installUpdate();
+  if (preparingUpdateInstall) return;
+  preparingUpdateInstall = true;
+  void privateKeyClipboard.clearAtQuit()
+    .catch(() => undefined)
+    .then(() => {
+      preparingUpdateInstall = false;
+      installUpdate();
+    });
 });
 
 ipcMain.handle(

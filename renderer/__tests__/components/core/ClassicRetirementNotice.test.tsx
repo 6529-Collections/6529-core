@@ -33,7 +33,11 @@ beforeEach(() => {
   });
   Object.defineProperty(window, "api", {
     configurable: true,
-    value: { openExternal: jest.fn() },
+    value: {
+      openExternal: jest.fn(),
+      onSeedWalletsChange: jest.fn(),
+      offSeedWalletsChange: jest.fn(),
+    },
   });
   jest.mocked(getSeedWallets).mockResolvedValue({ error: false, data: [] });
 });
@@ -125,20 +129,45 @@ it("returns three days after a dismissal", async () => {
   ).toBeInTheDocument();
 });
 
+const savedWallet = {
+  name: "Test",
+  address: "0x123456789012345678901234567890123456abcd",
+  address_hashed: "",
+  mnemonic: "",
+  private_key: "",
+  imported: false,
+};
+
+it("refreshes the export action when wallets change while the notice is open", async () => {
+  render(<ClassicRetirementNotice />);
+  await screen.findByRole("region", { name: TITLE });
+  const [notifyWalletsChanged] = jest.mocked(window.api.onSeedWalletsChange).mock.calls[0]!;
+  expect(screen.queryByRole("button", { name: "Export wallets" })).toBeNull();
+
+  jest.mocked(getSeedWallets).mockResolvedValueOnce({ error: false, data: [savedWallet] });
+  await act(async () => notifyWalletsChanged());
+  expect(screen.getByRole("button", { name: "Export wallets" })).toBeInTheDocument();
+
+  jest.mocked(getSeedWallets).mockRejectedValueOnce(new Error("wallet list unavailable"));
+  await act(async () => notifyWalletsChanged());
+  expect(screen.queryByRole("button", { name: "Export wallets" })).toBeNull();
+});
+
+it("keeps the notice snoozed and offers a retry if saving fails", async () => {
+  jest.mocked(window.store.set).mockRejectedValueOnce(new Error("disk full"));
+  const user = userEvent.setup();
+  render(<ClassicRetirementNotice />);
+  await user.click(await screen.findByRole("button", { name: "Remind me later" }));
+  expect(screen.queryByRole("region", { name: TITLE })).not.toBeInTheDocument();
+  expect(await screen.findByRole("alert")).toHaveTextContent("couldn’t save your reminder");
+  await user.click(screen.getByRole("button", { name: "Retry saving reminder" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(window.store.set).toHaveBeenCalledTimes(2);
+  expect(typeof stored[CLASSIC_RETIREMENT_DISMISSED_KEY]).toBe("number");
+});
+
 it("sends seed-wallet users to their wallets to export them", async () => {
-  jest.mocked(getSeedWallets).mockResolvedValue({
-    error: false,
-    data: [
-      {
-        name: "Test",
-        address: "0x123456789012345678901234567890123456abcd",
-        address_hashed: "",
-        mnemonic: "",
-        private_key: "",
-        imported: false,
-      },
-    ],
-  });
+  jest.mocked(getSeedWallets).mockResolvedValue({ error: false, data: [savedWallet] });
   const user = userEvent.setup();
   render(<ClassicRetirementNotice />);
   expect(

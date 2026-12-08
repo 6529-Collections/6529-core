@@ -394,6 +394,7 @@ describe("writePrivateFile", () => {
       chmodError?: string;
       owner?: number;
       writeError?: string;
+      onSync?: () => void;
     } = {},
   ) {
     const calls: string[] = [];
@@ -416,6 +417,7 @@ describe("writePrivateFile", () => {
           },
           sync: async () => {
             calls.push("sync");
+            options.onSync?.();
           },
           close: async () => {
             calls.push("close");
@@ -505,6 +507,23 @@ describe("writePrivateFile", () => {
     assert.ok(!calls.includes("unlink"));
   });
 
+  it("discards a staged replacement when the request ends during the write", async () => {
+    let current = true;
+    const { calls, files } = recordingFiles({
+      exists: true,
+      onSync: () => { current = false; },
+    });
+    await assert.rejects(
+      writePrivateFile("keystore.json", "{}", {
+        platform: "linux", files, uid: USER, isCurrent: () => current,
+      }),
+      /The keystore request ended/,
+    );
+    assert.ok(!calls.includes("rename"));
+    assert.ok(!calls.includes("unlink"));
+    assert.deepEqual(calls.slice(-2), ["unlink temp", "rmdir"]);
+  });
+
   it("removes a new file whose owner check fails", async () => {
     const { calls, files } = recordingFiles({ chmodError: "EPERM", owner: USER + 1 });
     await assert.rejects(
@@ -568,11 +587,18 @@ describe("writePrivateFile", () => {
 });
 
 describe("createPrivateKeyClipboard", () => {
-  function fakeClipboard() {
+  function fakeClipboard(quitTimeoutMs?: number) {
     let text = "";
+    let failRead = false;
     const timers: Array<{ run: () => void; ms: number }> = [];
     const board = {
-      readText: async () => text,
+      readText: async () => {
+        if (failRead) {
+          failRead = false;
+          throw new Error("clipboard temporarily unavailable");
+        }
+        return text;
+      },
       writeText: async (value: string) => {
         text = value;
       },
@@ -583,48 +609,74 @@ describe("createPrivateKeyClipboard", () => {
     const guard = createPrivateKeyClipboard(board, 60_000, {
       set: (run, ms) => timers.push({ run, ms }),
       clear: () => undefined,
-    });
-    return { board, guard, timers, read: () => text };
+    }, quitTimeoutMs);
+    return {
+      board, guard, timers, read: () => text,
+      failNextRead: () => { failRead = true; },
+    };
   }
 
   it("clears the key after the delay if it is still on the clipboard", async () => {
-    const { guard, read, timers } = fakeClipboard();
+    const { guard, timers, read } = fakeClipboard();
     const key = Wallet.createRandom().privateKey;
     assert.equal(await guard.copy(key), true);
-    assert.equal(timers[0]?.ms, 60_000);
-    assert.equal(read(), key);
-    await guard.clearIfUnchanged();
-    assert.equal(read(), "");
-  });
-
-  it("schedules the clear after the delay", async () => {
-    const { guard, timers, read } = fakeClipboard();
-    await guard.copy(Wallet.createRandom().privateKey);
     assert.equal(timers.length, 1);
     assert.equal(timers[0].ms, 60_000);
+    assert.equal(read(), key);
     timers[0].run();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(read(), "");
   });
 
-  it("leaves something the user copied since", async () => {
-    const { board, guard, read } = fakeClipboard();
-    await guard.copy(Wallet.createRandom().privateKey);
+  it("preserves newer clipboard content on both the timer and quit paths", async () => {
+    const { board, guard, timers, read } = fakeClipboard();
+    const key = Wallet.createRandom().privateKey;
+    await guard.copy(key);
     await board.writeText("something else");
-    await guard.clearIfUnchanged();
+    timers[0].run();
+    await new Promise((resolve) => setImmediate(resolve));
     assert.equal(read(), "something else");
+    await guard.copy(key);
+    await board.writeText("copied again");
+    await guard.clearAtQuit();
+    assert.equal(read(), "copied again");
   });
 
-  it("clears at quit while a copied key may remain, and refuses non-key text", async () => {
+  it("retries cleanup at quit after a timed read failure", async () => {
+    const { guard, timers, read, failNextRead } = fakeClipboard();
+    const key = Wallet.createRandom().privateKey;
+    await guard.copy(key);
+    failNextRead();
+    timers[0].run();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(read(), key);
+    assert.equal(guard.hasPendingCleanup(), true);
+    await guard.clearAtQuit();
+    assert.equal(read(), "");
+  });
+
+  it("stops a late clipboard read from clearing anything after quit cleanup expires", async () => {
+    const { board, guard, read } = fakeClipboard(10);
+    const key = Wallet.createRandom().privateKey;
+    await guard.copy(key);
+    let finishRead: (value: string) => void = () => undefined;
+    board.readText = () => new Promise((resolve) => { finishRead = resolve; });
+    await guard.clearAtQuit();
+    finishRead(key);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(read(), key);
+  });
+
+  it("clears a copied key at quit and refuses non-key text", async () => {
     const { board, guard, read } = fakeClipboard();
     assert.equal(await guard.copy("abandon ability able"), false);
     assert.equal(read(), "");
-    guard.clearAtQuit();
+    await guard.clearAtQuit();
     await board.writeText("kept: nothing was copied");
-    guard.clearAtQuit();
+    await guard.clearAtQuit();
     assert.equal(read(), "kept: nothing was copied");
     await guard.copy(Wallet.createRandom().privateKey);
-    guard.clearAtQuit();
+    await guard.clearAtQuit();
     assert.equal(read(), "");
   });
 });

@@ -21,6 +21,7 @@ import type {
   WalletPasswordResult,
   WalletRecoveryResult,
 } from "../shared/wallet-passwords";
+import { runShutdownStepWithTimeout } from "./shutdown";
 
 /** scrypt cost; production uses ethers' defaults (N=2^17, r=8, p=1). */
 export interface KeystoreScrypt {
@@ -107,6 +108,15 @@ export interface PrivateFileOptions {
   readonly uid?: number;
   /** Destination observed when the user chose it, when available. */
   readonly destination?: ReplacementTarget | null;
+  readonly isCurrent?: () => boolean;
+}
+
+class StaleKeystoreRequestError extends Error {}
+
+function requireCurrentRequest(isCurrent?: () => boolean): void {
+  if (isCurrent && !isCurrent()) {
+    throw new StaleKeystoreRequestError("The keystore request ended");
+  }
 }
 
 function errorCode(error: unknown): string | undefined {
@@ -191,6 +201,7 @@ export async function writePrivateFile(
     ? await readDestination(files, filePath)
     : options.destination;
   if (existing === null) {
+    requireCurrentRequest(options.isCurrent);
     await writeNewPrivateFile(filePath, contents, files, platform, uid);
     return;
   }
@@ -213,6 +224,7 @@ export async function writePrivateFile(
     ) {
       throw new Error("The keystore destination changed");
     }
+    requireCurrentRequest(options.isCurrent);
     await files.rename(temporaryFile, filePath);
   } finally {
     await files.unlink(temporaryFile).catch(() => undefined);
@@ -283,10 +295,16 @@ export async function exportSeedWalletKeystore(
     );
     if (!steps.isCurrent()) return { ok: false, code: "unavailable" };
     if (steps.writeFile) await steps.writeFile(filePath, json);
-    else await writePrivateFile(filePath, json, { destination });
+    else await writePrivateFile(filePath, json, {
+      destination,
+      isCurrent: steps.isCurrent,
+    });
     return { ok: true, value: { fileName: path.basename(filePath) } };
-  } catch {
-    return { ok: false, code: "failed" };
+  } catch (error) {
+    return {
+      ok: false,
+      code: error instanceof StaleKeystoreRequestError ? "unavailable" : "failed",
+    };
   }
 }
 
@@ -296,12 +314,11 @@ export interface ClipboardLike {
   clear(): void;
 }
 
+const PRIVATE_KEY_CLIPBOARD_IO_TIMEOUT_MS = 750;
+
 /**
  * Copies a private key the user chose to copy, and clears the clipboard
- * after `delayMs` if it still holds that key; anything the user copied since
- * is left alone. At quit there is no time to read the clipboard back, so
- * `clearAtQuit` clears it whenever a copied key may still be there. Only text
- * shaped like a private key is accepted.
+ * after `delayMs` or at quit if it still holds that key.
  */
 export function createPrivateKeyClipboard(
   clipboard: ClipboardLike,
@@ -313,36 +330,69 @@ export function createPrivateKeyClipboard(
     set: (run, ms) => setTimeout(run, ms),
     clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   },
+  quitTimeoutMs = PRIVATE_KEY_CLIPBOARD_IO_TIMEOUT_MS,
 ) {
   let pending: { readonly text: string; readonly handle: unknown } | null =
     null;
-  const take = () => {
-    const current = pending;
+  let writes = Promise.resolve();
+  let writesPending = 0;
+  let quitCleanup: Promise<void> | null = null;
+  const forget = () => {
+    if (pending) timers.clear(pending.handle);
     pending = null;
-    if (current) timers.clear(current.handle);
-    return current;
   };
-  const clearIfUnchanged = async () => {
-    const current = take();
-    if (!current) return;
+  const clearIfUnchanged = async (signal?: AbortSignal) => {
+    const current = pending;
+    if (!current || signal?.aborted) return;
     try {
-      if ((await clipboard.readText()) === current.text) clipboard.clear();
+      const text = await runShutdownStepWithTimeout(
+        "Reading the clipboard",
+        async () => clipboard.readText(),
+        PRIVATE_KEY_CLIPBOARD_IO_TIMEOUT_MS,
+      );
+      if (signal?.aborted || pending !== current || writesPending > 0) return;
+      if (text === current.text) clipboard.clear();
+      forget();
     } catch {
-      // The clipboard could not be read; leave it.
+      // Keep the record so quit can retry a failed timer cleanup.
     }
   };
   const copy = async (value: unknown): Promise<boolean> => {
-    if (!isPrivateKeyText(value)) return false;
-    await clearIfUnchanged();
-    await clipboard.writeText(value);
-    pending = {
-      text: value,
-      handle: timers.set(() => void clearIfUnchanged(), delayMs),
-    };
+    if (quitCleanup || !isPrivateKeyText(value)) return false;
+    writesPending += 1;
+    const write = writes.then(async () => {
+      await clipboard.writeText(value);
+      forget();
+      const handle = timers.set(() => {
+        void writes.then(() => {
+          if (pending?.handle === handle) return clearIfUnchanged();
+        });
+      }, delayMs);
+      pending = { text: value, handle };
+    }).finally(() => {
+      writesPending -= 1;
+    });
+    writes = write.catch(() => undefined);
+    await write;
     return true;
   };
-  const clearAtQuit = () => {
-    if (take()) clipboard.clear();
+  const hasPendingCleanup = () => pending !== null || writesPending > 0;
+  const clearAtQuit = (): Promise<void> => {
+    if (quitCleanup) return quitCleanup;
+    if (!hasPendingCleanup()) return Promise.resolve();
+    const controller = new AbortController();
+    quitCleanup = runShutdownStepWithTimeout(
+      "Cleaning up the clipboard",
+      async () => {
+        await writes;
+        await clearIfUnchanged(controller.signal);
+      },
+      quitTimeoutMs,
+    ).catch(() => undefined).finally(() => {
+      controller.abort();
+      quitCleanup = null;
+    });
+    return quitCleanup;
   };
-  return { copy, clearIfUnchanged, clearAtQuit };
+  return { copy, hasPendingCleanup, clearAtQuit };
 }

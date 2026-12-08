@@ -3740,6 +3740,9 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.classicRetirement.getDesktop": "Get 6529 Desktop",
   "desktop.classicRetirement.exportWallets": "Export wallets",
   "desktop.classicRetirement.remindLater": "Remind me later",
+  "desktop.classicRetirement.reminderSaveFailed":
+    "Classic couldn’t save your reminder. The notice may return when you reopen the app.",
+  "desktop.classicRetirement.retryReminderSave": "Retry saving reminder",
   "desktop.classicRetirement.titlebarButtonLabel":
     "6529 Desktop replaces Classic. Show what to do",
   "desktop.localIpfs.title": "Local IPFS",

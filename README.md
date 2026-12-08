@@ -248,8 +248,8 @@ says so in a notice and lets seed-wallet users take their keys out.
   Opening it again requires the wallet password.
 - **No clipboard by default.** The phrase cannot be copied. The private key
   dialog's **Copy private key** needs a confirmation; the main process clears
-  the clipboard a minute later if it still holds the key, and at quit. The old
-  plain-text recovery file download is gone.
+  the clipboard after a minute or at quit if it still holds the key.
+  The old plain-text recovery file download is gone.
 - **Screen capture.** The main process asks Windows and macOS to keep the
   window out of screenshots and screen sharing before it returns a phrase or
   private key to the page, and allows capture again only after the last one
