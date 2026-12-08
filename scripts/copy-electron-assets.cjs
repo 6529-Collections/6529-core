@@ -13,6 +13,11 @@ const targetPlatform =
 const keychainBinary = path.join(DESTINATION, "native", "macos-wallet-keychain.node");
 
 copyResolvedTree(SOURCE, DESTINATION, { allowedRoots: [ROOT] });
+const delegationSnapshot = "nftdelegation-ethereum-26517182.json.gz";
+fs.copyFileSync(
+  path.join(ROOT, "config", delegationSnapshot),
+  path.join(DESTINATION, delegationSnapshot),
+);
 
 // Native modules belong to the generated app tree. The source assets are
 // also copied separately by Electron Builder for every package target.

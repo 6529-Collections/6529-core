@@ -152,7 +152,7 @@ class TDHWorker extends CoreWorker {
           tdhResult.block
         }`,
         ...(policy.chainSnapshotHeight !== undefined && {
-          action: `6529 Chain snapshot used: block ${policy.chainSnapshotHeight.toLocaleString("en-US")}`,
+          action: `6529 Chain Snapshot Used: Block ${policy.chainSnapshotHeight.toLocaleString("en-US")}`,
         }),
       },
     });

@@ -64,7 +64,7 @@ const WORKERS: ScheduledWorkerConfig[] = [
     enabled: true,
     blockRange: 1000,
     description:
-      "Monitors and updates events from the NFT Delegation contract.",
+      "Restores Ethereum NFT delegation and consolidation data from the bundled freeze snapshot.",
   },
   {
     name: ScheduledWorkerNames.NFTS_WORKER,
