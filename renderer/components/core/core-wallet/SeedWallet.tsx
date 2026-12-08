@@ -20,9 +20,7 @@ import {
   faCircleArrowLeft,
   faCopy,
   faExternalLink,
-  faEye,
   faEyeSlash,
-  faFileDownload,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import Image from "next/image";
@@ -33,7 +31,17 @@ import { Tooltip } from "react-tooltip";
 import { sepolia } from "viem/chains";
 import { useBalance, useChainId } from "wagmi";
 import DotLoader, { Spinner } from "../../dotLoader/DotLoader";
+import {
+  ExportKeystoreModal,
+  PrivateKeyDialog,
+  RecoveryPhraseDialog,
+  SeedWalletExportPanel,
+  useRevealedSecret,
+} from "./SeedWalletExport";
 import { UnlockSeedWalletModal } from "./SeedWalletModal";
+
+/** What the page shows in place of the private key; the key itself appears only in its dialog. */
+const MASKED_PRIVATE_KEY = `0x${"x".repeat(64)}`;
 
 export default function SeedWallet(
   props: Readonly<{
@@ -55,21 +63,24 @@ export default function SeedWallet(
 
   const [seedWallet, setSeedWallet] = useState<ISeedWallet | null>(null);
   const [phrase, setPhrase] = useState<string[]>(Array(12).fill(""));
-  const [privateKey, setPrivateKey] = useState("");
   const [fetching, setFetching] = useState(true);
 
   const [isRevealingPhrase, setIsRevealingPhrase] = useState(false);
-  const [revealPhrase, setRevealPhrase] = useState(false);
+  // The recovery phrase and the private key live only while their one-time
+  // dialogs are open.
+  const phraseView = useRevealedSecret<string[]>();
+  const keyView = useRevealedSecret<string>();
   const [isRevealingPrivateKey, setIsRevealingPrivateKey] = useState(false);
-  const [revealPrivateKey, setRevealPrivateKey] = useState(false);
-  const [isDownloading, setIsDownloading] = useState(false);
+  const [isExportingFile, setIsExportingFile] = useState(false);
   const [addressCopied, setAddressCopied] = useState(false);
-  const [mnemonicCopied, setMnemonicCopied] = useState(false);
-  const [privateKeyCopied, setPrivateKeyCopied] = useState(false);
   const [forgettingPassword, setForgettingPassword] = useState(false);
   const locale = useBrowserLocale();
   const { hasSavedPassword, clearSavedPassword } = useSavedWalletPassword(
-    isRevealingPhrase || isRevealingPrivateKey || isDownloading
+    isRevealingPhrase ||
+      phraseView.secret !== null ||
+      isRevealingPrivateKey ||
+      keyView.secret !== null ||
+      isExportingFile
       ? undefined
       : seedWallet?.address
   );
@@ -95,16 +106,11 @@ export default function SeedWallet(
     setPhrase(Array(12).fill("x".repeat(8)));
   }
 
-  function setEncryptedPrivateKey() {
-    setPrivateKey("0x" + "x".repeat(64));
-  }
-
   const fetchWallet = () => {
     getSeedWallet(props.address)
       .then((data) => {
         setSeedWallet(data.data);
         setEncryptedPhrase();
-        setEncryptedPrivateKey();
         setMnemonicAvailable(data.data.mnemonic !== MNEMONIC_NA);
         setFetching(false);
       })
@@ -117,26 +123,6 @@ export default function SeedWallet(
   useEffect(() => {
     fetchWallet();
   }, []);
-
-  const doDownload = (
-    wallet: ISeedWallet,
-    decryptedMnemonic: string,
-    decryptedPrivateKey: string
-  ) => {
-    let content = `Name: ${wallet.name}\n\n`;
-    content += `Address: ${wallet.address}\n\n`;
-    content += `Mnemonic: ${decryptedMnemonic}\n\n`;
-    content += `Private Key: ${decryptedPrivateKey}\n\n`;
-
-    const fileName = `${wallet.name}-6529CORE.txt`;
-    const blob = new Blob([content], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   const doDelete = useCallback(
     async (name: string, address: string) => {
@@ -278,29 +264,6 @@ export default function SeedWallet(
 
             <FontAwesomeIcon
               className="tw-cursor-pointer tw-select-none"
-              data-tooltip-id="download-recovery-file-tooltip"
-              icon={faFileDownload}
-              height={22}
-              onClick={() => setIsDownloading(true)}
-            />
-            {printTooltip(
-              "download-recovery-file-tooltip",
-              "Download Recovery File"
-            )}
-            <UnlockSeedWalletModal
-              address={seedWallet.address}
-              field="both"
-              show={isDownloading}
-              onHide={() => setIsDownloading(false)}
-              onUnlock={({ mnemonic, privateKey }) => {
-                if (mnemonic !== undefined && privateKey !== undefined) {
-                  doDownload(seedWallet, mnemonic, privateKey);
-                }
-              }}
-            />
-
-            <FontAwesomeIcon
-              className="tw-cursor-pointer tw-select-none"
               data-tooltip-id="copy-address-tooltip"
               icon={faCopy}
               height={22}
@@ -318,60 +281,58 @@ export default function SeedWallet(
             )}
           </span>
         </div>
+        <SeedWalletExportPanel
+          mnemonicAvailable={mnemonicAvailable}
+          onSaveFile={() => setIsExportingFile(true)}
+          onShowPhrase={() => setIsRevealingPhrase(true)}
+        />
+        <ExportKeystoreModal
+          show={isExportingFile}
+          address={seedWallet.address}
+          name={seedWallet.name}
+          onHide={() => setIsExportingFile(false)}
+        />
+        <RecoveryPhraseDialog
+          words={phraseView.secret}
+          name={seedWallet.name}
+          onClose={phraseView.close}
+        />
+        <PrivateKeyDialog
+          privateKey={keyView.secret}
+          name={seedWallet.name}
+          onClose={keyView.close}
+        />
         <div className="tw-mt-5 tw-flex tw-items-center tw-justify-between">
-          <span>Mnemonic Phrase</span>
+          <span>{t(locale, "desktop.walletExport.phraseLabel")}</span>
           {mnemonicAvailable && (
             <span className="tw-flex tw-items-center tw-gap-3">
-              <FontAwesomeIcon
-                className="tw-cursor-pointer tw-select-none"
+              <button
+                type="button"
+                className="tw-flex tw-cursor-pointer tw-items-center tw-rounded tw-border-0 tw-bg-transparent tw-p-0 tw-text-inherit focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400"
                 data-tooltip-id="reveal-phrase-tooltip"
-                icon={revealPhrase ? faEye : faEyeSlash}
-                height={22}
-                onClick={() => {
-                  if (revealPhrase) {
-                    setRevealPhrase(false);
-                    setEncryptedPhrase();
-                  } else {
-                    setIsRevealingPhrase(true);
-                  }
-                }}
-              />
+                aria-label={t(locale, "desktop.walletExport.phraseButton")}
+                onClick={() => setIsRevealingPhrase(true)}
+              >
+                <FontAwesomeIcon
+                  className="tw-select-none"
+                  icon={faEyeSlash}
+                  height={22}
+                  aria-hidden="true"
+                />
+              </button>
               {printTooltip(
                 "reveal-phrase-tooltip",
-                revealPhrase ? "Hide" : "Reveal"
+                t(locale, "desktop.walletExport.phraseButton")
               )}
               <UnlockSeedWalletModal
                 address={seedWallet.address}
                 field="mnemonic"
                 show={isRevealingPhrase}
                 onHide={() => setIsRevealingPhrase(false)}
-                onUnlock={({ mnemonic }) => {
-                  if (mnemonic === undefined) return;
-                  setPhrase(mnemonic.split(" "));
-                  setRevealPhrase(true);
-                }}
+                onUnlock={({ mnemonic }) =>
+                  phraseView.open(mnemonic?.split(" "))
+                }
               />
-              {revealPhrase && (
-                <>
-                  <FontAwesomeIcon
-                    className="tw-cursor-pointer tw-select-none"
-                    data-tooltip-id="copy-mnemonic-tooltip"
-                    icon={faCopy}
-                    height={22}
-                    onClick={() => {
-                      navigator.clipboard.writeText(phrase.join(" "));
-                      setMnemonicCopied(true);
-                      setTimeout(() => {
-                        setMnemonicCopied(false);
-                      }, 1500);
-                    }}
-                  />
-                  {printTooltip(
-                    "copy-mnemonic-tooltip",
-                    mnemonicCopied ? "Copied!" : "Copy to clipboard"
-                  )}
-                </>
-              )}
             </span>
           )}
         </div>
@@ -381,75 +342,50 @@ export default function SeedWallet(
               <SeedWalletPhraseWord
                 index={i + 1}
                 word={w}
-                hidden={!revealPhrase}
+                hidden={true}
                 key={getRandomKey()}
               />
             ))
           ) : (
             <span className="tw-text-iron-400">
-              Mnemonic phrase not available for this wallet
+              {t(locale, "desktop.walletExport.noPhrase")}
             </span>
           )}
         </div>
         <div className="tw-mt-4 tw-flex tw-items-center tw-justify-between">
-          <span>Private Key</span>
+          <span>{t(locale, "desktop.walletExport.keyLabel")}</span>
           <span className="tw-flex tw-items-center tw-gap-3">
-            <FontAwesomeIcon
-              className="tw-cursor-pointer tw-select-none"
+            <button
+              type="button"
+              className="tw-flex tw-cursor-pointer tw-items-center tw-rounded tw-border-0 tw-bg-transparent tw-p-0 tw-text-inherit focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400"
               data-tooltip-id="reveal-private-key-tooltip"
-              icon={revealPrivateKey ? faEye : faEyeSlash}
-              height={22}
-              onClick={() => {
-                if (revealPrivateKey) {
-                  setRevealPrivateKey(false);
-                  setEncryptedPrivateKey();
-                } else {
-                  setIsRevealingPrivateKey(true);
-                }
-              }}
-            />
+              aria-label={t(locale, "desktop.walletExport.keyButton")}
+              onClick={() => setIsRevealingPrivateKey(true)}
+            >
+              <FontAwesomeIcon
+                className="tw-select-none"
+                icon={faEyeSlash}
+                height={22}
+                aria-hidden="true"
+              />
+            </button>
             {printTooltip(
               "reveal-private-key-tooltip",
-              revealPrivateKey ? "Hide" : "Reveal"
+              t(locale, "desktop.walletExport.keyButton")
             )}
             <UnlockSeedWalletModal
               address={seedWallet.address}
               field="privateKey"
               show={isRevealingPrivateKey}
               onHide={() => setIsRevealingPrivateKey(false)}
-              onUnlock={({ privateKey }) => {
-                if (privateKey === undefined) return;
-                setPrivateKey(privateKey);
-                setRevealPrivateKey(true);
-              }}
+              onUnlock={({ privateKey }) => keyView.open(privateKey)}
             />
-            {revealPrivateKey && (
-              <>
-                <FontAwesomeIcon
-                  className="tw-cursor-pointer tw-select-none"
-                  data-tooltip-id="copy-private-key-tooltip"
-                  icon={faCopy}
-                  height={22}
-                  onClick={() => {
-                    navigator.clipboard.writeText(privateKey);
-                    setPrivateKeyCopied(true);
-                    setTimeout(() => {
-                      setPrivateKeyCopied(false);
-                    }, 1500);
-                  }}
-                />
-                {printTooltip(
-                  "copy-private-key-tooltip",
-                  privateKeyCopied ? "Copied!" : "Copy to clipboard"
-                )}
-              </>
-            )}
           </span>
         </div>
         <div className="tw-mt-2">
           <SeedWalletPhraseWord
-            word={privateKey}
-            hidden={!revealPrivateKey}
+            word={MASKED_PRIVATE_KEY}
+            hidden={true}
             full_width={true}
           />
         </div>

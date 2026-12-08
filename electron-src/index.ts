@@ -5,6 +5,7 @@ import classicDesktop from "../config/classic-desktop.json";
 import { startClassicMacBundleMove } from "./classic-mac-bundle";
 import { registerClassicDesktopProtocol } from "./classic-desktop-protocol";
 import {
+  clipboard,
   crashReporter,
   ipcMain,
   type Event as ElectronEvent,
@@ -54,6 +55,12 @@ import {
 import { decryptData } from "../shared/encrypt";
 import { WalletKeychain, type MacWalletKeychainNative } from "./wallet-keychain";
 import { SeedWalletSession } from "./seed-wallet-session";
+import { createPrivateKeyClipboard } from "./seed-wallet-export";
+import {
+  createSecretWindowProtection,
+  createWalletSecretIpc,
+} from "./seed-wallet-secret-ipc";
+import { PRIVATE_KEY_CLIPBOARD_CLEAR_MS } from "../shared/seed-wallet-export";
 import type { SeedWalletImport, WalletPasswordResult } from "../shared/wallet-passwords";
 import { SEED_WALLET_CONNECTION_STORE } from "../renderer/wagmiConfig/seedWalletConnectionState";
 import type { NotificationNavigationContext } from "../shared/preload-types";
@@ -1285,6 +1292,23 @@ if (!gotTheLock) {
     browserWalletRequests.cancelAll();
   });
 
+  let clipboardCleanupStarted = false;
+  let clipboardCleanupFinished = false;
+  app.on("will-quit", (event) => {
+    // The updater starts after its own cleanup. Preserve its native quit flow.
+    if (isUpdateInitiatedQuit || clipboardCleanupFinished ||
+        !privateKeyClipboard.hasPendingCleanup()) return;
+    event.preventDefault();
+    if (clipboardCleanupStarted) return;
+    clipboardCleanupStarted = true;
+    void privateKeyClipboard.clearAtQuit()
+      .catch(() => undefined)
+      .then(() => {
+        clipboardCleanupFinished = true;
+        app.quit();
+      });
+  });
+
   const menu = Menu.buildFromTemplate(menuTemplate);
   Menu.setApplicationMenu(menu);
 
@@ -1750,7 +1774,17 @@ function initListeners(mw: BrowserWindow, rendererOrigin: string) {
       seedWalletSession.lock();
     }
   });
-  mw.webContents.on("render-process-gone", () => seedWalletSession.lock());
+  // A page that showed a recovery phrase or private key cannot leave screen
+  // capture blocked for the next page.
+  mw.webContents.on("did-navigate", () => secretWindowProtection.reset());
+  // A minimized or hidden window keeps showing its last frame; capture stays
+  // blocked until the window is back on screen and has drawn again.
+  mw.on("restore", () => secretWindowProtection.windowShown());
+  mw.on("show", () => secretWindowProtection.windowShown());
+  mw.webContents.on("render-process-gone", () => {
+    seedWalletSession.lock();
+    secretWindowProtection.reset();
+  });
   mw.webContents.on("did-finish-load", () => pendingDeepLinks.flush());
 
   mw.webContents.setWindowOpenHandler(({ url }) => {
@@ -2525,44 +2559,103 @@ ipcMain.handle("wallet-passwords:lock", (event) => {
   seedWalletSession.lock();
 });
 
-ipcMain.handle("wallet-passwords:recover", async (event, address: unknown, field: unknown, password: unknown) => {
-  requireWalletPasswordRenderer(event);
-  const owner = mainWindow;
-  if (!owner || !owner.isVisible() || walletSavePrompt || walletAuthenticationSignal) {
-    return { ok: false, code: "busy" };
+/** Where the Save dialog starts: Documents, else Downloads, else home. */
+function keystoreSaveFolder(): string {
+  for (const name of ["documents", "downloads", "home"] as const) {
+    try {
+      return app.getPath(name);
+    } catch {
+      // Try the next folder.
+    }
   }
-  if (
-    typeof address !== "string" ||
-    !isAddress(address) ||
-    (field !== "mnemonic" && field !== "privateKey" && field !== "both")
-  ) {
-    return { ok: false, code: "failed" };
-  }
-  const displayAddress = getAddress(address);
-  const navigation = walletPasswordNavigation;
-  const controller = new AbortController();
-  walletSavePrompt = controller;
-  const isCurrent = () => !controller.signal.aborted &&
-    navigation === walletPasswordNavigation && isMainRenderer(event);
-  try {
-    const result = await seedWalletSession.recover(address, field, password, async () => {
-      if (!isCurrent()) return false;
-      const { response } = await dialog.showMessageBox(owner, {
-        type: "warning",
-        message: "Show this wallet’s recovery information?",
-        detail: `Wallet address: ${displayAddress}\nAnyone with this information can control the wallet.`,
-        buttons: ["Cancel", "Continue"],
-        defaultId: 0,
-        cancelId: 0,
-        signal: controller.signal,
-      });
-      return response === 1 && isCurrent();
+  return "";
+}
+
+// A private key the user chose to copy leaves the clipboard after a minute,
+// or at quit, if it is still there.
+const privateKeyClipboard = createPrivateKeyClipboard(
+  clipboard,
+  PRIVATE_KEY_CLIPBOARD_CLEAR_MS,
+);
+
+// While a recovery phrase or private key is on screen the window asks the
+// system to keep it out of screenshots, recordings and screen sharing
+// (Windows and macOS; Linux ignores it). Main turns it on before it returns
+// the secret, and turns it off a short delay after the page has released it
+// (the page releases once it has drawn without the secret while visible), or
+// a few seconds after a reload or navigation.
+const secretWindowProtection = createSecretWindowProtection(() => mainWindow);
+
+// Showing a seed wallet's recovery phrase or private key, and exporting it as
+// an encrypted keystore file (D256). The keystore's key is decrypted,
+// encrypted and written in main; the renderer gets the file name back.
+// Nothing on these paths is logged.
+const walletSecretIpc = createWalletSecretIpc<IpcMainInvokeEvent, BrowserWindow>({
+  window: () => mainWindow,
+  isMainRenderer,
+  navigation: () => walletPasswordNavigation,
+  prompts: {
+    busy: () => Boolean(walletSavePrompt || walletAuthenticationSignal),
+    begin: (controller) => {
+      walletSavePrompt = controller;
+    },
+    end: (controller) => {
+      if (walletSavePrompt === controller) walletSavePrompt = null;
+    },
+  },
+  protection: secretWindowProtection,
+  recover: (address, field, password, approve) =>
+    seedWalletSession.recover(address, field, password, approve),
+  confirmReveal: async (owner, displayAddress, signal) => {
+    const { response } = await dialog.showMessageBox(owner, {
+      type: "warning",
+      message: "Show this wallet’s recovery information?",
+      detail: `Wallet address: ${displayAddress}\nAnyone with this information can control the wallet.`,
+      buttons: ["Cancel", "Continue"],
+      defaultId: 0,
+      cancelId: 0,
+      signal,
     });
-    return isCurrent() ? result : { ok: false, code: "unavailable" };
-  } finally {
-    walletSavePrompt = null;
-  }
+    return response === 1;
+  },
+  confirmKeystore: async (owner, displayAddress, signal) => {
+    const { response } = await dialog.showMessageBox(owner, {
+      type: "warning",
+      message: "Save an encrypted copy of this wallet’s private key?",
+      detail:
+        `Wallet address: ${displayAddress}\n\n` +
+        "Anyone who has this file and its password can take everything in this wallet. " +
+        "Keep the file and its password in different places. " +
+        "6529 never asks for them. Import the file only into a wallet app you installed yourself.",
+      buttons: ["Cancel", "Choose Where to Save"],
+      defaultId: 0,
+      cancelId: 0,
+      signal,
+    });
+    return response === 1;
+  },
+  chooseKeystoreFile: async (owner, defaultName) => {
+    const folder = keystoreSaveFolder();
+    const result = await dialog.showSaveDialog(owner, {
+      title: "Save Encrypted Wallet File",
+      defaultPath: folder ? path.join(folder, defaultName) : defaultName,
+      buttonLabel: "Save",
+      filters: [{ name: "Wallet keystore file", extensions: ["json"] }],
+      properties: ["showOverwriteConfirmation", "createDirectory"],
+    });
+    return result.canceled || !result.filePath ? null : result.filePath;
+  },
+  copyPrivateKey: (value) => privateKeyClipboard.copy(value),
+  now: () => new Date(),
 });
+
+ipcMain.handle("wallet-passwords:recover", walletSecretIpc.recover);
+ipcMain.handle("wallet-passwords:export-keystore", walletSecretIpc.exportKeystore);
+ipcMain.handle("wallet-passwords:copy-private-key", walletSecretIpc.copyPrivateKey);
+ipcMain.handle(
+  "wallet-passwords:release-window-protection",
+  walletSecretIpc.releaseWindowProtection,
+);
 
 ipcMain.handle("wallet-passwords:has-saved", (event, address: unknown) => {
   requireWalletPasswordRenderer(event);
@@ -2843,8 +2936,16 @@ ipcMain.on("download-update", () => {
   downloadUpdate();
 });
 
+let preparingUpdateInstall = false;
 ipcMain.on("install-update", () => {
-  installUpdate();
+  if (preparingUpdateInstall) return;
+  preparingUpdateInstall = true;
+  void privateKeyClipboard.clearAtQuit()
+    .catch(() => undefined)
+    .then(() => {
+      preparingUpdateInstall = false;
+      installUpdate();
+    });
 });
 
 ipcMain.handle(

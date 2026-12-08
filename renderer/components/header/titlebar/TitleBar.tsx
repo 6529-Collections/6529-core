@@ -9,6 +9,7 @@ import {
   faArrowLeft,
   faArrowRight,
   faCheck,
+  faDesktop,
   faInfo,
   faLink,
   faRefresh,
@@ -27,6 +28,12 @@ import {
 import styles from "./TitleBar.module.css";
 import TooltipButton from "./TooltipButton";
 import DesktopValidatorStatus from "./DesktopValidatorStatus";
+import {
+  CLASSIC_RETIREMENT_BUTTON_ID,
+  openClassicRetirementNotice,
+} from "@/components/core/classic-retirement/classicRetirementNoticeState";
+import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { t } from "@/i18n/messages";
 import { CORE_TITLEBAR_HEIGHT_PX } from "./titlebar.constants";
 import { getDesktopNavigationTarget } from "./titlebar-navigation";
 
@@ -75,6 +82,7 @@ interface AppInfo {
 
 export default function TitleBar() {
   const router = useRouter();
+  const locale = useBrowserLocale();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { isOpen, open, close } = useSearch();
@@ -461,6 +469,13 @@ export default function TitleBar() {
             </div>
           )}
         </div>
+        <TooltipButton
+          id={CLASSIC_RETIREMENT_BUTTON_ID}
+          buttonStyles={`${styles["button"]} ${styles["retirement"]}`}
+          onClick={() => openClassicRetirementNotice(true)}
+          icon={faDesktop}
+          content={t(locale, "desktop.classicRetirement.titlebarButtonLabel")}
+        />
         {showScrollTop && (
           <TooltipButton
             buttonStyles={`${styles["button"]} ${

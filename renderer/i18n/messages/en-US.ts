@@ -3657,6 +3657,94 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.walletPasswords.saveFailed": "Could not save the wallet password in macOS Keychain.",
   "desktop.walletPasswords.showPassword": "Show wallet password",
   "desktop.walletPasswords.hidePassword": "Hide wallet password",
+  "desktop.walletExport.sectionTitle": "Move this wallet to another app",
+  "desktop.walletExport.sectionIntro":
+    "6529 Desktop has no built-in wallet. To keep using this wallet, add it to a wallet app you trust, such as MetaMask or Rabby, then sign in to 6529 Desktop with it. Choose one of these:",
+  "desktop.walletExport.keystoreButton": "Save encrypted file",
+  "desktop.walletExport.keystoreHelp":
+    "Recommended. A keystore file (JSON) holding the private key, locked with a new password you choose. Wallets such as MetaMask import it under Import account, JSON file.",
+  "desktop.walletExport.phraseButton": "Show recovery phrase",
+  "desktop.walletExport.phraseHelp":
+    "The 12 words that restore this wallet in most wallet apps. Shown once: write them down on paper.",
+  "desktop.walletExport.phraseUnavailable":
+    "This wallet was imported with a private key, so it has no recovery phrase. Use the encrypted file.",
+  "desktop.walletExport.never":
+    "6529 never asks for your recovery phrase, private key or wallet file. Never type them into a website.",
+  "desktop.walletExport.keystoreTitle": "Save encrypted wallet file",
+  "desktop.walletExport.keystoreIntro":
+    "Classic saves the private key of “{name}” to a file on this computer, encrypted with the new password you choose here. Classic does not send it anywhere. To keep it off the internet, save it in a folder that is not synced to a cloud service.",
+  "desktop.walletExport.filePassword": "New password for the file",
+  "desktop.walletExport.filePasswordConfirm": "New password again",
+  "desktop.walletExport.filePasswordHelp":
+    "At least {count} characters: letters, numbers, spaces and symbols without accents. Use a long passphrase that is not your Classic wallet password. Without it the file cannot be opened, and Classic cannot recover it.",
+  "desktop.walletExport.problem.tooShort": "Use at least {count} characters.",
+  "desktop.walletExport.problem.tooLong": "Use at most {count} characters.",
+  "desktop.walletExport.problem.characters":
+    "Use only letters, numbers, spaces and symbols without accents.",
+  "desktop.walletExport.problem.edgeSpace": "Do not start or end the password with a space.",
+  "desktop.walletExport.problem.mismatch": "The two new passwords do not match.",
+  "desktop.walletExport.acknowledge":
+    "I will keep the file and its password in different places. Anyone who has both can take everything in this wallet.",
+  "desktop.walletExport.save": "Save file",
+  "desktop.walletExport.saving": "Encrypting…",
+  "desktop.walletExport.saved":
+    "Saved {fileName}. Import it into your wallet app with the file’s password.",
+  "desktop.walletExport.saveFailed": "Could not save the file. Try again.",
+  "desktop.walletExport.busy": "Another wallet window is open. Finish it, then try again.",
+  "desktop.walletExport.phraseTitle": "Recovery phrase for “{name}”",
+  "desktop.walletExport.phraseWarning":
+    "Anyone who sees these words can take everything in this wallet. Make sure no one can see your screen, then write the words down on paper, in order. Do not take a screenshot, save them in a file or paste them into a website.",
+  "desktop.walletExport.phraseOnce":
+    "Shown once. To see the words again you need your wallet password.",
+  "desktop.walletExport.phraseCopyBlocked":
+    "Copying is turned off for the recovery phrase. Write the words down.",
+  "desktop.walletExport.phraseConfirm": "I wrote down all {count} words, in order.",
+  "desktop.walletExport.done": "Done",
+  "desktop.walletExport.closesSoon":
+    "This closes by itself after {minutes} minutes, or when Classic’s window is minimized or hidden.",
+  "desktop.walletExport.timeoutWarning":
+    "This will close in {seconds} seconds. Select More time to keep it open.",
+  "desktop.walletExport.extendTimeout": "More time",
+  "desktop.walletExport.phraseLabel": "Mnemonic Phrase",
+  "desktop.walletExport.noPhrase": "Mnemonic phrase not available for this wallet",
+  "desktop.walletExport.keyLabel": "Private Key",
+  "desktop.walletExport.keyButton": "Show private key",
+  "desktop.walletExport.keyTitle": "Private key for “{name}”",
+  "desktop.walletExport.keyWarning":
+    "Anyone who has this key can take everything in this wallet. Make sure no one can see your screen. Use it only in a wallet app you installed yourself, and never type it into a website.",
+  "desktop.walletExport.keyOnce":
+    "Shown once. To see the key again you need your wallet password.",
+  "desktop.walletExport.keyCopy": "Copy private key",
+  "desktop.walletExport.keyCopyBlocked":
+    "Selecting and copying the key is turned off. Use Copy private key.",
+  "desktop.walletExport.copyKeyTitle": "Copy private key?",
+  "desktop.walletExport.copyKeyMessage":
+    "Other apps on this computer can read the clipboard, and clipboard history can keep a copy. Paste the key only into a wallet app you trust. After one minute Classic removes it from the clipboard if it is still there.",
+  "desktop.walletExport.copyKeyDone":
+    "Private key copied. After one minute Classic removes it from the clipboard if it is still there.",
+  "desktop.walletExport.copyKeyFailed": "Could not copy the private key.",
+  "desktop.walletExport.copyKeyClosed":
+    "Nothing was copied: the private key closed first. Show it again to copy it.",
+  "desktop.classicRetirement.title": "6529 Desktop replaces 6529 Desktop Classic",
+  "desktop.classicRetirement.lastUpdate":
+    "This is the last planned update of 6529 Desktop Classic.",
+  "desktop.classicRetirement.download": "Download 6529 Desktop from {link}.",
+  "desktop.classicRetirement.carriesTitle": "Carries over",
+  "desktop.classicRetirement.carries":
+    "Your identity, waves and drops. They are on 6529’s network, not in this app. Sign in to 6529 Desktop with the same wallet, using a phone wallet (WalletConnect) or a browser wallet such as MetaMask or Rabby.",
+  "desktop.classicRetirement.notCarriedTitle": "Does not carry over",
+  "desktop.classicRetirement.notCarriedWallets":
+    "Wallets created or imported in Classic. 6529 Desktop has no built-in wallet, so export each one and add it to a wallet app first.",
+  "desktop.classicRetirement.notCarriedIpfs":
+    "Classic’s local IPFS node, its pins, and its indexers (TDH calculation and transaction scanner). They are not part of 6529 Desktop. Nothing is deleted from this computer.",
+  "desktop.classicRetirement.getDesktop": "Get 6529 Desktop",
+  "desktop.classicRetirement.exportWallets": "Export wallets",
+  "desktop.classicRetirement.remindLater": "Remind me later",
+  "desktop.classicRetirement.reminderSaveFailed":
+    "Classic couldn’t save your reminder. The notice may return when you reopen the app.",
+  "desktop.classicRetirement.retryReminderSave": "Retry saving reminder",
+  "desktop.classicRetirement.titlebarButtonLabel":
+    "6529 Desktop replaces Classic. Show what to do",
   "desktop.localIpfs.title": "Local IPFS",
   "desktop.localIpfs.enable": "Enable local IPFS node",
   "desktop.localIpfs.help":
