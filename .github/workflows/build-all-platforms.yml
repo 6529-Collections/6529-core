@@ -50,6 +50,7 @@ jobs:
           exit 1
 
   build-mac:
+    if: ${{ inputs.env != 'Production' || inputs.flow != 'Build All' }}
     permissions:
       contents: read
       packages: read
@@ -60,10 +61,10 @@ jobs:
       env: ${{ github.event.inputs.env }}
       version: ${{ github.event.inputs.version }}
       should_run: ${{ github.event.inputs.flow == 'Build All' || github.event.inputs.flow == 'MacOS' }}
-      defer_update_feed: ${{ inputs.env == 'Production' && inputs.flow == 'Build All' }}
     secrets: inherit
 
   build-windows:
+    if: ${{ inputs.env != 'Production' || inputs.flow != 'Build All' }}
     permissions:
       contents: read
       packages: read
@@ -74,7 +75,6 @@ jobs:
       env: ${{ github.event.inputs.env }}
       version: ${{ github.event.inputs.version }}
       should_run: ${{ github.event.inputs.flow == 'Build All' || github.event.inputs.flow == 'Windows' }}
-      defer_update_feed: ${{ inputs.env == 'Production' && inputs.flow == 'Build All' }}
     secrets: inherit
 
   sign-windows:
@@ -91,6 +91,7 @@ jobs:
     secrets: inherit
 
   build-linux:
+    if: ${{ inputs.env != 'Production' || inputs.flow != 'Build All' }}
     permissions:
       contents: read
       packages: read
@@ -101,7 +102,48 @@ jobs:
       env: ${{ github.event.inputs.env }}
       version: ${{ github.event.inputs.version }}
       should_run: ${{ github.event.inputs.flow == 'Build All' || github.event.inputs.flow == 'Linux' }}
-      defer_update_feed: ${{ inputs.env == 'Production' && inputs.flow == 'Build All' }}
+    secrets: inherit
+
+  build-production:
+    name: ${{ matrix.label }}
+    if: inputs.env == 'Production' && inputs.flow == 'Build All'
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: linux
+            label: Linux
+          - target: windows
+            label: Windows
+          - target: arm64
+            label: macOS (Apple silicon)
+          - target: x64
+            label: macOS (Intel)
+    uses: ./.github/workflows/build-production-platform.yml
+    with:
+      target: ${{ matrix.target }}
+      version: ${{ inputs.version }}
+    secrets: inherit
+
+  prepare-production-mac:
+    name: Prepare production macOS manifest
+    if: inputs.env == 'Production' && inputs.flow == 'Build All'
+    needs: build-production
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    uses: ./.github/workflows/build-mac.yml
+    with:
+      env: Production
+      version: ${{ inputs.version }}
+      should_run: true
+      defer_update_feed: true
+      phase: prepare-manifest
     secrets: inherit
 
   notify-build-status:
@@ -230,7 +272,7 @@ jobs:
   publish-update-feeds:
     name: Publish production update feeds
     if: inputs.env == 'Production' && inputs.flow == 'Build All'
-    needs: [build-mac, build-windows, build-linux]
+    needs: [build-production, prepare-production-mac]
     permissions:
       contents: read
       packages: read
@@ -269,6 +311,50 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: node scripts/production-release.cjs promote "$RELEASE_VERSION" release-manifests "$GITHUB_RUN_ID"
+
+  notify-production-build-failure:
+    name: Notify production build failure
+    needs: [build-production, prepare-production-mac, publish-update-feeds]
+    if: ${{ !cancelled() && inputs.env == 'Production' && inputs.flow == 'Build All' && needs.publish-update-feeds.result != 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      FAILURE_DESCRIPTION: >-
+        Production v${{ inputs.version }} ${{ needs.build-production.result != 'success' && 'platform build' || needs.prepare-production-mac.result != 'success' && 'macOS artifact preparation' || 'update-feed promotion' }} failed.
+        Open the run for the failing job and logs.
+    steps:
+      - name: Notify Discord about production build failure
+        uses: sarisia/actions-status-discord@v1
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        with:
+          status: failure
+          title: Desktop Build All failed 🚨
+          description: ${{ env.FAILURE_DESCRIPTION }}
+          content: "<@&1162355330798325861>"
+          color: 0xff0000
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Notify CI wave about production build failure
+        continue-on-error: true
+        env:
+          CI_PIPELINES_ALERT_URL: ${{ vars.CI_PIPELINES_ALERT_URL }}
+          CI_PIPELINES_ALERT_SECRET: ${{ secrets.CI_PIPELINES_ALERT_SECRET }}
+          CI_PIPELINES_ALERT_API_AUTH: ${{ secrets.CI_PIPELINES_ALERT_API_AUTH }}
+          CI_PIPELINES_TARGET_ENV: Production
+          CI_PIPELINES_STATUS: failure
+          CI_PIPELINES_TITLE: Desktop Build All failed
+          CI_PIPELINES_DESCRIPTION: ${{ env.FAILURE_DESCRIPTION }}
+          CI_PIPELINES_SERVICE: desktop
+          CI_PIPELINES_WORKFLOW: Build All
+        run: node scripts/notify-ci-wave.mjs
 
   publish:
     permissions:

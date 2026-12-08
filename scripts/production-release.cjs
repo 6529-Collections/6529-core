@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const { isDeepStrictEqual } = require("node:util");
 const yaml = require("js-yaml");
 const {
   S3Client,
@@ -19,6 +20,11 @@ const PLATFORMS = {
   mac: { feed: "latest-mac.yml", suffixes: ["", ".blockmap"] },
   win: { feed: "latest.yml", suffixes: ["", ".blockmap"] },
   linux: { feed: "latest-linux.yml", suffixes: [""] },
+};
+const LINUX_X64_ARTIFACT_ARCH = {
+  AppImage: "x86_64",
+  deb: "amd64",
+  rpm: "x86_64",
 };
 
 function versionParts(version) {
@@ -43,12 +49,16 @@ function objectKey(platform, file) {
 function expectedFiles(platform, version) {
   const { artifactName, target: targets } = productionConfig[platform];
   return targets.flatMap(({ target, arch }) =>
-    arch.map((architecture) =>
-      artifactName
-        .replace("${arch}", architecture)
+    arch.map((architecture) => {
+      const artifactArch =
+        platform === "linux" && architecture === "x64"
+          ? (LINUX_X64_ARTIFACT_ARCH[target] ?? architecture)
+          : architecture;
+      return artifactName
+        .replace("${arch}", artifactArch)
         .replace("${version}", version)
-        .replace("${ext}", target === "nsis" ? "exe" : target),
-    ),
+        .replace("${ext}", target === "nsis" ? "exe" : target);
+    }),
   );
 }
 
@@ -69,7 +79,7 @@ function readCandidate(platform, version, manifestPath) {
   const files = new Map();
   for (const file of manifest.files) {
     assert(
-      expected.includes(file.url) && !files.has(file.url),
+      expected.includes(file.url),
       `Unexpected ${platform} manifest entry: ${file.url}`,
     );
     assert(
@@ -80,6 +90,15 @@ function readCandidate(platform, version, manifestPath) {
       /^[A-Za-z0-9+/]{86}==$/.test(file.sha512),
       `Invalid SHA-512 for ${file.url}`,
     );
+    const previous = files.get(file.url);
+    if (previous) {
+      // Electron Builder can list the same DEB and RPM packages twice.
+      assert(
+        platform === "linux" && isDeepStrictEqual(previous, file),
+        `Invalid duplicate ${platform} manifest entry: ${file.url}`,
+      );
+      continue;
+    }
     files.set(file.url, file);
   }
   const required =

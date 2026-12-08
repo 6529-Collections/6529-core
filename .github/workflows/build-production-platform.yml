@@ -1,0 +1,48 @@
+name: Build a production release target
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+
+jobs:
+  linux:
+    if: inputs.target == 'linux'
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      env: Production
+      version: ${{ inputs.version }}
+      should_run: true
+      defer_update_feed: true
+    secrets: inherit
+
+  windows:
+    if: inputs.target == 'windows'
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      env: Production
+      version: ${{ inputs.version }}
+      should_run: true
+      defer_update_feed: true
+    secrets: inherit
+
+  mac:
+    if: inputs.target == 'arm64' || inputs.target == 'x64'
+    uses: ./.github/workflows/build-mac.yml
+    with:
+      env: Production
+      version: ${{ inputs.version }}
+      should_run: true
+      defer_update_feed: true
+      phase: ${{ inputs.target }}
+    secrets: inherit

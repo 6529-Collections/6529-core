@@ -16,6 +16,7 @@ import {
   useSwitchChain,
 } from "wagmi";
 import { useSeizeConnectContext } from "../auth/SeizeConnectContext";
+import HeaderUserConnect from "../header/user/HeaderUserConnect";
 import styles from "./BrowserConnector.module.css";
 import BrowserConnectorWalletIntentNotice, {
   type BrowserConnectorWalletIntentNoticeType,
@@ -135,8 +136,10 @@ function isUserRejection(error: unknown): boolean {
   return false;
 }
 
+const ACTION_ROW_CLASS =
+  "tw-mt-3 tw-flex tw-flex-wrap tw-items-center tw-gap-3";
 const BUTTON_CLASS =
-  "tw-mt-3 tw-inline-flex tw-w-32 tw-cursor-pointer tw-items-center tw-justify-center tw-rounded-lg tw-border-0 tw-px-4 tw-py-2.5 tw-text-sm tw-font-semibold tw-leading-6 tw-text-white tw-shadow-sm tw-ring-1 tw-ring-inset tw-transition tw-duration-300 tw-ease-out placeholder:tw-text-iron-300 focus:tw-outline-none focus:tw-ring-1 focus:tw-ring-inset";
+  "tw-inline-flex tw-h-11 tw-w-32 tw-cursor-pointer tw-items-center tw-justify-center tw-rounded-lg tw-border-0 tw-px-4 tw-py-2.5 tw-text-sm tw-font-semibold tw-leading-6 tw-text-white tw-shadow-sm tw-ring-1 tw-ring-inset tw-transition tw-duration-300 tw-ease-out placeholder:tw-text-iron-300 focus:tw-outline-none focus:tw-ring-1 focus:tw-ring-inset";
 const PRIMARY_BUTTON_CLASS = `${BUTTON_CLASS} tw-bg-primary-500 tw-ring-primary-500 hover:tw-bg-primary-600 hover:tw-ring-primary-600`;
 const CANCEL_BUTTON_CLASS = `${BUTTON_CLASS} tw-bg-red tw-ring-red hover:tw-bg-red/80 hover:tw-ring-red/80`;
 
@@ -187,6 +190,12 @@ export default function BrowserConnectorProvider(
   const [isSuccess, setIsSuccess] = useState(false);
   const [isCancelled, setIsCancelled] = useState(false);
   const responseStartedRef = useRef(false);
+  const cancelledStatusRef = useRef<HTMLParagraphElement>(null);
+
+  // Cancel removes the focused control; keep keyboard focus on its outcome.
+  useEffect(() => {
+    if (isCancelled) cancelledStatusRef.current?.focus();
+  }, [isCancelled]);
 
   useEffect(() => {
     let active = true;
@@ -251,6 +260,11 @@ export default function BrowserConnectorProvider(
     normalizedConnectedAddress === expectedSignerAddress &&
     !isWrongChain &&
     !isExpired;
+  const canSwitchWallet =
+    walletIntentNotice?.type === "switch-requested" &&
+    !isSigning &&
+    !isSuccess &&
+    !isCancelled;
 
   function startRedirectCountdown(d: any) {
     // Cancellation wins over a signature that resolves later in the wallet.
@@ -393,16 +407,41 @@ export default function BrowserConnectorProvider(
   }
 
   if (!account.isConnected) {
+    // This browser has no wallet connection for the app's origin (first use,
+    // cleared site data, or another port). Offer the same connect step as the
+    // sign-in page so the request can continue here instead of dead-ending.
     return (
       <Container>
         <Row>
           <Col>
-            {walletIntentNotice ? (
+            {walletIntentNotice && (
               <BrowserConnectorWalletIntentNotice notice={walletIntentNotice} />
-            ) : (
-              <p>Error: The account is not connected.</p>
             )}
-            <p>Close this window, return to 6529 Desktop Classic and retry.</p>
+            <p>
+              Connect your browser wallet here. This request stays open while
+              you connect.
+            </p>
+            {isCancelled ? (
+              <p
+                ref={cancelledStatusRef}
+                role="status"
+                tabIndex={-1}
+                className="tw-pt-3"
+              >
+                Cancelled. Returning to 6529 Desktop Classic.
+              </p>
+            ) : (
+              <div className={ACTION_ROW_CLASS}>
+                <HeaderUserConnect label="Connect wallet" />
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className={CANCEL_BUTTON_CLASS}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
           </Col>
         </Row>
       </Container>
@@ -463,7 +502,7 @@ export default function BrowserConnectorProvider(
             <Row>
               <Col>
                 {canSignProviderRequest ? (
-                  <div className="tw-flex tw-gap-3">
+                  <div className={ACTION_ROW_CLASS}>
                     {!isCancelled && (
                       <button
                         onClick={onSign}
@@ -499,7 +538,10 @@ export default function BrowserConnectorProvider(
                         {browserWalletChainName(requiredChainId)} to continue.
                       </p>
                     ) : null}
-                    <div className="tw-flex tw-gap-3">
+                    <div className={ACTION_ROW_CLASS}>
+                      {canSwitchWallet && (
+                        <HeaderUserConnect label="Switch wallet" />
+                      )}
                       {isWrongChain && !walletIntentNotice && (
                         <button
                           onClick={onSwitchChain}

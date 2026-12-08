@@ -154,79 +154,88 @@ export async function completeNativeDelegationReplay(
   endBlock: number,
   onDatabaseWait?: DatabaseWaitUpdate,
 ) {
-  await retryReplayTransaction(db, onDatabaseWait, async (manager) => {
-    const checkpoint = await manager
-      .getRepository(NFTDelegationReplayBlock)
-      .findOne({ where: { id: 1 } });
-    if (
-      !checkpoint ||
-      checkpoint.block !== endBlock ||
-      checkpoint.index_version !== NATIVE_DELEGATION_INDEX_VERSION
-    )
-      throw new Error("Delegation replay checkpoint incomplete");
-    const pending = await manager
-      .getRepository(ReplayNativeDelegationRegistration)
-      .createQueryBuilder("registration")
-      .where("registration.expiry IS NULL")
-      .getCount();
-    if (pending)
-      throw new Error("Delegation replay expiry reconciliation incomplete");
-    if (!checkpoint.upgrade && checkpoint.consolidations_changed) {
-      // Compare both sides before replacing live rows, including deleted links.
-      // This also recovers changed wallets from earlier chunks after a restart.
-      const columns =
-        "wallet1, wallet2, block, confirmed, wallet1_registered_at, wallet2_registered_at";
-      const changed: { wallet1: string; wallet2: string }[] =
-        await manager.query(`
-        SELECT wallet1, wallet2 FROM (
-          SELECT ${columns} FROM consolidations
-          EXCEPT SELECT ${columns} FROM consolidations_replay
-        )
-        UNION
-        SELECT wallet1, wallet2 FROM (
-          SELECT ${columns} FROM consolidations_replay
-          EXCEPT SELECT ${columns} FROM consolidations
-        )
-      `);
-      await queueTdhConsolidations(
-        manager,
-        changed.flatMap((row) => [row.wallet1, row.wallet2]),
-      );
-    }
-    for (const [live, shadow] of [
-      [Consolidation, ReplayConsolidation],
-      [Delegation, ReplayDelegation],
-      [NativeDelegationRegistration, ReplayNativeDelegationRegistration],
-    ]) {
-      await replaceIndexTable(manager, live, shadow);
-    }
-    await manager.getRepository(NFTDelegationBlock).upsert(
-      {
-        id: 1,
-        block: endBlock,
-        timestamp: checkpoint.timestamp,
-        index_version: NATIVE_DELEGATION_INDEX_VERSION,
-        block_hash: checkpoint.block_hash,
-      },
-      ["id"],
+  await retryReplayTransaction(db, onDatabaseWait, (manager) =>
+    publishNativeDelegationReplay(manager, endBlock),
+  );
+}
+
+/** Publish staged rows as part of the caller's transaction. */
+export async function publishNativeDelegationReplay(
+  manager: EntityManager,
+  endBlock: number,
+) {
+  const checkpoint = await manager
+    .getRepository(NFTDelegationReplayBlock)
+    .findOne({ where: { id: 1 } });
+  if (
+    !checkpoint ||
+    checkpoint.block !== endBlock ||
+    checkpoint.index_version !== NATIVE_DELEGATION_INDEX_VERSION
+  )
+    throw new Error("Delegation replay checkpoint incomplete");
+  const pending = await manager
+    .getRepository(ReplayNativeDelegationRegistration)
+    .createQueryBuilder("registration")
+    .where("registration.expiry IS NULL")
+    .getCount();
+  if (pending)
+    throw new Error("Delegation replay expiry reconciliation incomplete");
+  if (!checkpoint.upgrade && checkpoint.consolidations_changed) {
+    // Compare both sides before replacing live rows, including deleted links.
+    // This also recovers changed wallets from earlier chunks after a restart.
+    const columns =
+      "wallet1, wallet2, block, confirmed, wallet1_registered_at, wallet2_registered_at";
+    const changed: { wallet1: string; wallet2: string }[] =
+      await manager.query(`
+      SELECT wallet1, wallet2 FROM (
+        SELECT ${columns} FROM consolidations
+        EXCEPT SELECT ${columns} FROM consolidations_replay
+      )
+      UNION
+      SELECT wallet1, wallet2 FROM (
+        SELECT ${columns} FROM consolidations_replay
+        EXCEPT SELECT ${columns} FROM consolidations
+      )
+    `);
+    await queueTdhConsolidations(
+      manager,
+      changed.flatMap((row) => [row.wallet1, row.wallet2]),
     );
-    if (checkpoint.upgrade) {
-      await setTdhRecalculationNeeded(manager, true);
-    }
-    await manager.getRepository(ReplayConsolidation).clear();
-    await manager.getRepository(ReplayDelegation).clear();
-    await manager.getRepository(ReplayNativeDelegationRegistration).clear();
-    await manager.getRepository(NFTDelegationReplayBlock).clear();
-  });
+  }
+  for (const [live, shadow] of [
+    [Consolidation, ReplayConsolidation],
+    [Delegation, ReplayDelegation],
+    [NativeDelegationRegistration, ReplayNativeDelegationRegistration],
+  ]) {
+    await replaceIndexTable(manager, live, shadow);
+  }
+  await manager.getRepository(NFTDelegationBlock).upsert(
+    {
+      id: 1,
+      block: endBlock,
+      timestamp: checkpoint.timestamp,
+      index_version: NATIVE_DELEGATION_INDEX_VERSION,
+      block_hash: checkpoint.block_hash,
+    },
+    ["id"],
+  );
+  if (checkpoint.upgrade) {
+    await setTdhRecalculationNeeded(manager, true);
+  }
+  await clearStagedDelegationReplay(manager);
+}
+
+export async function clearStagedDelegationReplay(manager: EntityManager) {
+  await manager.getRepository(ReplayConsolidation).clear();
+  await manager.getRepository(ReplayDelegation).clear();
+  await manager.getRepository(ReplayNativeDelegationRegistration).clear();
+  await manager.getRepository(NFTDelegationReplayBlock).clear();
 }
 
 /** An explicit reset restarts the shadow replay, preserving the live rows. */
 export async function resetNativeDelegationReplay(db: DataSource) {
   await db.transaction(async (manager) => {
-    await manager.getRepository(ReplayConsolidation).clear();
-    await manager.getRepository(ReplayDelegation).clear();
-    await manager.getRepository(ReplayNativeDelegationRegistration).clear();
-    await manager.getRepository(NFTDelegationReplayBlock).clear();
+    await clearStagedDelegationReplay(manager);
     await manager.getRepository(NFTDelegationRecoveryPoint).clear();
     await manager
       .getRepository(NFTDelegationBlock)

@@ -18,6 +18,16 @@ export async function getPendingTdhConsolidations(db: EntityManager) {
   return state?.tdh_pending_consolidations ?? null;
 }
 
+export async function getPendingPartialTdhConsolidations(db: EntityManager) {
+  // The full TDH run owns the queue while a rebuild or recovery is pending.
+  const state = await db.getRepository(TransactionBlock).findOneBy({
+    id: 1,
+    tdh_needs_recalculation: false,
+    tdh_run_incomplete: false,
+  });
+  return state?.tdh_pending_consolidations ?? null;
+}
+
 // Call inside the transaction that publishes the consolidation changes, so a
 // crash cannot leave the live index ahead of its durable recalculation work.
 export async function queueTdhConsolidations(

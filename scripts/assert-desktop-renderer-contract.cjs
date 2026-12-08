@@ -2537,12 +2537,20 @@ if (
 }
 
 const museumRuntimePath = "renderer/lib/museum/onchain/runtime.server.ts";
-const museumRuntime = parseSource(museumRuntimePath).text;
+const museumRuntime = parseSource(museumRuntimePath);
+const museumRegistryRead = findFunction(
+  museumRuntime,
+  "readRegistryTwiceOnTrustError",
+);
+const museumRegistryReads = museumRegistryRead
+  ?.getText()
+  .match(/readRegistrySnapshot\(createServerPublicClient\)/g);
 assertContract(
-  museumRuntime.includes('import { createServerPublicClient } from "@/lib/ethereum/serverPublicClient"') &&
-  /buildOnchainMuseum\(\s*await readRegistrySnapshot\(createServerPublicClient\),\s*networkFetcher,/.test(
-    museumRuntime,
-  ),
+  museumRuntime.text.includes('import { createServerPublicClient } from "@/lib/ethereum/serverPublicClient"') &&
+    /buildOnchainMuseum\(\s*await readRegistryTwiceOnTrustError\(\),\s*networkFetcher,/.test(
+      museumRuntime.text,
+    ) &&
+    museumRegistryReads?.length === 2,
   museumRuntimePath,
   "Museum runtime must build the catalogue from the on-chain registry snapshot using the shared server RPC client",
 );
@@ -2573,11 +2581,13 @@ assertContract(
 const museumVerificationPath = "renderer/lib/museum/onchain/verify.ts";
 const museumVerification = parseSource(museumVerificationPath).text;
 assertContract(
-  museumVerification.includes("computedDigest.toLowerCase() !== expected.contentHash.digest.toLowerCase()") &&
-    museumVerification.includes("checkRawCid(expected.cid, bytes)") &&
-    museumVerification.includes("if (cidMatches === false)"),
+  /computedDigest\.toLowerCase\(\) !== expected\.contentHash\.digest\.toLowerCase\(\)[\s\S]*?return \{ status: "digest_mismatch"/.test(museumVerification) &&
+    museumVerification.includes("const cid = checkCid(expected.cid, bytes)") &&
+    /if \(cid === "mismatch"\) \{\s*return \{ status: "cid_mismatch"/.test(museumVerification) &&
+    /if \(cid === "unchecked"\) \{\s*return \{ status: "cid_unchecked"/.test(museumVerification) &&
+    museumVerification.includes('if (!cidMatchesBytes(decoded, bytes)) return "mismatch"'),
   museumVerificationPath,
-  "Museum content verification must reject digest and raw CID mismatches",
+  "Museum content verification must reject digest mismatches, CID mismatches and unchecked CIDs",
 );
 
 const ipfsContextPath = "renderer/components/ipfs/IPFSContext.tsx";
