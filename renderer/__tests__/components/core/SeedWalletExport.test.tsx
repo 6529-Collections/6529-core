@@ -250,6 +250,20 @@ it("closes the recovery phrase after five minutes", () => {
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
+it("warns before closing the phrase and lets the user restart the timer", () => {
+  jest.useFakeTimers();
+  installBridge();
+  const onClose = jest.fn();
+  render(<RecoveryPhraseDialog words={WORDS} name="Test" onClose={onClose} />);
+  act(() => jest.advanceTimersByTime(FIVE_MINUTES - 30_000));
+  expect(screen.getByText(/This will close in 30 seconds/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "More time" }));
+  act(() => jest.advanceTimersByTime(30_000));
+  expect(onClose).not.toHaveBeenCalled();
+  act(() => jest.advanceTimersByTime(FIVE_MINUTES - 30_000));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
 it("closes the recovery phrase when the window is hidden or minimized", () => {
   installBridge();
   const onClose = jest.fn();
@@ -301,7 +315,7 @@ it("shows the private key once, copies it only after the confirmation, and block
   expect(screen.queryByText(PRIVATE_KEY)).not.toBeInTheDocument();
 });
 
-it("does not copy a key whose dialog closed while the confirmation was open, and says so", async () => {
+it.each(["close", "unmount"])("does not copy a key after %s while confirmation is open", async (action) => {
   const { copyPrivateKey } = installBridge();
   let confirm: (() => void) | undefined;
   showConfirm.mockImplementationOnce((_title, _message, onConfirm) => {
@@ -309,11 +323,12 @@ it("does not copy a key whose dialog closed while the confirmation was open, and
   });
   const onClose = jest.fn();
   const user = userEvent.setup();
-  const { rerender } = render(
+  const { rerender, unmount } = render(
     <PrivateKeyDialog privateKey={PRIVATE_KEY} name="Test" onClose={onClose} />
   );
   await user.click(screen.getByRole("button", { name: "Copy private key" }));
-  rerender(<PrivateKeyDialog privateKey={null} name="Test" onClose={onClose} />);
+  if (action === "unmount") unmount();
+  else rerender(<PrivateKeyDialog privateKey={null} name="Test" onClose={onClose} />);
   act(() => confirm?.());
   expect(copyPrivateKey).not.toHaveBeenCalled();
   expect(showToast).toHaveBeenCalledWith(

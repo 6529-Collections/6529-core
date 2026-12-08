@@ -26,11 +26,13 @@ export interface SecretWindow {
 interface Timers {
   readonly set: (run: () => void, ms: number) => unknown;
   readonly clear: (handle: unknown) => void;
+  readonly now: () => number;
 }
 
 const DEFAULT_TIMERS: Timers = {
   set: (run, ms) => setTimeout(run, ms),
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  now: () => performance.now(),
 };
 
 /**
@@ -66,6 +68,7 @@ export function createSecretWindowProtection(
   let views = 0;
   let pendingOff: unknown = null;
   let pendingDelay = offDelayMs;
+  let navigationGraceUntil = 0;
   let sawOffScreen = false;
   const apply = (enable: boolean) => {
     const window = getWindow();
@@ -124,12 +127,15 @@ export function createSecretWindowProtection(
     release(): void {
       if (views === 0) return;
       views -= 1;
-      if (views === 0) scheduleOff(offDelayMs);
+      if (views === 0) {
+        scheduleOff(Math.max(offDelayMs, navigationGraceUntil - timers.now()));
+      }
     },
     /** The page changed; a turn-off already counting down waits the longer delay. */
     reset(): void {
       if (views === 0 && pendingOff === null) return;
       views = 0;
+      navigationGraceUntil = timers.now() + resetOffDelayMs;
       scheduleOff(resetOffDelayMs);
     },
     /**

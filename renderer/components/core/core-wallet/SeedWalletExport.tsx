@@ -24,11 +24,19 @@ import {
   KEYSTORE_PASSWORD_MIN_LENGTH,
   type KeystorePasswordProblem,
 } from "@/shared/seed-wallet-export";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { SEED_MIN_PASS_LENGTH } from "./SeedWalletModal";
 
 /** A recovery phrase or private key dialog closes by itself after this long. */
 const SECRET_DIALOG_MINUTES = 5;
+const SECRET_DIALOG_WARNING_SECONDS = 30;
 
 /** Tells main that a secret it returned has left the screen. */
 function releaseWindowProtection(): void {
@@ -126,11 +134,13 @@ const BLOCKED_EVENTS = ["copy", "cut", "contextmenu", "dragstart"] as const;
  * While a secret dialog is open: blocks copying, cutting, dragging and the
  * context menu on the whole page (a copy goes to the node where the
  * selection starts, which may be outside the secret), and closes the dialog
- * after a few minutes or when the window is hidden or minimized. Returns
- * whether a copy was blocked.
+ * after a few minutes or when the window is hidden or minimized. While it
+ * stays visible, the user can extend the timer.
  */
-function useSecretDialogGuards(show: boolean, onClose: () => void): boolean {
+function useSecretDialogGuards(show: boolean, onClose: () => void) {
   const [copyBlocked, setCopyBlocked] = useState(false);
+  const [expiring, setExpiring] = useState(false);
+  const restartTimer = useRef<() => void>(() => undefined);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -140,6 +150,7 @@ function useSecretDialogGuards(show: boolean, onClose: () => void): boolean {
   useEffect(() => {
     if (!show) {
       setCopyBlocked(false);
+      setExpiring(false);
       return undefined;
     }
     const block = (event: Event) => {
@@ -154,7 +165,23 @@ function useSecretDialogGuards(show: boolean, onClose: () => void): boolean {
       document.addEventListener(name, block, true);
     }
     document.addEventListener("visibilitychange", closeWhenHidden);
-    const timer = setTimeout(close, SECRET_DIALOG_MINUTES * 60_000);
+    // Keep an extendable warning interval even when the renderer timer was
+    // delayed. Hiding or minimizing the window still closes it immediately.
+    let warningTimer: ReturnType<typeof setTimeout> | undefined;
+    let closeTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearTimers = () => {
+      clearTimeout(warningTimer);
+      clearTimeout(closeTimer);
+    };
+    restartTimer.current = () => {
+      clearTimers();
+      setExpiring(false);
+      warningTimer = setTimeout(() => {
+        setExpiring(true);
+        closeTimer = setTimeout(close, SECRET_DIALOG_WARNING_SECONDS * 1000);
+      }, SECRET_DIALOG_MINUTES * 60_000 - SECRET_DIALOG_WARNING_SECONDS * 1000);
+    };
+    restartTimer.current();
     // The window may already be hidden when the secret arrives.
     closeWhenHidden();
     return () => {
@@ -162,11 +189,41 @@ function useSecretDialogGuards(show: boolean, onClose: () => void): boolean {
         document.removeEventListener(name, block, true);
       }
       document.removeEventListener("visibilitychange", closeWhenHidden);
-      clearTimeout(timer);
+      clearTimers();
+      restartTimer.current = () => undefined;
     };
   }, [show]);
 
-  return copyBlocked;
+  return { copyBlocked, expiring, extend: () => restartTimer.current() };
+}
+
+function SecretDialogTimeout({
+  expiring,
+  extend,
+  locale,
+}: Readonly<{
+  expiring: boolean;
+  extend: () => void;
+  locale: SupportedLocale;
+}>) {
+  return (
+    <>
+      <p className="tw-mb-2 tw-mt-2 tw-text-sm tw-text-amber-300" role="status">
+        {expiring
+          ? t(locale, "desktop.walletExport.timeoutWarning", {
+              seconds: SECRET_DIALOG_WARNING_SECONDS,
+            })
+          : null}
+      </p>
+      <button
+        type="button"
+        className={confirmBtnSecondarySmall}
+        onClick={extend}
+      >
+        {t(locale, "desktop.walletExport.extendTimeout")}
+      </button>
+    </>
+  );
 }
 
 const PROBLEM_KEYS = {
@@ -180,11 +237,11 @@ const PROBLEM_KEYS = {
 /** The message for a file password problem, or null before the user types. */
 function keystorePasswordMessage(
   locale: SupportedLocale,
+  problem: KeystorePasswordProblem | null,
   password: string,
   confirmation: string
 ): string | null {
   if (!password) return null;
-  const problem = checkKeystorePassword(password, confirmation);
   if (!problem || (problem === "mismatch" && !confirmation)) return null;
   return t(locale, PROBLEM_KEYS[problem], {
     count:
@@ -211,6 +268,7 @@ export function ExportKeystoreModal(
   const [acknowledged, setAcknowledged] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [wrongWalletPassword, setWrongWalletPassword] = useState(false);
 
   const reset = () => {
     setWalletPass("");
@@ -218,6 +276,7 @@ export function ExportKeystoreModal(
     setFilePassAgain("");
     setAcknowledged(false);
     setError("");
+    setWrongWalletPassword(false);
   };
 
   const hide = () => {
@@ -226,8 +285,10 @@ export function ExportKeystoreModal(
     props.onHide();
   };
 
+  const passwordProblem = checkKeystorePassword(filePass, filePassAgain);
   const passwordMessage = keystorePasswordMessage(
     locale,
+    passwordProblem,
     filePass,
     filePassAgain
   );
@@ -235,11 +296,12 @@ export function ExportKeystoreModal(
     !saving &&
     acknowledged &&
     walletPass.length >= SEED_MIN_PASS_LENGTH &&
-    checkKeystorePassword(filePass, filePassAgain) === null;
+    passwordProblem === null;
 
   const save = async () => {
     if (!canSave) return;
     setError("");
+    setWrongWalletPassword(false);
     setSaving(true);
     try {
       const result = await window.walletPasswords?.exportKeystore(
@@ -260,6 +322,7 @@ export function ExportKeystoreModal(
         return;
       }
       if (result?.code === "cancelled") return;
+      setWrongWalletPassword(result?.code === "invalid-password");
       setError(
         t(
           locale,
@@ -321,11 +384,17 @@ export function ExportKeystoreModal(
         autoComplete="current-password"
         autoFocus
         readOnly={saving}
+        aria-invalid={wrongWalletPassword || undefined}
+        aria-describedby={wrongWalletPassword ? `${ids}-error` : undefined}
         value={walletPass}
         className={confirmInputClass}
-        onChange={(event) =>
-          setWalletPass(event.target.value.replace(/\s/g, ""))
-        }
+        onChange={(event) => {
+          setWalletPass(event.target.value.replace(/\s/g, ""));
+          if (wrongWalletPassword) {
+            setWrongWalletPassword(false);
+            setError("");
+          }
+        }}
       />
       <label htmlFor={`${ids}-file`} className="tw-block tw-pb-1 tw-pt-3">
         {t(locale, "desktop.walletExport.filePassword")}
@@ -335,6 +404,7 @@ export function ExportKeystoreModal(
         type="password"
         autoComplete="new-password"
         readOnly={saving}
+        aria-invalid={!!passwordMessage && passwordProblem !== "mismatch"}
         aria-describedby={`${ids}-help ${ids}-problem`}
         maxLength={KEYSTORE_PASSWORD_MAX_LENGTH + 1}
         value={filePass}
@@ -349,6 +419,7 @@ export function ExportKeystoreModal(
         type="password"
         autoComplete="new-password"
         readOnly={saving}
+        aria-invalid={!!passwordMessage && passwordProblem === "mismatch"}
         aria-describedby={`${ids}-problem`}
         maxLength={KEYSTORE_PASSWORD_MAX_LENGTH + 1}
         value={filePassAgain}
@@ -380,7 +451,11 @@ export function ExportKeystoreModal(
         />
         {t(locale, "desktop.walletExport.acknowledge")}
       </label>
-      <p className="tw-mb-1 tw-mt-3 tw-text-sm" aria-live="polite">
+      <p
+        id={`${ids}-error`}
+        className="tw-mb-1 tw-mt-3 tw-text-sm"
+        aria-live="polite"
+      >
         {error ? <span className="tw-text-red-400">{error}</span> : null}
       </p>
     </ConfirmModalShell>
@@ -406,7 +481,10 @@ export function RecoveryPhraseDialog(
   const ids = useId();
   const [confirmed, setConfirmed] = useState(false);
   const show = props.words !== null && props.words.length > 0;
-  const copyBlocked = useSecretDialogGuards(show, props.onClose);
+  const { copyBlocked, expiring, extend } = useSecretDialogGuards(
+    show,
+    props.onClose
+  );
 
   useEffect(() => {
     if (!show) setConfirmed(false);
@@ -467,6 +545,7 @@ export function RecoveryPhraseDialog(
           ? t(locale, "desktop.walletExport.phraseCopyBlocked")
           : null}
       </p>
+      <SecretDialogTimeout expiring={expiring} extend={extend} locale={locale} />
       <label className="tw-mt-2 tw-flex tw-items-start tw-gap-2 tw-text-sm">
         <input
           type="checkbox"
@@ -500,20 +579,30 @@ export function PrivateKeyDialog(
   const { showConfirm } = useConfirm();
   const { showToast } = useToast();
   const show = props.privateKey !== null && props.privateKey.length > 0;
-  const copyBlocked = useSecretDialogGuards(show, props.onClose);
+  const { copyBlocked, expiring, extend } = useSecretDialogGuards(
+    show,
+    props.onClose
+  );
   // The key the Copy confirmation may copy: none once the dialog has closed.
-  const keyRef = useRef<string | null>(null);
+  const keyRef = useRef<{ key: string; reveal: symbol } | null>(null);
 
-  useEffect(() => {
-    keyRef.current = show ? props.privateKey : null;
-  }, [show, props.privateKey]);
+  useLayoutEffect(() => {
+    keyRef.current = props.privateKey
+      ? { key: props.privateKey, reveal: Symbol() }
+      : null;
+    return () => {
+      keyRef.current = null;
+    };
+  }, [props.privateKey]);
 
   const copy = () => {
+    const reveal = keyRef.current?.reveal;
     showConfirm(
       t(locale, "desktop.walletExport.copyKeyTitle"),
       t(locale, "desktop.walletExport.copyKeyMessage"),
       () => {
-        const key = keyRef.current;
+        const current = keyRef.current;
+        const key = current?.reveal === reveal ? current?.key : undefined;
         if (!key) {
           showToast(
             t(locale, "desktop.walletExport.copyKeyClosed"),
@@ -592,6 +681,7 @@ export function PrivateKeyDialog(
       >
         {copyBlocked ? t(locale, "desktop.walletExport.keyCopyBlocked") : null}
       </p>
+      <SecretDialogTimeout expiring={expiring} extend={extend} locale={locale} />
     </ConfirmModalShell>
   );
 }

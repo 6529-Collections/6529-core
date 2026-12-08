@@ -390,16 +390,17 @@ describe("writePrivateFile", () => {
   function recordingFiles(
     options: {
       exists?: boolean;
+      replacedWhileWriting?: boolean;
       chmodError?: string;
       owner?: number;
       writeError?: string;
     } = {},
   ) {
     const calls: string[] = [];
+    let destinationReads = 0;
     const files: PrivateFileSystem = {
       open: async (_filePath, flags, mode) => {
         calls.push(`open ${flags} ${mode.toString(8)}`);
-        if (flags === "wx" && options.exists) throw errno("EEXIST");
         return {
           chmod: async (value) => {
             calls.push(`chmod ${value.toString(8)}`);
@@ -408,9 +409,6 @@ describe("writePrivateFile", () => {
           stat: async () => {
             calls.push("stat");
             return { uid: options.owner ?? USER };
-          },
-          truncate: async (length) => {
-            calls.push(`truncate ${length}`);
           },
           writeFile: async () => {
             calls.push("write");
@@ -424,8 +422,26 @@ describe("writePrivateFile", () => {
           },
         };
       },
-      unlink: async () => {
-        calls.push("unlink");
+      lstat: async () => {
+        destinationReads += 1;
+        if (!options.exists) throw errno("ENOENT");
+        return {
+          isFile: () => true,
+          uid: options.owner ?? USER,
+          dev: 1,
+          ino: 2,
+          ctimeMs: options.replacedWhileWriting ? destinationReads : 100,
+        };
+      },
+      mkdtemp: async () => "temp",
+      rename: async () => {
+        calls.push("rename");
+      },
+      rmdir: async () => {
+        calls.push("rmdir");
+      },
+      unlink: async (filePath) => {
+        calls.push(filePath === "keystore.json" ? "unlink" : "unlink temp");
       },
     };
     return { calls, files };
@@ -439,17 +455,18 @@ describe("writePrivateFile", () => {
     }
   });
 
-  it("narrows the mode of an existing file before emptying and overwriting it", async () => {
+  it("writes and syncs a private replacement before renaming it", async () => {
     const { calls, files } = recordingFiles({ exists: true });
     await writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER });
     assert.deepEqual(calls, [
       "open wx 600",
-      "open r+ 600",
       "chmod 600",
-      "truncate 0",
       "write",
       "sync",
       "close",
+      "rename",
+      "unlink temp",
+      "rmdir",
     ]);
   });
 
@@ -469,23 +486,23 @@ describe("writePrivateFile", () => {
     }
   });
 
-  it("leaves someone else's file whole when it refuses the mode change", async () => {
-    for (const chmodError of ["EPERM", "ENOTSUP", "EINVAL"]) {
-      const { calls, files } = recordingFiles({
-        exists: true,
-        chmodError,
-        owner: USER + 1,
-      });
-      await assert.rejects(
-        writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER }),
-        new RegExp(chmodError),
-      );
-      assert.deepEqual(
-        calls,
-        ["open wx 600", "open r+ 600", "chmod 600", "stat", "close"],
-        `${chmodError}: not emptied, not written, not removed`,
-      );
-    }
+  it("leaves someone else's file whole", async () => {
+    const { calls, files } = recordingFiles({ exists: true, owner: USER + 1 });
+    await assert.rejects(
+      writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER }),
+      /Cannot replace this keystore destination/,
+    );
+    assert.deepEqual(calls, []);
+  });
+
+  it("leaves a destination that changed during the save whole", async () => {
+    const { calls, files } = recordingFiles({ exists: true, replacedWhileWriting: true });
+    await assert.rejects(
+      writePrivateFile("keystore.json", "{}", { platform: "linux", files, uid: USER }),
+      /destination changed/,
+    );
+    assert.ok(!calls.includes("rename"));
+    assert.ok(!calls.includes("unlink"));
   });
 
   it("removes a new file whose owner check fails", async () => {
@@ -519,6 +536,7 @@ describe("writePrivateFile", () => {
       /ENOSPC/,
     );
     assert.ok(!existing.calls.includes("unlink"));
+    assert.ok(!existing.calls.includes("rename"));
   });
 
   it("replaces a longer existing file completely", async () => {
@@ -552,7 +570,7 @@ describe("writePrivateFile", () => {
 describe("createPrivateKeyClipboard", () => {
   function fakeClipboard() {
     let text = "";
-    const timers: Array<() => void> = [];
+    const timers: Array<{ run: () => void; ms: number }> = [];
     const board = {
       readText: async () => text,
       writeText: async (value: string) => {
@@ -563,16 +581,17 @@ describe("createPrivateKeyClipboard", () => {
       },
     };
     const guard = createPrivateKeyClipboard(board, 60_000, {
-      set: (run) => timers.push(run),
+      set: (run, ms) => timers.push({ run, ms }),
       clear: () => undefined,
     });
     return { board, guard, timers, read: () => text };
   }
 
   it("clears the key after the delay if it is still on the clipboard", async () => {
-    const { guard, read } = fakeClipboard();
+    const { guard, read, timers } = fakeClipboard();
     const key = Wallet.createRandom().privateKey;
     assert.equal(await guard.copy(key), true);
+    assert.equal(timers[0]?.ms, 60_000);
     assert.equal(read(), key);
     await guard.clearIfUnchanged();
     assert.equal(read(), "");
@@ -582,7 +601,8 @@ describe("createPrivateKeyClipboard", () => {
     const { guard, timers, read } = fakeClipboard();
     await guard.copy(Wallet.createRandom().privateKey);
     assert.equal(timers.length, 1);
-    timers[0]();
+    assert.equal(timers[0].ms, 60_000);
+    timers[0].run();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(read(), "");
   });

@@ -303,16 +303,23 @@ export default function SeedWallet(
           onClose={keyView.close}
         />
         <div className="tw-mt-5 tw-flex tw-items-center tw-justify-between">
-          <span>Mnemonic Phrase</span>
+          <span>{t(locale, "desktop.walletExport.phraseLabel")}</span>
           {mnemonicAvailable && (
             <span className="tw-flex tw-items-center tw-gap-3">
-              <FontAwesomeIcon
-                className="tw-cursor-pointer tw-select-none"
+              <button
+                type="button"
+                className="tw-flex tw-cursor-pointer tw-items-center tw-rounded tw-border-0 tw-bg-transparent tw-p-0 tw-text-inherit focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400"
                 data-tooltip-id="reveal-phrase-tooltip"
-                icon={faEyeSlash}
-                height={22}
+                aria-label={t(locale, "desktop.walletExport.phraseButton")}
                 onClick={() => setIsRevealingPhrase(true)}
-              />
+              >
+                <FontAwesomeIcon
+                  className="tw-select-none"
+                  icon={faEyeSlash}
+                  height={22}
+                  aria-hidden="true"
+                />
+              </button>
               {printTooltip(
                 "reveal-phrase-tooltip",
                 t(locale, "desktop.walletExport.phraseButton")
@@ -341,12 +348,12 @@ export default function SeedWallet(
             ))
           ) : (
             <span className="tw-text-iron-400">
-              Mnemonic phrase not available for this wallet
+              {t(locale, "desktop.walletExport.noPhrase")}
             </span>
           )}
         </div>
         <div className="tw-mt-4 tw-flex tw-items-center tw-justify-between">
-          <span>Private Key</span>
+          <span>{t(locale, "desktop.walletExport.keyLabel")}</span>
           <span className="tw-flex tw-items-center tw-gap-3">
             <button
               type="button"

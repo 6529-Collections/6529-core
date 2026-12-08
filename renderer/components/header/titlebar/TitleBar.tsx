@@ -28,7 +28,10 @@ import {
 import styles from "./TitleBar.module.css";
 import TooltipButton from "./TooltipButton";
 import DesktopValidatorStatus from "./DesktopValidatorStatus";
-import { openClassicRetirementNotice } from "@/components/core/classic-retirement/classicRetirementNoticeState";
+import {
+  CLASSIC_RETIREMENT_BUTTON_ID,
+  openClassicRetirementNotice,
+} from "@/components/core/classic-retirement/classicRetirementNoticeState";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t } from "@/i18n/messages";
 import { CORE_TITLEBAR_HEIGHT_PX } from "./titlebar.constants";
@@ -467,8 +470,9 @@ export default function TitleBar() {
           )}
         </div>
         <TooltipButton
+          id={CLASSIC_RETIREMENT_BUTTON_ID}
           buttonStyles={`${styles["button"]} ${styles["retirement"]}`}
-          onClick={openClassicRetirementNotice}
+          onClick={() => openClassicRetirementNotice(true)}
           icon={faDesktop}
           content={t(locale, "desktop.classicRetirement.titlebarButtonLabel")}
         />

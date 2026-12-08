@@ -3702,6 +3702,12 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.walletExport.done": "Done",
   "desktop.walletExport.closesSoon":
     "This closes by itself after {minutes} minutes, or when Classic’s window is minimized or hidden.",
+  "desktop.walletExport.timeoutWarning":
+    "This will close in {seconds} seconds. Select More time to keep it open.",
+  "desktop.walletExport.extendTimeout": "More time",
+  "desktop.walletExport.phraseLabel": "Mnemonic Phrase",
+  "desktop.walletExport.noPhrase": "Mnemonic phrase not available for this wallet",
+  "desktop.walletExport.keyLabel": "Private Key",
   "desktop.walletExport.keyButton": "Show private key",
   "desktop.walletExport.keyTitle": "Private key for “{name}”",
   "desktop.walletExport.keyWarning":

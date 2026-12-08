@@ -235,15 +235,17 @@ says so in a notice and lets seed-wallet users take their keys out.
   name. On macOS and Linux the file gets mode 0600 before anything is written
   to it; on Windows, and on drives that do not keep Unix modes (FAT or exFAT
   USB sticks, network shares), it takes the folder's or the drive's
-  permissions. A file being replaced is emptied only after its mode is set. If
-  the save fails, a file it created is removed. The renderer receives only the
-  file name.
+  permissions. When replacing a file, Classic writes and syncs a new file
+  beside the destination before renaming it over the original. A failed
+  replacement leaves the original backup intact. The renderer receives only
+  the file name.
 - **Recovery phrase and private key.** Each is shown once in its own dialog
   after the wallet password and the native warning, with copy/cut/drag/context
   menu blocked on the whole page. The phrase dialog has no copy button and
   closes with **Done** after confirming the words were written down. Both
-  close after five minutes, or when the window is minimized or hidden; seeing
-  a secret again needs the password again.
+  warn 30 seconds before closing. **More time** restarts the five-minute
+  timer. Minimizing or hiding the window closes the dialog immediately.
+  Opening it again requires the wallet password.
 - **No clipboard by default.** The phrase cannot be copied. The private key
   dialog's **Copy private key** needs a confirmation; the main process clears
   the clipboard a minute later if it still holds the key, and at quit. The old
@@ -257,6 +259,12 @@ says so in a notice and lets seed-wallet users take their keys out.
   seconds later (Linux ignores all of this).
 
 Users without seed wallets see only the notice.
+
+The native reveal, keystore warning, and Save dialogs currently use English
+for every locale, so users may miss safety instructions in their preferred
+language. The Classic maintainers own this localization follow-up. Pass the
+selected locale through the wallet IPC bridge and resolve the native copy
+from a shared message table.
 
 ## Building and Publishing
 

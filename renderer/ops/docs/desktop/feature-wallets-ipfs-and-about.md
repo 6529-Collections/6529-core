@@ -33,7 +33,11 @@ On macOS, **Generate** fills the password field during setup. Use **Create & Sav
 
 Use the 6529 Desktop wallet connector in the wallet connection flow to select a saved wallet and unlock it when prompted. Review signature/transaction requests before approving; an unlocked wallet and an authenticated 6529 session are distinct states.
 
-Wallet details show the address and password-protected reveal/copy controls plus Download Recovery File. Type the wallet password and confirm the desktop dialog to reveal or download recovery information. The download contains the decrypted private key and available mnemonic in a plaintext text file. Keep it private and securely backed up. Private-key-only imports have no mnemonic.
+Wallet details show the address and password-protected recovery controls. **Save encrypted file** creates a keystore containing the private key, protected by a new file password. Keep the file and its password separately. **Show recovery phrase** displays the words for you to write down. Wallets imported from a private key have no recovery phrase.
+
+### Move a wallet from Classic to 6529 Desktop
+
+The Classic notice links to the 6529 Desktop download and offers **Export wallets** when you have wallets stored in Classic. Open a wallet from that list and use its recovery controls. Wallet secrets stay on this device until you export or back them up yourself. **Remind me later** hides the notice for three days. Use the desktop icon in Classic’s title bar to reopen it at any time.
 
 Delete removes the saved local wallet record after confirmation; disconnect first if it is the currently connected wallet. It does not erase the Ethereum address or move on-chain funds. There is no documented bot/password-recovery service; the bot cannot decrypt or recover a forgotten wallet password.
 
@@ -63,7 +67,7 @@ If you deny macOS Keychain access while Desktop is loading your saved profiles, 
 
 6529 Desktop wallets live in 6529 Desktop > Wallets on this device. The stored private key and, when present, mnemonic are encrypted with the wallet password; a connected website profile is not a backup.
 
-Open the saved wallet details and use **Download Recovery File** or the reveal controls. Type the wallet password and confirm the desktop dialog to proceed. Keep the plaintext recovery file private and securely backed up. Private-key-only imports have no mnemonic.
+Open the saved wallet details and choose **Save encrypted file**, **Show recovery phrase**, or **Show private key**. Enter the wallet password and confirm the desktop warning. For a keystore, also set a separate file password and choose where to save it. A revealed secret warns you shortly before closing. Choose **More time** if you need to keep reading it. Never send the file, passwords, recovery phrase, or private key to the help bot.
 
 If you cannot unlock a wallet, verify that you selected the right saved wallet and are entering its wallet password. The bot cannot inspect the wallet, bypass encryption, reset its password, or recover missing secrets.
 

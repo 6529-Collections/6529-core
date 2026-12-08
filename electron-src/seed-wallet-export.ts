@@ -2,7 +2,7 @@
 // app (6529 decision D256). Everything here runs in the main process. Nothing
 // in this module logs: no key, password, file content or error object leaves
 // it except through the return values described below.
-import { promises as fs } from "node:fs";
+import { promises as fs, type Stats } from "node:fs";
 import path from "node:path";
 import {
   decryptKeystoreJson,
@@ -83,7 +83,6 @@ export async function createKeystoreJson(
 export interface PrivateFileHandle {
   chmod(mode: number): Promise<void>;
   stat(): Promise<{ readonly uid: number }>;
-  truncate(length: number): Promise<void>;
   writeFile(contents: string, encoding: "utf8"): Promise<void>;
   sync(): Promise<void>;
   close(): Promise<void>;
@@ -93,13 +92,21 @@ export interface PrivateFileHandle {
 export interface PrivateFileSystem {
   open(filePath: string, flags: string, mode: number): Promise<PrivateFileHandle>;
   unlink(filePath: string): Promise<void>;
+  lstat(filePath: string): Promise<ReplacementTarget>;
+  mkdtemp(prefix: string): Promise<string>;
+  rename(source: string, destination: string): Promise<void>;
+  rmdir(directory: string): Promise<void>;
 }
+
+type ReplacementTarget = Pick<Stats, "isFile" | "uid" | "dev" | "ino" | "ctimeMs">;
 
 export interface PrivateFileOptions {
   readonly platform?: NodeJS.Platform;
   readonly files?: PrivateFileSystem;
   /** The current user's id (macOS and Linux). */
   readonly uid?: number;
+  /** Destination observed when the user chose it, when available. */
+  readonly destination?: ReplacementTarget | null;
 }
 
 function errorCode(error: unknown): string | undefined {
@@ -134,13 +141,43 @@ async function narrowMode(
   }
 }
 
+async function writeNewPrivateFile(
+  filePath: string,
+  contents: string,
+  files: PrivateFileSystem,
+  platform: NodeJS.Platform,
+  uid: number | undefined,
+): Promise<void> {
+  const handle = await files.open(filePath, "wx", 0o600);
+  try {
+    try {
+      if (platform !== "win32") await narrowMode(handle, uid);
+      await handle.writeFile(contents, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    await files.unlink(filePath).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function readDestination(
+  files: PrivateFileSystem,
+  filePath: string,
+): Promise<ReplacementTarget | null> {
+  try {
+    return await files.lstat(filePath);
+  } catch (error) {
+    if (errorCode(error) !== "ENOENT") throw error;
+    return null;
+  }
+}
+
 /**
- * Writes `contents` to `filePath` readable by its owner only on macOS and
- * Linux (0600) where the file system supports it. The mode is set before
- * anything is written. An existing file is opened without emptying it, and
- * emptied only after its mode is set, so a refusal leaves it as it was. On
- * Windows the file takes the folder's permissions, normally the user's own.
- * When the save fails, a file this call created is removed.
+ * New files are created exclusively. A confirmed replacement is written
+ * and synced beside the destination before being renamed over it.
  */
 export async function writePrivateFile(
   filePath: string,
@@ -150,27 +187,36 @@ export async function writePrivateFile(
   const platform = options.platform ?? process.platform;
   const files = options.files ?? fs;
   const uid = options.uid ?? process.getuid?.();
-  let created = true;
-  let handle: PrivateFileHandle;
-  try {
-    handle = await files.open(filePath, "wx", 0o600);
-  } catch (error) {
-    if (errorCode(error) !== "EEXIST") throw error;
-    created = false;
-    handle = await files.open(filePath, "r+", 0o600);
+  const existing = options.destination === undefined
+    ? await readDestination(files, filePath)
+    : options.destination;
+  if (existing === null) {
+    await writeNewPrivateFile(filePath, contents, files, platform, uid);
+    return;
   }
+  if (!existing.isFile() || (platform !== "win32" && existing.uid !== uid)) {
+    throw new Error("Cannot replace this keystore destination");
+  }
+
+  const temporaryDirectory = await files.mkdtemp(
+    path.join(path.dirname(filePath), ".6529-keystore-"),
+  );
+  const temporaryFile = path.join(temporaryDirectory, path.basename(filePath));
   try {
-    try {
-      if (platform !== "win32") await narrowMode(handle, uid);
-      if (!created) await handle.truncate(0);
-      await handle.writeFile(contents, "utf8");
-      await handle.sync();
-    } finally {
-      await handle.close();
+    await writeNewPrivateFile(temporaryFile, contents, files, platform, uid);
+    const current = await readDestination(files, filePath);
+    if (
+      !current?.isFile() ||
+      current.dev !== existing.dev ||
+      current.ino !== existing.ino ||
+      current.ctimeMs !== existing.ctimeMs
+    ) {
+      throw new Error("The keystore destination changed");
     }
-  } catch (error) {
-    if (created) await files.unlink(filePath).catch(() => undefined);
-    throw error;
+    await files.rename(temporaryFile, filePath);
+  } finally {
+    await files.unlink(temporaryFile).catch(() => undefined);
+    await files.rmdir(temporaryDirectory).catch(() => undefined);
   }
 }
 
@@ -215,11 +261,14 @@ export async function exportSeedWalletKeystore(
   const password = filePassword as string;
   try {
     let filePath: string | null = null;
+    let destination: ReplacementTarget | null = null;
     const recovered = await steps.recoverPrivateKey(async () => {
       if (!steps.isCurrent() || !(await steps.confirm())) return false;
       if (!steps.isCurrent()) return false;
       filePath = await steps.chooseFile(keystoreFileName(address, steps.now()));
-      return filePath !== null && steps.isCurrent();
+      if (filePath === null || !steps.isCurrent()) return false;
+      if (!steps.writeFile) destination = await readDestination(fs, filePath);
+      return steps.isCurrent();
     });
     if (!recovered.ok) return recovered;
     const privateKey = normalizePrivateKey(recovered.value.privateKey);
@@ -233,7 +282,8 @@ export async function exportSeedWalletKeystore(
       steps.scrypt,
     );
     if (!steps.isCurrent()) return { ok: false, code: "unavailable" };
-    await (steps.writeFile ?? writePrivateFile)(filePath, json);
+    if (steps.writeFile) await steps.writeFile(filePath, json);
+    else await writePrivateFile(filePath, json, { destination });
     return { ok: true, value: { fileName: path.basename(filePath) } };
   } catch {
     return { ok: false, code: "failed" };

@@ -4,12 +4,13 @@
 
 type Listener = () => void;
 
-let open = false;
+const closed = { open: false, focusHeading: false };
+let notice = closed;
 const listeners = new Set<Listener>();
+export const CLASSIC_RETIREMENT_BUTTON_ID = "classic-retirement-notice-button";
 
-function setOpen(value: boolean): void {
-  if (open === value) return;
-  open = value;
+function setNotice(value: typeof closed): void {
+  notice = value;
   for (const listener of listeners) listener();
 }
 
@@ -22,13 +23,13 @@ export function subscribeClassicRetirementNotice(
   };
 }
 
-export const getClassicRetirementNoticeOpen = (): boolean => open;
-export const getServerClassicRetirementNoticeOpen = (): boolean => false;
+export const getClassicRetirementNotice = () => notice;
+export const getServerClassicRetirementNotice = () => closed;
 
-export function openClassicRetirementNotice(): void {
-  setOpen(true);
+export function openClassicRetirementNotice(focusHeading = false): void {
+  if (!notice.open || focusHeading) setNotice({ open: true, focusHeading });
 }
 
 export function closeClassicRetirementNotice(): void {
-  setOpen(false);
+  if (notice.open) setNotice(closed);
 }

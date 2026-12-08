@@ -14,11 +14,12 @@ import {
   shouldShowClassicRetirementNotice,
 } from "@/shared/classic-retirement";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
+  CLASSIC_RETIREMENT_BUTTON_ID,
   closeClassicRetirementNotice,
-  getClassicRetirementNoticeOpen,
-  getServerClassicRetirementNoticeOpen,
+  getClassicRetirementNotice,
+  getServerClassicRetirementNotice,
   openClassicRetirementNotice,
   subscribeClassicRetirementNotice,
 } from "./classicRetirementNoticeState";
@@ -27,7 +28,7 @@ const RECHECK_MS = 60 * 60 * 1000;
 const DOWNLOAD_PAGE_LABEL = "6529.io/desktop";
 
 const CARD_CLASS =
-  "tw-fixed tw-inset-x-4 tw-bottom-4 tw-z-[1000] tw-max-h-[calc(100dvh-6rem)] tw-overflow-y-auto tw-rounded-xl tw-border tw-border-solid tw-border-iron-600 tw-bg-iron-950 tw-p-4 tw-text-sm tw-text-iron-100 tw-shadow-xl sm:tw-inset-x-auto sm:tw-bottom-6 sm:tw-right-6 sm:tw-w-[30rem]";
+  "tw-mx-4 tw-my-4 tw-max-w-3xl tw-rounded-xl tw-border tw-border-solid tw-border-iron-600 tw-bg-iron-950 tw-p-4 tw-text-sm tw-text-iron-100 lg:tw-mx-auto";
 const PRIMARY_CLASS =
   "tw-min-h-11 tw-rounded-lg tw-border-0 tw-bg-white tw-px-4 tw-py-2 tw-font-semibold tw-text-black focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400";
 const SECONDARY_CLASS =
@@ -47,11 +48,14 @@ export default function ClassicRetirementNotice() {
   const locale = useBrowserLocale();
   const router = useRouter();
   const headingId = useId();
-  const open = useSyncExternalStore(
+  const notice = useSyncExternalStore(
     subscribeClassicRetirementNotice,
-    getClassicRetirementNoticeOpen,
-    getServerClassicRetirementNoticeOpen
+    getClassicRetirementNotice,
+    getServerClassicRetirementNotice
   );
+  const { open } = notice;
+  const locallyDismissedAt = useRef<number | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [hasSeedWallets, setHasSeedWallets] = useState(false);
 
   // Classic often runs for weeks in the tray: check at start, when the
@@ -60,9 +64,11 @@ export default function ClassicRetirementNotice() {
     let active = true;
     const check = async () => {
       const dismissedAt = await readDismissedAt();
+      const now = Date.now();
       if (
         active &&
-        shouldShowClassicRetirementNotice(dismissedAt, Date.now())
+        shouldShowClassicRetirementNotice(locallyDismissedAt.current, now) &&
+        shouldShowClassicRetirementNotice(dismissedAt, now)
       ) {
         openClassicRetirementNotice();
       }
@@ -77,6 +83,10 @@ export default function ClassicRetirementNotice() {
       window.removeEventListener("focus", onFocus);
     };
   }, []);
+
+  useEffect(() => {
+    if (notice.focusHeading) heading.current?.focus();
+  }, [notice]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -94,9 +104,12 @@ export default function ClassicRetirementNotice() {
   if (!open) return null;
 
   const remindLater = () => {
+    const now = Date.now();
+    locallyDismissedAt.current = now;
     closeClassicRetirementNotice();
+    document.getElementById(CLASSIC_RETIREMENT_BUTTON_ID)?.focus();
     void window.store
-      ?.set(CLASSIC_RETIREMENT_DISMISSED_KEY, Date.now())
+      ?.set(CLASSIC_RETIREMENT_DISMISSED_KEY, now)
       .catch(() => undefined);
   };
   const getDesktop = () => openInExternalBrowser(DESKTOP_DOWNLOAD_PAGE);
@@ -106,10 +119,21 @@ export default function ClassicRetirementNotice() {
   };
 
   return (
-    <section aria-labelledby={headingId} className={CARD_CLASS}>
+    <section
+      aria-labelledby={headingId}
+      className={CARD_CLASS}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.preventDefault();
+          remindLater();
+        }
+      }}
+    >
       <h2
+        ref={heading}
         id={headingId}
-        className="tw-m-0 tw-text-base tw-font-semibold tw-text-white"
+        tabIndex={-1}
+        className="tw-m-0 tw-text-base tw-font-semibold tw-text-white focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400"
       >
         {t(locale, "desktop.classicRetirement.title")}
       </h2>

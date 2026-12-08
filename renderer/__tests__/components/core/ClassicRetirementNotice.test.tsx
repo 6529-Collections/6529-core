@@ -88,6 +88,25 @@ it("Remind me later hides it and stores when", async () => {
   expect(typeof stored[CLASSIC_RETIREMENT_DISMISSED_KEY]).toBe("number");
 });
 
+it("keeps the notice snoozed when a pending focus check returns stale data", async () => {
+  const user = userEvent.setup();
+  render(<ClassicRetirementNotice />);
+  const remind = await screen.findByRole("button", { name: "Remind me later" });
+  let finishRead: (value: undefined) => void = () => undefined;
+  jest.mocked(window.store.get).mockImplementationOnce(
+    () =>
+      new Promise<undefined>((resolve) => {
+        finishRead = resolve;
+      })
+  );
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  await user.click(remind);
+  await act(async () => finishRead(undefined));
+  expect(screen.queryByRole("region", { name: TITLE })).not.toBeInTheDocument();
+});
+
 it("stays hidden within three days of a dismissal; the title bar button still opens it", async () => {
   stored[CLASSIC_RETIREMENT_DISMISSED_KEY] = Date.now() - 1000;
   render(<ClassicRetirementNotice />);

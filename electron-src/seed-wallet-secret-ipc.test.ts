@@ -41,6 +41,7 @@ function fakeTimers() {
       clear: (handle: unknown) => {
         pending.delete(handle as number);
       },
+      now: () => now,
     },
     pending: () => pending.size,
     delays: () => [...pending.values()].map((timer) => timer.ms),
@@ -363,6 +364,21 @@ describe("screen-capture protection for revealed secrets", () => {
 
     protection.reset();
     assert.equal(clock.pending(), 0, "nothing to reset");
+  });
+
+  it("keeps the navigation grace period through a new reveal and release", () => {
+    const window = fakeWindow();
+    const clock = fakeTimers();
+    const protection = createSecretWindowProtection(() => window, 500, clock.timers, 5_000);
+    protection.hold();
+    protection.reset();
+    clock.advance(1_000);
+    protection.hold();
+    protection.release();
+    clock.advance(3_999);
+    assert.deepEqual(window.protection, [true, true]);
+    clock.advance(1);
+    assert.deepEqual(window.protection, [true, true, false]);
   });
 
   it("keeps the reset delay when the window comes back during it", () => {
