@@ -16,6 +16,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useMemo, type ComponentType } from "react";
 import { useBrowserLocale } from "./useBrowserLocale";
+import useCapacitor from "./useCapacitor";
 
 type SidebarSubsection = NonNullable<SidebarSection["subsections"]>[number];
 type SidebarNavItem = SidebarSubsection["items"][number];
@@ -162,11 +163,13 @@ function getNftsSection(hideNftPurchasing: boolean): SidebarSection {
 
 function getAboutSection(
   appWalletsSupported: boolean,
-  hideSubscriptions: boolean
+  hideSubscriptions: boolean,
+  inNativeApp: boolean
 ): SidebarSection {
   const aboutGroups = getVisibleAboutNavGroups({
     hideSubscriptions,
     appWalletsSupported,
+    inNativeApp,
   });
 
   return {
@@ -188,13 +191,14 @@ function buildSidebarSections(
   appWalletsSupported: boolean,
   hideSubscriptions: boolean,
   ipfsWebuiUrl: string,
-  locale: SupportedLocale
+  locale: SupportedLocale,
+  inNativeApp: boolean
 ): SidebarSection[] {
   return [
     getNftsSection(hideSubscriptions),
     getMuseumSection(),
     getWavesSection(),
-    getAboutSection(appWalletsSupported, hideSubscriptions),
+    getAboutSection(appWalletsSupported, hideSubscriptions, inNativeApp),
     getDesktopSection(ipfsWebuiUrl, locale),
   ];
 }
@@ -205,15 +209,17 @@ export function useSidebarSections(
   ipfsWebuiUrl = ""
 ): SidebarSection[] {
   const locale = useBrowserLocale();
+  const { isCapacitor: inNativeApp } = useCapacitor();
   return useMemo(
     () =>
       buildSidebarSections(
         appWalletsSupported,
         hideSubscriptions,
         ipfsWebuiUrl,
-        locale
+        locale,
+        inNativeApp
       ),
-    [appWalletsSupported, hideSubscriptions, ipfsWebuiUrl, locale]
+    [appWalletsSupported, hideSubscriptions, ipfsWebuiUrl, locale, inNativeApp]
   );
 }
 

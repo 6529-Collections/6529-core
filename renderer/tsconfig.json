@@ -73,6 +73,7 @@
     "e2e",
     "**/__mocks__/**",
     "generated/**",
-    ".claude/**"
+    ".claude/**",
+    "standalone/api-docs/**"
   ]
 }

@@ -4807,6 +4807,13 @@ export const EN_US_ROOT_MESSAGES = {
   "appSidebar.disconnectAndLogout": "Disconnect & Logout",
   "appSidebar.signOutAllProfiles": "Sign Out All Profiles",
   "appSidebar.pushNotifications": "Push Notifications",
+  "appSidebar.pushNotificationsOff": "Notifications are off in iOS Settings.",
+  "appSidebar.openNotificationSettings": "Open Notification Settings",
+  "appSidebar.enableNotificationsManually":
+    "In Settings, go to Notifications, select this app, and turn on Allow Notifications.",
+  "appSidebar.storefrontCountryCode": "App Store storefront: {countryCode}",
+  "appSidebar.storefrontLoading": "Reading App Store storefront…",
+  "appSidebar.storefrontUnavailable": "App Store storefront unavailable",
   "appSidebar.network": "Network: {chain}",
   "appSidebar.switchChain": "Switch to {chain}",
   "headerUserMenu.switchToProfile": "Switch to {profile} ({wallet})",
@@ -4828,28 +4835,6 @@ export const EN_US_ROOT_MESSAGES = {
   "headerWaveLinkAction.feedback.copied": "Link copied",
   "acceptConnection.incoming.profileStats": "TDH: {tdh} · Level: {level}",
   "openData.metadata.description": "Download public 6529 datasets.",
-  "tools.api.metadata.description":
-    "Read the open REST API documentation, including authentication and drop media examples.",
-  "tools.api.authCallout.title": "v2 API authentication",
-  "tools.api.authCallout.description":
-    "New external clients should use session-v2 wallet authentication: request a signable message, sign it exactly, exchange the signature for an access token, then send that token as bearer auth.",
-  "tools.api.authCallout.link": "Read the full external-client auth guide",
-  "tools.api.authentication.title": "Authentication quickstart",
-  "tools.api.authentication.basedOnSignatures":
-    "Authentication is based on Ethereum signatures. For scripts and other external clients, request a native session-v2 challenge.",
-  "tools.api.authentication.externalNote":
-    "This example shows the short native/script flow for external API clients.",
-  "tools.api.authentication.fullGuideLink":
-    "Use the full guide for refresh, logout, and security notes.",
-  "tools.api.authentication.flowIntro": "The flow works as follows:",
-  "tools.api.authentication.requestSessionMessage":
-    "Request a session-v2 signable message for the wallet you want to authenticate.",
-  "tools.api.authentication.signMessage":
-    "Sign the signable message exactly using your wallet.",
-  "tools.api.authentication.sendSignature":
-    "Send the signature back to the server.",
-  "tools.api.authentication.receiveToken":
-    "Receive a JWT bearer token, which you can include in headers of subsequent requests.",
   "home.boostedDrop.anonymousAuthor": "Anonymous",
   "home.boostedDrop.badge": "Boosted drop",
   "home.boostedDrop.boost": "Boost",
@@ -5929,6 +5914,13 @@ export const EN_US_ROOT_MESSAGES = {
   "media.download": "Download",
   "media.downloading": "Downloading",
   "media.saveOrShareMedia": "Save or share media",
+  "media.saveToPhotos": "Save to Photos",
+  "media.savedToPhotos": "Saved to Photos.",
+  "media.photosAccessDenied":
+    "Allow Photos access in iOS Settings to save this file.",
+  "media.photosSaveFailed":
+    "Couldn’t save this file to Photos. Try again or use Save to Files.",
+  "media.photosDismiss": "OK",
   "media.close": "Close media",
   "media.cancelDownload": "Cancel download",
   "media.downloadComplete": "Download complete",
