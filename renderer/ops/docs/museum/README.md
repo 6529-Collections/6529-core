@@ -140,16 +140,25 @@ screen readers.
 
 When the registry records a Network vote voter by voter (an `api_status`
 observation `<decision>.TALLY-NN` about the decision), the decision page adds
-**How the 6529 Network voted** after **Voting**. It gives when the proposal was
-posted and when the Wave decided, the number of voters and the TDH for and
-against. A table then lists the votes, largest first. Each row gives the voter's
-6529.io profile, the vote (for, against or withdrawn), the TDH the Wave counted,
-the TDH cast where it differs, and the time of the last vote in UTC. The table
-shows 25 votes, and the rest open under **Show N more votes**. When the Wave had
-not decided at the read, the section says so, gives the date of the read, and
-says that each figure is the vote at the read. The
-decision's outcome, voter count and date still come from its Wave status
-observation (`<decision>.API-01`).
+**How the 6529 Network voted** after **Voting**. It opens on the date the Wave
+decided and the TDH for and against, set larger, then the date the proposal was
+posted and the number of voters. For an approval Wave it states the Wave's rule:
+the threshold that the TDH for a proposal, less the TDH against it, must reach,
+and how long it must stay at or above that threshold. When the list of votes and
+the Wave's own total differ, it gives three
+figures: the net of the listed votes, the Wave's own total and the difference. It
+says that the Wave's own total is the final vote it recorded when it decided. It names the withdrawn votes and the
+votes that counted 0 TDH, with how many there are. A table then lists the votes,
+largest first, in fixed columns that fit a phone's width. Each row gives the
+voter's 6529.io profile, the vote (for, against or withdrawn) and the TDH the
+Wave counted, with the TDH cast under it where the two differ. The time of the
+last vote in UTC has its own column, and moves under the voter's name on a
+phone. The table shows 25 votes; the rest open in the same columns under **Show
+N more votes**, which reads **Show fewer votes** while open. When voting was
+still open at the read, the section says so and gives the date of the read once.
+It gives where the proposal stood against the rule, and heads the figures TDH,
+since nothing was counted yet. The decision's outcome, voter count and date
+still come from its Wave status observation (`<decision>.API-01`).
 
 Work, artist, organization, series, acquisition and decision pages carry
 **In museum standards** directly above **Record**. It lists the authorities and
@@ -211,6 +220,31 @@ reduced motion, the show starts stopped and the works change without the fade;
 under automation, where `navigator.webdriver` is true, the show also starts
 stopped, so its timer does not change the work until a browser check presses
 **Play**. The frame and the caption keep one size, so nothing below them moves.
+
+Under the slideshow, a tour follows one work in the Collection through seven
+stations. They show its token on Ethereum, the 6529 Network's decision behind it,
+who paid or gave, and the Museum's Safe that holds it, with the Safe's live
+signers read as on the About page. Then come its record on the registry, the
+sites that can open it, and how to take part. Each station has a headline, a
+line and a **Proof** disclosure. It lists the transactions, records and links
+behind the station. On the record's station, **Check the record** fetches the
+record's bytes by their CID and checks them against the digest on chain, in the
+browser. **Choose a way in** (Gift, Community purchase, Meme Card purchase, Open
+call, Surprise me) switches to another work that came that way at any station.
+A way is offered only when at least one work can travel every station: it is in
+the Collection, has an image and a token, and an adopted decision of the Network
+reaches its acquisition. Each visit carries up to six works a way, drawn as the
+slideshow draws its works. The tour opens on another work than the slideshow's
+first when there is one. On the doors station, **Switch off 6529.io** darkens the
+6529.io door while the plain page, the raw record and the terminal keep showing
+the work. A work shown as video or HTML appears only as its still. On a first
+visit the tour plays by itself once half of it is in view. It waits four seconds
+at the opening, then moves on every eight seconds. Any click, tap or key stops
+it, and an icon button, **Pause** (**Play** while the tour is stopped), sits
+beside the station counter. It never plays by itself under reduced motion or in
+a browser under automation. **Previous** and **Next**, the numbered station
+list, the arrow keys and a swipe move it. The stage keeps one height at every
+station, so nothing below it moves.
 
 The home page explains how the registry becomes the Museum; **Verify** checks
 each record's contents against the digest stored on chain, in the visitor's

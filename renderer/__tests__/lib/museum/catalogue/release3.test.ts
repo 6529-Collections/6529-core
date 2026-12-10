@@ -1459,6 +1459,12 @@ describe("release 3", () => {
     expect(reas.find((step) => step.step === "title")?.date).toBe(
       "2026-11-29T14:01:59Z"
     );
+    // The receipt is about the lot's object, which stands for its work.
+    const receipt = reas.find((step) => step.step === "received");
+    expect(receipt?.work).not.toBeNull();
+    expect(receipt?.work?.href).toBe(
+      acquisition("6529NM-CA-2026-001").works[0]?.href
+    );
     expect(
       acquisition("6529NM-CA-2026-006").steps.map((step) => step.step)
     ).toEqual(["voted"]);
@@ -2317,6 +2323,7 @@ describe("release 3 vote tallies", () => {
       tdhAgainst: 0,
       storedTotal: 97_358_417,
       listMinusStored: 15,
+      threshold: { tdh: 69_000_000, holdMs: 86_400_000 },
       proof: {
         subjectId: subjectOf("6529NM-GOV-1336667.TALLY-01", "PRV_OBSERVATION"),
       },

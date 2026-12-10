@@ -115,19 +115,19 @@ export class ApiIdentity {
             "name": "cic",
             "baseName": "cic",
             "type": "number",
-            "format": "int65"
+            "format": "int64"
         },
         {
             "name": "rep",
             "baseName": "rep",
             "type": "number",
-            "format": "int65"
+            "format": "int64"
         },
         {
             "name": "level",
             "baseName": "level",
             "type": "number",
-            "format": "int65"
+            "format": "int64"
         },
         {
             "name": "tdh",
@@ -139,7 +139,7 @@ export class ApiIdentity {
             "name": "tdh_rate",
             "baseName": "tdh_rate",
             "type": "number",
-            "format": "int64"
+            "format": "double"
         },
         {
             "name": "xtdh",
@@ -151,7 +151,7 @@ export class ApiIdentity {
             "name": "xtdh_rate",
             "baseName": "xtdh_rate",
             "type": "number",
-            "format": "int64"
+            "format": "double"
         },
         {
             "name": "consolidation_key",
