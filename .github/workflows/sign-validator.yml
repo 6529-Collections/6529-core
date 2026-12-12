@@ -115,7 +115,7 @@ on:
         required: true
         type: string
       notarize:
-        description: "Notarize and staple the macOS disk images (and, kind installers, the app in one)"
+        description: "Notarize and staple the macOS disk images, and for kind installers the app inside"
         required: false
         type: boolean
         default: true
@@ -147,7 +147,9 @@ jobs:
     # kind setup is Windows only.
     if: inputs.kind != 'setup'
     runs-on: macos-latest
-    timeout-minutes: 90
+    # Two notary waits of up to an hour each (notarytool --timeout 1h): the app
+    # and then its disk image (installers), or the two disk images (binaries).
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
@@ -468,6 +470,7 @@ jobs:
             echo "$(basename "$app"): Accepted by the notary service (submission $id), stapling the ticket"
             retry xcrun stapler staple "$app"
             xcrun stapler validate "$app"
+            echo "$(basename "$app"): notarized (submission $id), ticket stapled" > "$RUNNER_TEMP/notary-app.txt"
             rm -f "$zip"
           fi
           dmg="$RUNNER_TEMP/out/$DMG_NAME"
@@ -486,6 +489,8 @@ jobs:
           set -euo pipefail
           retry() { local n; for n in 1 2 3; do "$@" && return 0; echo "attempt $n failed: $1"; [ "$n" = 3 ] || sleep $((n * 15)); done; return 1; }
           summary=""
+          # kind installers: the app's own submission first (the installers step).
+          if [ -f "$RUNNER_TEMP/notary-app.txt" ]; then summary="$(cat "$RUNNER_TEMP/notary-app.txt")"$'\n'; fi
           shopt -s nullglob
           dmgs=("$RUNNER_TEMP"/out/*.dmg)
           [ "${#dmgs[@]}" -ge 1 ] || { echo "::error::no disk image to notarize"; exit 1; }
