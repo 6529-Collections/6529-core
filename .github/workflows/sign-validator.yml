@@ -60,8 +60,10 @@
 #   for byte as it is, except the bundle's executable when it is a program
 #   (checked on a copy outside the bundle, then signed again with the
 #   .app); the .app itself is codesigned (hardened runtime, secure
-#   timestamp) and the disk image is made again around it, with the rest of
-#   its contents unchanged.
+#   timestamp), notarized and stapled (when notarize is on), and the disk
+#   image is made again around it, with the rest of its contents unchanged.
+#   The app carries its own ticket: copied out of the disk image and opened
+#   offline, Gatekeeper finds it on the app.
 #   Each .dmg is codesigned, notarized (notarytool) and stapled, then checked
 #   with spctl and codesign --verify --strict.
 # Windows (windows-latest): AzureSignTool 6.0.1 signs each .exe and .msi with
@@ -113,7 +115,7 @@ on:
         required: true
         type: string
       notarize:
-        description: "Notarize and staple the macOS disk images"
+        description: "Notarize and staple the macOS disk images (and, kind installers, the app in one)"
         required: false
         type: boolean
         default: true
@@ -371,8 +373,13 @@ jobs:
             codesign --verify --strict --verbose=2 "$dmg"
           done
 
-      - name: "Installers: codesign the app (its programs already signed here), and the disk image again around it"
+      - name: "Installers: codesign the app (its programs already signed here), notarize and staple it, and the disk image again around it"
         if: inputs.kind == 'installers'
+        env:
+          NOTARIZE: ${{ inputs.notarize }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
           retry() { local n; for n in 1 2 3; do "$@" && return 0; echo "attempt $n failed: $1"; [ "$n" = 3 ] || sleep $((n * 15)); done; return 1; }
@@ -434,6 +441,35 @@ jobs:
           grep -E '^(Identifier=|Format=|CodeDirectory |Authority=|Timestamp=|TeamIdentifier=)' <<< "$info"
           grep -Eq 'flags=0x[0-9a-f]+\([^)]*runtime' <<< "$info" || { echo "::error::the app: no hardened runtime"; exit 1; }
           grep -q '^Timestamp=' <<< "$info" || { echo "::error::the app: no secure timestamp"; exit 1; }
+          # The app's own ticket, stapled before the disk image is made around
+          # it (the disk image is notarized and stapled in the next step).
+          if [ "$NOTARIZE" = true ]; then
+            zip="$RUNNER_TEMP/app-notarize.zip"
+            ditto -c -k --keepParent "$app" "$zip"
+            rc=0
+            xcrun notarytool submit "$zip" --apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" --wait --timeout 1h --output-format json \
+              > "$RUNNER_TEMP/notary-app.json" 2> "$RUNNER_TEMP/notary-app.err" || rc=$?
+            cat "$RUNNER_TEMP/notary-app.err" >&2 || true
+            cat "$RUNNER_TEMP/notary-app.json" || true
+            echo
+            id=$(jq -r '.id // empty' "$RUNNER_TEMP/notary-app.json" 2> /dev/null || true)
+            status=$(jq -r '.status // empty' "$RUNNER_TEMP/notary-app.json" 2> /dev/null || true)
+            if [ -n "$id" ]; then
+              if xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" \
+                --team-id "$APPLE_TEAM_ID" "$RUNNER_TEMP/notary-log-app.json" > /dev/null; then
+                jq '{status, statusSummary, statusCode, issues}' "$RUNNER_TEMP/notary-log-app.json"
+              fi
+            fi
+            if [ "$rc" != 0 ] || [ "$status" != Accepted ]; then
+              echo "::error::notarization of $(basename "$app"): ${status:-no result} (notarytool exit $rc). The messages above say why."
+              exit 1
+            fi
+            echo "$(basename "$app"): Accepted by the notary service (submission $id), stapling the ticket"
+            retry xcrun stapler staple "$app"
+            xcrun stapler validate "$app"
+            rm -f "$zip"
+          fi
           dmg="$RUNNER_TEMP/out/$DMG_NAME"
           retry hdiutil create -volname "$vol" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
           retry codesign --force --timestamp --keychain "$KEYCHAIN" --sign "$SIGN_IDENTITY" "$dmg"
@@ -552,9 +588,8 @@ jobs:
           echo "== $APP_NAME"
           codesign --verify --strict --deep --verbose=2 "$app"
           if [ "$NOTARIZE" = true ]; then
-            # Gatekeeper's verdict on the app as a person opens it; the app's
-            # notarization is looked up online (the ticket is stapled to the
-            # disk image, not to the app).
+            # Gatekeeper's verdict on the app as a person opens it, and the
+            # ticket stapled to the app itself (checked after the loop).
             ok=""
             for n in 1 2 3 4 5; do
               if out=$(spctl -a -vv -t exec "$app" 2>&1) && grep -q 'source=Notarized Developer ID' <<< "$out"; then ok=1; break; fi
@@ -563,6 +598,8 @@ jobs:
             done
             echo "$out"
             [ -n "$ok" ] || { echo "::error::Gatekeeper does not accept $APP_NAME as notarized"; exit 1; }
+            xcrun stapler validate "$app"
+            ls -la "$app/Contents"
           fi
           hdiutil detach "$m" > /dev/null || hdiutil detach -force "$m" > /dev/null
 
