@@ -3,7 +3,7 @@
   "config": "tsconfig.jest.json",
   "toolchain": {
     "typescript_version": "5.9.3",
-    "pnpm_lock_sha256": "c36fb226bb4050b1bba0d340b66eb79e17c94c242ba0b91b3f2253e2588bc781",
+    "pnpm_lock_sha256": "0108abb6bd3bac5e0b4c3ce27374176826453870ae01b62ec13fc5e9754e6d5e",
     "jest_tsconfig_sha256": "feda509a89cdd90cbcd9da6eecae28759c34c7aaae3725593ec2b1c022017062",
     "base_tsconfig_sha256": "57731a873b03e8759e36bd72e4001c0c8803cac97a7de144b100e6239d4506cd"
   },
@@ -409,7 +409,6 @@
     "__tests__/components/user/proxy/proxy/list/ProxyActionRow.test.tsx": 1,
     "__tests__/components/user/proxy/proxy/list/ProxyActionRowDataMode.test.tsx": 1,
     "__tests__/components/user/proxy/proxy/list/ProxyActionRowStatus.test.tsx": 2,
-    "__tests__/components/user/rep/UserPageRep.test.tsx": 1,
     "__tests__/components/user/rep/UserPageRepWrapper.test.tsx": 2,
     "__tests__/components/user/settings/UserSettingsClassification.test.tsx": 1,
     "__tests__/components/user/settings/UserSettingsPrimaryWallet.test.tsx": 2,

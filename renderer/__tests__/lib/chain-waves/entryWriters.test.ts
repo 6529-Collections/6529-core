@@ -32,7 +32,13 @@ import { VOTER, WALLET } from "./wavesDraftFixture";
 
 jest.mock("@/lib/chain-identity/gateway", () => ({
   ...jest.requireActual("@/lib/chain-identity/gateway"),
-  chainGateway: { getIdentityByWallet: jest.fn(), uploadDoc: jest.fn() },
+  chainGateway: {
+    // The node is ready: each writer reads that first.
+    getReadiness: jest.fn(async () => ({ ready: true })),
+    getIdentityByWallet: jest.fn(),
+    uploadDoc: jest.fn(),
+    getState: jest.fn(),
+  },
   // entryGateway's reads: a decision by legacy id, a wave's decisions.
   chainGatewayGet: jest.fn(),
 }));
@@ -327,7 +333,7 @@ describe("writeChainEntry", () => {
         competitionId: COMPETITION_UUID,
         consent: async () => null,
       })
-    ).rejects.toThrow("counting its result");
+    ).rejects.toThrow("hasn't been counted yet");
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -647,6 +653,36 @@ describe("writeChainWithdrawal", () => {
     expect(lastRequest().body).toEqual({ entryId: ENTRY, expectedVersion: 1 });
   });
 
+  it("withdraws an edited entry's latest version, which its drop now shows", async () => {
+    const EDITED: Hex = `0x${"e7".repeat(32)}`;
+    gateway.getEntry.mockImplementation(
+      async (id: Hex) =>
+        ({
+          entryId: id,
+          decisionId: DECISION,
+          author: VOTER,
+          version: id === EDITED ? 1 : 4,
+          status: id === EDITED ? "active" : "edited",
+        }) as never
+    );
+    (chainGateway.getState as jest.Mock).mockImplementation(
+      async (key: string) => ({
+        key,
+        value: null,
+        valueFields:
+          key === `0x0617${ENTRY.slice(2).toLowerCase()}`
+            ? { next: EDITED }
+            : null,
+      })
+    );
+    // A native entry's drop keeps its first version's chain id.
+    await writeChainWithdrawal(config, WALLET, { dropId: ENTRY });
+    expect(lastRequest().body).toEqual({
+      entryId: EDITED,
+      expectedVersion: 1,
+    });
+  });
+
   it("refuses someone else's entry, one out of the running, and one being counted", async () => {
     gateway.getEntry.mockResolvedValueOnce({
       entryId: ENTRY,
@@ -673,7 +709,7 @@ describe("writeChainWithdrawal", () => {
     gateway.getDecision.mockResolvedValueOnce(decision({ due: true }));
     await expect(
       writeChainWithdrawal(config, WALLET, { dropId: DROP_UUID })
-    ).rejects.toThrow("counting its result");
+    ).rejects.toThrow("hasn't been counted yet");
     expect(run).not.toHaveBeenCalled();
   });
 });
