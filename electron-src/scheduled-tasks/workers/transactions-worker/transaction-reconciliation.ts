@@ -153,9 +153,36 @@ export function isRpcLogRangeLimitError(error: unknown): boolean {
   ]
     .filter(Boolean)
     .join(" ");
-  return /too many (?:results|logs|records)|more than [\d,]+ results|response size|result limit|query returned more than|block range.{0,40}limit|limit.{0,40}block range/i.test(
+  return /too many (?:results|logs|records)|more than [\d,]+ results|response size|result limit|query returned more than|exceeds? (?:the )?max(?:imum)? block range|block range.{0,40}limit|limit.{0,40}block range/i.test(
     message
   );
+}
+
+/** Reads the newest logs first and keeps the reduced range for earlier lookups. */
+export async function* scanRpcLogsBackward<T>(
+  firstBlock: number,
+  lastBlock: number,
+  initialBlockCount: number,
+  readLogs: (fromBlock: number, toBlock: number) => Promise<T[]>,
+): AsyncGenerator<T[]> {
+  let toBlock = lastBlock;
+  let blockCount = initialBlockCount;
+  while (toBlock >= firstBlock) {
+    const fromBlock = Math.max(firstBlock, toBlock - blockCount + 1);
+    let logs: T[];
+    try {
+      logs = await readLogs(fromBlock, toBlock);
+    } catch (error) {
+      if (fromBlock === toBlock || !isRpcLogRangeLimitError(error)) {
+        throw error;
+      }
+      blockCount = Math.floor((toBlock - fromBlock + 1) / 2);
+      continue;
+    }
+
+    yield logs;
+    toBlock = fromBlock - 1;
+  }
 }
 
 export async function fetchRpcValueWithConfirmedAbsence<T>(
