@@ -69,14 +69,6 @@ const ChainInBlockNotices = dynamic(
   { ssr: false }
 );
 
-// The 6529 Desktop update notice renders nothing on the web or before an
-// update. It asks for a check when it mounts and reads the stored state, so
-// loading it after the page misses nothing and keeps it out of every page.
-const DesktopUpdateNotice = dynamic(
-  () => import("@/components/desktop/DesktopUpdateNotice"),
-  { ssr: false }
-);
-
 export default function Providers({
   children,
   enableVersionCheck = true,
