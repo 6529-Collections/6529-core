@@ -240,13 +240,27 @@ describe("transaction reconciliation diff", () => {
     assert.deepEqual(calls.slice(firstSuccessfulCall), completed);
   });
 
-  it("propagates an unrelated error or a range limit at a single block", async () => {
+  it("stops on an unrelated RPC error after a successful range", async () => {
     const timeout = new Error("request timeout");
-    const failingScan = scanRpcLogsBackward(100, 200, 101, async () => {
-      throw timeout;
-    });
-    await assert.rejects(failingScan.next(), (error) => error === timeout);
+    const calls: [number, number][] = [];
+    const failingScan = scanRpcLogsBackward(
+      100,
+      200,
+      40,
+      async (fromBlock, toBlock) => {
+        calls.push([fromBlock, toBlock]);
+        if (toBlock === 200) return [toBlock];
+        throw timeout;
+      },
+    );
 
+    assert.deepEqual(await failingScan.next(), { value: [200], done: false });
+    await assert.rejects(failingScan.next(), (error) => error === timeout);
+    assert.equal((await failingScan.next()).done, true);
+    assert.deepEqual(calls, [[161, 200], [121, 160]]);
+  });
+
+  it("propagates a range limit at a single block", async () => {
     const limitScan = scanRpcLogsBackward(100, 101, 2, async () => {
       throw rpcBlockLimitError;
     });
