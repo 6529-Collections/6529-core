@@ -12,7 +12,15 @@ import {
   isRpcLogRangeLimitError,
   isRetryableSqliteLockError,
   retryOnSqliteLock,
+  scanRpcLogsBackward,
 } from "./transaction-reconciliation";
+
+const rpcBlockLimitError = Object.assign(
+  new Error(
+    'missing response for request (value=[{"error":{"code":-32602,"message":"call 1: query exceeds max block range 2000"},"id":null}])',
+  ),
+  { code: "BAD_DATA" },
+);
 
 function transaction(overrides: Partial<Transaction> = {}): Transaction {
   return {
@@ -172,6 +180,7 @@ describe("transaction reconciliation diff", () => {
   });
 
   it("recognizes provider log-result limit errors", () => {
+    assert.equal(isRpcLogRangeLimitError(rpcBlockLimitError), true);
     assert.equal(
       isRpcLogRangeLimitError({
         info: { error: { code: -32005, message: "query limit" } },
@@ -196,6 +205,52 @@ describe("transaction reconciliation diff", () => {
       isRpcLogRangeLimitError(new Error("too many concurrent requests")),
       false
     );
+  });
+
+  it("retries the rejected repair range and walks back without gaps or overlaps", async () => {
+    const firstBlock = 26_590_273;
+    const lastBlock = 26_615_273;
+    const calls: [number, number][] = [];
+    const completed: [number, number][] = [];
+    const scan = scanRpcLogsBackward<[number, number]>(
+      firstBlock,
+      lastBlock,
+      25_001,
+      async (fromBlock, toBlock) => {
+        calls.push([fromBlock, toBlock]);
+        if (toBlock - fromBlock + 1 > 2_000) throw rpcBlockLimitError;
+        return [[fromBlock, toBlock]];
+      },
+    );
+
+    for await (const logs of scan) {
+      completed.push(...logs);
+    }
+
+    assert.deepEqual(calls[0], [firstBlock, lastBlock]);
+    assert.equal(completed[0]?.[1], lastBlock);
+    assert.equal(completed.at(-1)?.[0], firstBlock);
+    for (const [index, [fromBlock, toBlock]] of completed.entries()) {
+      assert.ok(toBlock - fromBlock + 1 <= 2_000);
+      if (index > 0) assert.equal(toBlock, completed[index - 1][0] - 1);
+    }
+    const firstSuccessfulCall = calls.findIndex(
+      ([fromBlock, toBlock]) => toBlock - fromBlock + 1 <= 2_000,
+    );
+    assert.deepEqual(calls.slice(firstSuccessfulCall), completed);
+  });
+
+  it("propagates an unrelated error or a range limit at a single block", async () => {
+    const timeout = new Error("request timeout");
+    const failingScan = scanRpcLogsBackward(100, 200, 101, async () => {
+      throw timeout;
+    });
+    await assert.rejects(failingScan.next(), (error) => error === timeout);
+
+    const limitScan = scanRpcLogsBackward(100, 101, 2, async () => {
+      throw rpcBlockLimitError;
+    });
+    await assert.rejects(limitScan.next(), (error) => error === rpcBlockLimitError);
   });
 
   it("confirms a missing receipt only after every lookup returns null", async () => {

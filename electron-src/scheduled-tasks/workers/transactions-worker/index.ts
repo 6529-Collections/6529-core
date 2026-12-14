@@ -51,6 +51,7 @@ import {
   getTransactionTokenKeys,
   hasSameChainData,
   isRpcLogRangeLimitError,
+  scanRpcLogsBackward,
 } from "./transaction-reconciliation";
 
 const data: TransactionsWorkerData = workerData;
@@ -1032,9 +1033,13 @@ export class TransactionsWorker extends CoreWorker {
     contract: string,
     tokenId: number
   ): Promise<Transaction | null> {
-    const blockStep = 25_000;
     const iface = getInterface(contract);
-    let currentBlock = block;
+    const walletTopic = ethers.zeroPadValue(address, 32);
+    const transferTopics = [
+      this.transferTopic,
+      this.transferSingleTopic,
+      this.transferBatchTopic,
+    ];
 
     logInfo(
       parentPort,
@@ -1043,56 +1048,33 @@ export class TransactionsWorker extends CoreWorker {
       `[${contract} - #${tokenId}]`
     );
 
-    while (currentBlock > TRANSACTIONS_START_BLOCK) {
-      const fromBlock = Math.max(
-        currentBlock - blockStep,
-        TRANSACTIONS_START_BLOCK
-      );
-      const toBlock = currentBlock;
+    const logRanges = scanRpcLogsBackward(
+      TRANSACTIONS_START_BLOCK,
+      block,
+      25_001,
+      async (fromBlock, toBlock) => {
+        logInfo(
+          parentPort,
+          "[Missing Transactions]",
+          "> Checking blocks",
+          `[${fromBlock} - ${toBlock}]`
+        );
+        const filter = { address: contract, fromBlock, toBlock };
+        const provider = this.getProvider();
+        const incoming = await provider.getLogs({
+          ...filter,
+          topics: [transferTopics, null, walletTopic, null],
+        });
+        const outgoing = await provider.getLogs({
+          ...filter,
+          topics: [transferTopics, null, null, walletTopic],
+        });
+        return [...incoming, ...outgoing];
+      },
+    );
 
-      logInfo(
-        parentPort,
-        "[Missing Transactions]",
-        "> Checking blocks",
-        `[${fromBlock} - ${toBlock}]`
-      );
-
-      const filterFrom: Filter = {
-        address: contract,
-        fromBlock,
-        toBlock,
-        topics: [
-          [
-            this.transferTopic,
-            this.transferSingleTopic,
-            this.transferBatchTopic,
-          ],
-          null,
-          ethers.zeroPadValue(address, 32),
-          null,
-        ],
-      };
-
-      const filterTo: Filter = {
-        address: contract,
-        fromBlock: fromBlock,
-        toBlock: toBlock,
-        topics: [
-          [
-            this.transferTopic,
-            this.transferSingleTopic,
-            this.transferBatchTopic,
-          ],
-          null,
-          null,
-          ethers.zeroPadValue(address, 32),
-        ],
-      };
-
-      const logsFrom = await this.getProvider().getLogs(filterFrom);
-      const logsTo = await this.getProvider().getLogs(filterTo);
-
-      const uniqueLogs = [...logsFrom, ...logsTo]
+    for await (const logs of logRanges) {
+      const uniqueLogs = logs
         .filter((log) => {
           const first32Bytes = log.data.slice(0, 66);
           const logTokenId = BigInt(first32Bytes);
@@ -1136,8 +1118,6 @@ export class TransactionsWorker extends CoreWorker {
           }
         }
       }
-
-      currentBlock = fromBlock;
     }
 
     logInfo(
