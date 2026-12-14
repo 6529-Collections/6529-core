@@ -2544,13 +2544,35 @@ const museumRegistryRead = findFunction(
 );
 const museumRegistryReads = museumRegistryRead
   ?.getText()
-  .match(/readRegistrySnapshot\(createServerPublicClient\)/g);
+  .match(/readRegistrySnapshot\(registryClient\)/g);
+const museumRegistryClient = findFunction(museumRuntime, "registryClientForLoad");
+const museumServerRegistryClient = findFunction(museumRuntime, "serverRegistryClientForLoad");
+const museumPublicRegistryClient = findVariable(museumRuntime, "publicRegistryClient");
+const museumUsesSharedRpc = museumRuntime.statements.some(
+  (statement) =>
+    ts.isImportDeclaration(statement) &&
+    ts.isStringLiteral(statement.moduleSpecifier) &&
+    statement.moduleSpecifier.text === "@/lib/ethereum/serverPublicClient" &&
+    statement.importClause?.namedBindings &&
+    ts.isNamedImports(statement.importClause.namedBindings) &&
+    statement.importClause.namedBindings.elements.some(
+      (element) => element.name.text === "createServerPublicClient",
+    ),
+);
 assertContract(
-  museumRuntime.text.includes('import { createServerPublicClient } from "@/lib/ethereum/serverPublicClient"') &&
+  museumUsesSharedRpc &&
     /buildOnchainMuseum\(\s*await readRegistryTwiceOnTrustError\(\),\s*networkFetcher,/.test(
       museumRuntime.text,
     ) &&
-    museumRegistryReads?.length === 2,
+    museumRegistryReads?.length === 2 &&
+    findVariable(museumRegistryRead, "registryClient")?.initializer?.getText() ===
+      "await registryClientForLoad()" &&
+    museumRegistryClient?.getText().includes("return serverRegistryClientForLoad()") &&
+    museumRegistryClient.getText().includes("return publicRegistryClient") &&
+    museumServerRegistryClient &&
+    callsIdentifier(museumServerRegistryClient, "createServerPublicClient") &&
+    museumPublicRegistryClient &&
+    callsIdentifier(museumPublicRegistryClient, "createServerPublicClient"),
   museumRuntimePath,
   "Museum runtime must build the catalogue from the on-chain registry snapshot using the shared server RPC client",
 );
