@@ -14,12 +14,12 @@ daily TDH verification.
 ## Legacy indexing data
 
 If you upgraded from a build that indexed Ethereum locally, open
-**About → Local Storage**. **Export legacy data** saves the old transaction,
+**About → Legacy Data**. **Export** saves the old transaction,
 NFT, delegation, and TDH tables to a separate SQLite file for archival use.
 Wallet records and saved RPC settings are excluded. Export to a new file on
 your local drive before moving the archive to a removable drive.
 
-**Clear legacy data** asks for confirmation, deletes the retired data and
+**Clear data** asks for confirmation, deletes the retired data and
 indexing settings, and compacts the database to reclaim disk space. Existing
 wallets, profiles, and local services are kept. If compaction is interrupted,
 return to this page to retry it. Fresh installs have no legacy data to clear.

@@ -68,7 +68,7 @@ If you cannot unlock a wallet, verify that you selected the right saved wallet a
 
 If you have an independent recovery phrase or private-key backup, the local Import Wallet flow can restore the corresponding address; validate the address before using it. Do not delete the only local copy while investigating a password problem.
 
-Use [About → Local Storage](flow-getting-started.md#legacy-indexing-data) to manage the retired index. Keep independently recoverable wallet backups before removing other app data.
+Use [About → Legacy Data](flow-getting-started.md#legacy-indexing-data) to manage the retired index. Keep independently recoverable wallet backups before removing other app data.
 
 ### Show or hide the local Validator
 

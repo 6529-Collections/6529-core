@@ -83,11 +83,6 @@ export function getLegacyStorage(
           .get(...retired),
       );
     }
-    if (hasLegacyData || compactionPending) {
-      estimatedBytes +=
-        Number(db.pragma("freelist_count", { simple: true })) *
-        Number(db.pragma("page_size", { simple: true }));
-    }
     return {
       hasLegacyData,
       canExport: archive.length > 0,

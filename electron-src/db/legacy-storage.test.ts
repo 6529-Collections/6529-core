@@ -163,6 +163,25 @@ test("an interrupted cleanup can resume compaction without recreating old tables
   assert.equal(getLegacyStorage(database).compactionPending, false);
 });
 
+test("the legacy size excludes free space elsewhere in the database", (t) => {
+  const { database } = fixture(t);
+  const local = new Database(database);
+  try {
+    local.exec("CREATE TABLE transactions (id INTEGER)");
+    const size = getLegacyStorage(database).estimatedBytes;
+    assert.ok(size > 0);
+    local.exec(`
+      CREATE TABLE scratch (data BLOB);
+      INSERT INTO scratch VALUES (zeroblob(131072));
+      DROP TABLE scratch;
+    `);
+    assert.ok(Number(local.pragma("freelist_count", { simple: true })) > 0);
+    assert.equal(getLegacyStorage(database).estimatedBytes, size);
+  } finally {
+    local.close();
+  }
+});
+
 test("export reports unsupported destinations and removes the staged archive", (t) => {
   const { database, archive } = fixture(t);
   const local = new Database(database);

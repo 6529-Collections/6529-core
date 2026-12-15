@@ -23,9 +23,9 @@ Classic has retired local Ethereum indexing and TDH calculation. The
 **6529 Validator** entry under **Local Services** opens the standalone Validator
 for independent daily TDH verification.
 
-On upgrades with an old index, open **About → Local Storage** to export the
+On upgrades with an old index, open **About → Legacy Data** to export the
 old transaction, NFT, delegation, and TDH tables to a separate SQLite file.
-Use **Clear legacy data** to remove those tables and reclaim disk space. The
+Use **Clear data** to remove those tables and reclaim disk space. The
 archive excludes wallet records and saved RPC URLs. Cleanup keeps existing
 wallets and local services, and reports the space reclaimed after compaction.
 

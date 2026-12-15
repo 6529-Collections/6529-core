@@ -91,5 +91,5 @@ Use `codex-diff-check`, not raw `git diff --check`, for whitespace checks on thi
 
 Preserve the Classic retirement of the Ethereum index and local TDH. The old
 `/core/eth-transactions` and `/core/tdh-calculation` paths redirect to About.
-Keep the **About → Local Storage** controls for upgraded installations, and
+Keep the **About → Legacy Data** controls for upgraded installations, and
 keep the API-backed profile TDH without the former local consensus card.

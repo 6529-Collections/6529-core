@@ -7,11 +7,29 @@ import { formatNumber } from "@/i18n/format";
 import type { SupportedLocale } from "@/i18n/locales";
 import type { LegacyStorageResult } from "@/shared/legacy-storage";
 
-function formatBytes(bytes: number, locale: SupportedLocale): string {
+function formatBytes(
+  bytes: number,
+  locale: SupportedLocale,
+  maximumFractionDigits = 1
+): string {
   const unit = bytes >= 1024 ** 3 ? "GiB" : bytes >= 1024 ** 2 ? "MiB" : "KiB";
   const divisor =
     unit === "GiB" ? 1024 ** 3 : unit === "MiB" ? 1024 ** 2 : 1024;
-  return `${formatNumber(locale, bytes / divisor, { maximumFractionDigits: 1 })} ${unit}`;
+  return `${formatNumber(locale, bytes / divisor, { maximumFractionDigits })} ${unit}`;
+}
+
+const actionClassName =
+  "tw-relative tw-min-h-9 tw-rounded-lg tw-border tw-border-solid tw-px-3 tw-py-1.5 tw-text-sm tw-font-medium tw-text-white focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400 disabled:tw-opacity-60";
+
+function StorageActionSpinner() {
+  return (
+    <span
+      aria-hidden="true"
+      className="tw-pointer-events-none tw-absolute tw-inset-0 tw-flex tw-items-center tw-justify-center"
+    >
+      <span className="tw-size-3.5 tw-animate-spin tw-rounded-full tw-border-2 tw-border-solid tw-border-current tw-border-r-transparent motion-reduce:tw-animate-none" />
+    </span>
+  );
 }
 
 export default function LocalStorageSettings() {
@@ -87,55 +105,71 @@ export default function LocalStorageSettings() {
       aria-labelledby="local-storage-heading"
       className="tw-mt-6 tw-rounded-xl tw-bg-iron-950 tw-p-4 tw-text-white tw-ring-1 tw-ring-inset tw-ring-iron-800"
     >
-      <h2
-        id="local-storage-heading"
-        className="tw-m-0 tw-text-xl tw-font-semibold"
-      >
-        {t(locale, "desktop.localStorage.title")}
-      </h2>
-      {showActions && status && (
-        <>
-          <p className="tw-mb-3 tw-mt-1 tw-text-sm tw-text-iron-300">
-            {status.hasLegacyData
-              ? t(locale, "desktop.localStorage.estimate", {
-                  size: formatBytes(status.estimatedBytes, locale),
-                })
-              : t(locale, "desktop.localStorage.pending")}
-          </p>
-          <div className="tw-flex tw-flex-wrap tw-gap-2">
+      <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-x-6 tw-gap-y-3">
+        <div className="tw-min-w-0">
+          <h2
+            id="local-storage-heading"
+            className="tw-m-0 tw-text-xl tw-font-semibold"
+          >
+            {t(locale, "desktop.localStorage.title")}
+          </h2>
+          {showActions && status && (
+            <p className="tw-mb-0 tw-mt-1 tw-text-sm tw-text-iron-300">
+              {status.hasLegacyData
+                ? t(locale, "desktop.localStorage.estimate", {
+                    size: formatBytes(status.estimatedBytes, locale, 0),
+                  })
+                : t(locale, "desktop.localStorage.pending")}
+            </p>
+          )}
+        </div>
+        {showActions && status && (
+          <div className="tw-grid tw-max-w-full tw-auto-cols-fr tw-grid-flow-col tw-gap-2">
             {status.canExport && (
               <button
                 type="button"
                 disabled={Boolean(busy)}
+                aria-busy={busy === "export"}
                 onClick={() => void exportData()}
-                className="tw-rounded-lg tw-border tw-border-solid tw-border-iron-700 tw-bg-iron-900 tw-px-3 tw-py-1.5 tw-text-white hover:tw-bg-iron-800 disabled:tw-opacity-50"
+                className={`${actionClassName} tw-border-iron-700 tw-bg-iron-900 hover:tw-bg-iron-800`}
               >
-                {t(
-                  locale,
-                  busy === "export"
-                    ? "desktop.localStorage.exporting"
-                    : "desktop.localStorage.export"
-                )}
+                <span
+                  className={busy === "export" ? "tw-opacity-0" : undefined}
+                >
+                  {t(locale, "desktop.localStorage.export")}
+                </span>
+                {busy === "export" && <StorageActionSpinner />}
               </button>
             )}
             <button
               type="button"
               disabled={Boolean(busy)}
+              aria-busy={busy === "clear"}
               onClick={() => void clearData()}
-              className="tw-border-red-700 tw-text-red-300 hover:tw-bg-red-950 tw-rounded-lg tw-border tw-border-solid tw-bg-transparent tw-px-3 tw-py-1.5 disabled:tw-opacity-50"
+              className={`${actionClassName} tw-border-transparent tw-bg-[#b93446] hover:tw-bg-[#a82d3e]`}
             >
-              {t(
-                locale,
-                busy === "clear"
-                  ? "desktop.localStorage.clearing"
-                  : status.hasLegacyData
+              <span className={busy === "clear" ? "tw-opacity-0" : undefined}>
+                {t(
+                  locale,
+                  status.hasLegacyData
                     ? "desktop.localStorage.clear"
                     : "desktop.localStorage.compact"
-              )}
+                )}
+              </span>
+              {busy === "clear" && <StorageActionSpinner />}
             </button>
           </div>
-        </>
-      )}
+        )}
+      </div>
+      <span role="status" className="tw-sr-only">
+        {busy &&
+          t(
+            locale,
+            busy === "export"
+              ? "desktop.localStorage.exporting"
+              : "desktop.localStorage.clearing"
+          )}
+      </span>
       {notice && (
         <p role="status" className="tw-mb-0 tw-mt-3 tw-text-sm">
           {"fileName" in notice
@@ -148,7 +182,7 @@ export default function LocalStorageSettings() {
         </p>
       )}
       {error && (
-        <p role="alert" className="tw-text-red-300 tw-mb-0 tw-mt-3 tw-text-sm">
+        <p role="alert" className="tw-mb-0 tw-mt-3 tw-text-sm tw-text-red">
           {t(locale, `desktop.localStorage.${error}`)}
         </p>
       )}

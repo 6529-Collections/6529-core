@@ -1,7 +1,7 @@
 # Desktop Classic Workers and TDH
 
 > This guide applies to older Classic builds that still show ETH Transactions
-> and TDH Calculation. Updated builds use [About → Local Storage](flow-getting-started.md#legacy-indexing-data)
+> and TDH Calculation. Updated builds use [About → Legacy Data](flow-getting-started.md#legacy-indexing-data)
 > for the old index and 6529 Validator for independent daily verification.
 
 Parent: [Desktop index](README.md)
