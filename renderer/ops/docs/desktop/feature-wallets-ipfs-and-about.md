@@ -4,20 +4,19 @@ Parent: [Desktop index](README.md)
 
 ## Overview
 
-6529 Desktop wallets handle local signing, My IPFS opens the bundled content node, and
-About exposes updates and diagnostics. They are independent tools; no wallet
-secret is required to index transactions or calculate TDH.
+Classic wallets handle local signing. My IPFS opens the bundled content node.
+About provides updates, diagnostics, and Legacy Data controls for upgrades
+with an old index.
 
 ## Location in the Site
 
-These controls live inside the installed desktop application under the
-**6529 Desktop** sidebar menu. Desktop-only routes are not public website links.
+These controls live under the **6529 Desktop Classic** sidebar menu in the
+installed app.
 
 ## Entry Points
 
-Open the monitor icon in the app sidebar. If a control described here is absent,
-check your installed version under **6529 Desktop > About**; a mobile or browser
-session does not expose 6529 Desktop workers.
+Open the monitor icon in the app sidebar. Check your installed version under
+**6529 Desktop Classic > About** if a control described here is absent.
 
 ## User Journey
 
@@ -36,21 +35,19 @@ Use the 6529 Desktop wallet connector in the wallet connection flow to select a 
 Wallet details show the address and password-protected reveal/copy controls plus Download Recovery File. Type the wallet password and confirm the desktop dialog to reveal or download recovery information. The download contains the decrypted private key and available mnemonic in a plaintext text file. Keep it private and securely backed up. Private-key-only imports have no mnemonic.
 
 Delete removes the saved local wallet record after confirmation; disconnect first if it is the currently connected wallet. It does not erase the Ethereum address or move on-chain funds. There is no documented bot/password-recovery service; the bot cannot decrypt or recover a forgotten wallet password.
-
-
 ### Explore My IPFS
 
-6529 Desktop bundles a local IPFS daemon. My IPFS stays in a fixed menu position. It is disabled with a spinner while starting, disabled with a warning icon when unavailable, and enabled with an external-link icon when ready. It updates automatically if the node recovers later. Open it when enabled to launch its WebUI;
+6529 Desktop Classic bundles a local IPFS daemon. My IPFS stays in a fixed menu position. It is disabled with a spinner while starting, disabled with a warning icon when unavailable, and enabled with an external-link icon when ready. It updates automatically if the node recovers later. Open it when enabled to launch its WebUI.
 
 The app uses a local IPFS API, gateway, and swarm port. Find the actual IPFS Port, IPFS RPC Port, and IPFS Swarm Port in 6529 Desktop > About; do not assume a fixed port or share a localhost URL as a public link.
 
 The Desktop IPFS file service pins added files and keeps a named entry under /6529-Desktop in the node file system. A CID identifies content; local storage/pinning is not a promise of permanent availability or replication elsewhere.
 
-The bundled node uses configured bootstrap peers with automatic peer discovery/routing features restricted. Do not describe it as an unrestricted network crawler, a backup of every NFT, or proof that TDH consensus has completed.
+The bundled node uses configured bootstrap peers, with restrictions on automatic peer discovery and routing.
 
 If My IPFS remains unavailable or the WebUI cannot connect, keep the app open, check About > App Logs for IPFS startup/connection errors and confirm the displayed ports. Restart the app normally if initialization failed; persistent errors need the app version, OS, and redacted log details.
 
-The IPFS API and gateway are bound to loopback. Do not expose the local administrative API publicly, upload wallet secrets, or delete the IPFS repository to fix an unrelated TDH mismatch. IPFS storage and Ethereum transaction indexing are separate concerns.
+The IPFS API and gateway are bound to loopback. Keep the local administrative API private and keep wallet secrets out of IPFS uploads.
 
 ## Common Scenarios
 
@@ -108,7 +105,7 @@ The update notice in the app window, by build:
 
 
 
-Share only relevant redacted diagnostic lines. Remove RPC API keys/credential URLs, passwords, private keys, and recovery phrases. The bot cannot inspect your filesystem, or manage your local data.
+Share only relevant redacted diagnostic lines. Remove RPC API keys, credential URLs, passwords, private keys, and recovery phrases. The bot cannot inspect your filesystem or manage your local data.
 
 The native titlebar identifies a Live/Test backend where applicable. Desktop-only menu controls and routes are unavailable on mobile and ordinary web browsers.
 
@@ -129,7 +126,7 @@ The bot cannot recover the encryption password.
 ## Limitations / Notes
 
 The help bot explains documented controls. It cannot read or change your local
-node, confirm a repair remotely, decrypt wallets, or promise a sync duration.
+node, confirm a repair remotely, or decrypt wallets.
 Never provide it passwords, private keys, recovery phrases, or credential-bearing
 RPC URLs. Use the installed app's confirmation text before a recovery action.
 
@@ -147,5 +144,4 @@ RPC URLs. Use the installed app's confirmation text before a recovery action.
 
 - [Desktop index](README.md)
 - [Get started](flow-getting-started.md)
-- [Workers and TDH](feature-workers-and-tdh.md)
-- [Sync and recovery](troubleshooting-sync-and-recovery.md)
+- [Export and clear the old index](flow-getting-started.md#legacy-indexing-data)

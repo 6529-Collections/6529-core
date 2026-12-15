@@ -1,28 +1,44 @@
 # Get started with 6529 Desktop Classic
 
-Parent: [6529 Desktop](README.md)
+Parent: [6529 Desktop Classic](README.md)
 
 Install Classic from [6529 Apps](https://6529.io/about/6529-apps) and open the
 desktop menu using the monitor icon. **Wallets** lets you create or import a
 wallet for signing. **About** shows the app version, ports, update controls,
 and App Logs. **Local Services** includes My IPFS and 6529 Validator.
 
-Classic has retired the ETH Transactions and TDH Calculation screens. The
-standalone [6529 Validator](https://6529.io/validator) performs independent
-daily TDH verification.
+Classic has retired local Ethereum indexing and TDH calculation. The old
+**ETH Transactions** and **TDH Calculation** pages now open **About**.
+Profile TDH comes from 6529.io. The standalone
+[6529 Validator](https://6529.io/validator) performs independent daily TDH
+verification.
 
 ## Legacy indexing data
 
-If you upgraded from a build that indexed Ethereum locally, open
-**About → Legacy Data**. **Export** saves the old transaction,
-NFT, delegation, and TDH tables to a separate SQLite file for archival use.
-Wallet records and saved RPC settings are excluded. Export to a new file on
-your local drive before moving the archive to a removable drive.
+Upgrading keeps the old index on disk until you choose to clear it. If you have
+an old index, **About → Legacy Data** shows the approximate disk space it uses.
+The section appears after Classic checks the database. Fresh installs have no
+legacy data to clear.
 
-**Clear data** asks for confirmation, deletes the retired data and
-indexing settings, and compacts the database to reclaim disk space. Existing
-wallets, profiles, and local services are kept. If compaction is interrupted,
-return to this page to retry it. Fresh installs have no legacy data to clear.
+1. To keep an archive, select **Export** and choose a location and a new file
+   name in the Save dialog. The SQLite archive includes old transaction, NFT,
+   delegation, and TDH tables. Wallet records and saved RPC settings are
+   excluded. If the destination drive is unsupported, save to a folder on
+   your internal drive and move the finished archive.
+2. Select **Clear data**, then **Clear legacy data** in the confirmation dialog.
+   Classic permanently removes the old index and its settings, compacts the
+   database, and reports the space reclaimed. Wallets, profiles, and local
+   services are kept. If compaction is interrupted, return to **Legacy Data**
+   and select **Retry compaction**.
+
+### Keeping a rollback backup
+
+**Export** creates an archive for inspecting the retired data. To keep a
+rollback copy, fully quit Classic before copying the entire `database.sqlite`
+and any matching `-wal` or `-journal` files to a private folder. Restore the
+matching set together with Classic fully quit. Restoring that backup replaces
+later database changes. Viewing the old indexing pages requires a Classic
+build that still includes them.
 
 - [Wallets, IPFS, updates, and logs](feature-wallets-ipfs-and-about.md)
 - [Sign with your browser wallet](feature-browser-wallet-signing.md)

@@ -1,4 +1,4 @@
-# 6529 Desktop
+# 6529 Desktop Classic
 
 Parent: [Documentation](../README.md)
 
@@ -17,9 +17,14 @@ standalone 6529 Validator for independent daily TDH verification.
 - [Sign with your browser wallet](feature-browser-wallet-signing.md)
 - [Export and clear the old index](flow-getting-started.md#legacy-indexing-data)
 
-Older installations with ETH Transactions and TDH Calculation can still use
-the historical [Workers and TDH](feature-workers-and-tdh.md) and
-[TDH sync and recovery](troubleshooting-sync-and-recovery.md) guides.
+## Retired indexing features
+
+Classic retired **ETH Transactions** and **TDH Calculation**. Those routes
+now lead to **About**. The following guides apply to older installations
+that still show the original pages.
+
+- [Legacy workers and TDH](feature-workers-and-tdh.md)
+- [Legacy TDH sync and recovery](troubleshooting-sync-and-recovery.md)
 
 ## Related Areas
 

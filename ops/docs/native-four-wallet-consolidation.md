@@ -4,21 +4,17 @@
 > local TDH workers. Updated Classic builds expose **About → Legacy Data**
 > for export and cleanup. Use 6529 Validator for independent daily TDH verification.
 
-Core preserves the Ethereum NFTDelegation index through its freeze block. TDH
-uses 6529 Chain wallet groups by default. The legacy rules below cover Ethereum
-replay and wallet grouping when the 6529 Chain flag is off.
+Before the retirement, Classic preserved the Ethereum NFTDelegation index
+through its freeze block and used 6529 Chain wallet groups by default in its
+local TDH calculation. The rules below record Ethereum replay and wallet
+grouping for builds with the 6529 Chain flag off.
 
-Core's native SQLite delegation index and TDH worker follow backend
+Classic's native SQLite delegation index and TDH worker adopted backend
 [#2148](https://github.com/6529-Collections/6529seize-backend/pull/2148)
-(head `c041a853d0bc1ebbd0c181492a8f6d2592c05dd2`) for grouping and directional
-registration times. Safe/batch token scope and expiry normalization follow
+for grouping and directional registration times. Backend
 [#2151](https://github.com/6529-Collections/6529seize-backend/pull/2151)
-(head `2ed34d62125145fc9ad634a3f3715b731d9f7d5c`). These backend changes are
-independent rollout dependencies; native parity does not replace their deployment
-or the frontend rollout. The referenced #2151 head includes the matching same-block sub-delegation
-revocation filter and oversized-token state-read placeholder fixes, preserving
-parity with Core for manager rows and same-block expiry resolution. This change requires no renderer subtree sync or desktop
-version change.
+provided the rules for Safe and batch token scope, expiry normalization,
+same-block sub-delegation revocations, and oversized token IDs.
 
 ## NFTDelegation snapshot
 

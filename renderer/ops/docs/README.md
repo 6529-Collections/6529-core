@@ -60,7 +60,7 @@ March 19, 2026.
 
 ## Area Index
 
-- [6529 Desktop (Core)](desktop/README.md): local workers, RPC, TDH recovery, wallets, and IPFS
+- [6529 Desktop Classic](desktop/README.md) covers wallets, IPFS, updates, the Validator launcher, and Legacy Data.
 
 - [Home](home/README.md): `/`
 - [Waves](waves/README.md): `/discover`, `/waves`, `/waves/{waveId}`,

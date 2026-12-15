@@ -1056,9 +1056,10 @@ retain separate rules.
 ## Desktop Core knowledge
 
 The `desktop.*` records, tagged `desktop-core`, cover the native 6529 Desktop
-menu, setup and RPC activation, worker schedules, TDH comparisons and recovery,
-Core wallets, IPFS, and diagnostics. They remain available in the public corpus
-so users can ask how to get started before installing the application.
+Classic menu, Legacy Data, local wallets, IPFS, and diagnostics. They remain
+available in the public corpus so users can ask how to get started before
+installing the application. RPC setup, Ethereum indexing workers, and local TDH
+recovery apply to older Classic builds that still show the indexing pages.
 
 Core-only navigation is expressed as native menu labels. Canonical paths remain
 valid public Apps destinations with source-link suppression; never publish a
@@ -1083,13 +1084,13 @@ recalculation or history reconciliation. Full facts remain available for explici
 requests for detail. A plain RPC-provider question without local-app context asks
 which application the user means.
 
-`desktop.after-installation` answers requests for next steps after installation
-with RPC activation, worker sync, and scheduled TDH. It does not repeat download
-instructions or require account pairing. Explicit `answer_links` lists also
+`desktop.after-installation` directs users to Wallets, About, My IPFS, and the
+standalone Validator. Users who upgraded with an old index can manage it in
+**About > Legacy Data**. Explicit `answer_links` lists also
 govern ordinary knowledge answers: only those links appear in the final footer,
 and an empty list suppresses links. Related paths are not additional citations.
 
-Desktop progressive reconciliation uses `desktop-calculated` records with a
+Older builds with local indexing use `desktop-calculated` reconciliation records with a
 non-negative safe-integer `reconciliation_min_block`. Their short answers contain
 only the supported numeric placeholders (`percentage`, `minimum_block`,
 `checkpoint`, `from_block`) and end with the range sentence validated by the

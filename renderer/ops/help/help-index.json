@@ -11074,9 +11074,10 @@
       ],
       "facts": [
         "In updated Classic builds, open About > Legacy Data if you upgraded from a build with local indexing data.",
-        "Export saves an archival SQLite file with the old transaction, NFT, delegation, and TDH tables. Wallet records and saved RPC settings are excluded.",
-        "Clear data removes retired tables after confirmation and compacts the SQLite file to reclaim disk space. Wallets, profiles, and local services are kept.",
-        "If compaction is interrupted, return to Legacy Data to retry it."
+        "Upgrading retains the old index until you clear it. Fresh installs have no legacy data to clear.",
+        "Export opens a Save dialog for a new SQLite archive of the old transaction, NFT, delegation, and TDH tables. The archive excludes wallet records and saved RPC settings. A rollback backup requires a separate copy of the full app database with Classic fully quit.",
+        "Clear data asks for confirmation, permanently removes the retired index and settings, and compacts the database to reclaim disk space. Wallets, profiles, and local services are kept.",
+        "If compaction is interrupted, return to Legacy Data and select Retry compaction."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
@@ -11084,7 +11085,7 @@
       "related_paths": ["/about/6529-apps"],
       "tags": ["desktop-core"],
       "source_refs": ["ops/docs/desktop/flow-getting-started.md"],
-      "brief_answer": "In Classic, open **About > Legacy Data**. **Export** saves the old index to a separate SQLite file. **Clear data** permanently removes the old index and compacts the database to reclaim disk space. Your wallets and local services are kept."
+      "brief_answer": "If you upgraded with an old index, open **About > Legacy Data**. **Export** lets you choose where to save a new SQLite archive of the old index. The archive excludes your wallets. **Clear data** permanently removes the old index after confirmation and compacts the database to reclaim disk space. Your wallets, profiles, and local services are kept."
     },
     {
       "id": "desktop.overview",
