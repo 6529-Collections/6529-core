@@ -5,6 +5,6 @@ export interface LegacyStorageResult {
     compactionPending: boolean;
     estimatedBytes: number;
   };
-  export: { fileName: string };
+  export: { fileName: string } | { error: "unsupportedDestination" };
   clear: { reclaimedBytes: number };
 }

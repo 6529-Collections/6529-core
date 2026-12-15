@@ -3667,6 +3667,8 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.localStorage.cleared": "Legacy data cleared. Reclaimed {size}.",
   "desktop.localStorage.loadError": "Could not check for legacy indexing data. Leave About and reopen it to try again.",
   "desktop.localStorage.exportError": "Could not export legacy data. Choose a new filename on your local drive and check that the drive has free space.",
+  "desktop.localStorage.unsupportedDestination":
+    "This folder cannot save the archive safely. Choose a folder on your computer’s internal drive.",
   "desktop.localStorage.clearError": "Could not finish clearing legacy data. Check available disk space and try again.",
   "desktop.localIpfs.title": "Local IPFS",
   "desktop.localIpfs.enable": "Enable local IPFS node",

@@ -19,10 +19,11 @@ export default function LocalStorageSettings() {
   const [status, setStatus] = useState<LegacyStorageResult["status"]>();
   const [busy, setBusy] = useState<"export" | "clear">();
   const [notice, setNotice] = useState<
-    LegacyStorageResult["export"] | LegacyStorageResult["clear"]
+    | Extract<LegacyStorageResult["export"], { fileName: string }>
+    | LegacyStorageResult["clear"]
   >();
   const [error, setError] = useState<
-    "loadError" | "exportError" | "clearError"
+    "loadError" | "exportError" | "clearError" | "unsupportedDestination"
   >();
 
   useEffect(() => {
@@ -46,7 +47,8 @@ export default function LocalStorageSettings() {
     setNotice(undefined);
     try {
       const result = await window.api.exportLegacyStorage();
-      if (result) setNotice(result);
+      if (result && "error" in result) setError(result.error);
+      if (result && "fileName" in result) setNotice(result);
     } catch {
       setError("exportError");
     } finally {

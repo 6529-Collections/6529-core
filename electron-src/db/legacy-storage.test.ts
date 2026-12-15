@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import fs, { mkdtempSync, rmSync, statSync } from "node:fs";
 import { buildSync } from "esbuild";
 import os from "node:os";
 import path from "node:path";
@@ -161,6 +161,26 @@ test("an interrupted cleanup can resume compaction without recreating old tables
   assert.equal(getLegacyStorage(database).compactionPending, true);
   assert.ok(clearLegacyStorage(database).reclaimedBytes >= 65536);
   assert.equal(getLegacyStorage(database).compactionPending, false);
+});
+
+test("export reports unsupported destinations and removes the staged archive", (t) => {
+  const { database, archive } = fixture(t);
+  const local = new Database(database);
+  local.exec("CREATE TABLE transactions (id INTEGER)");
+  local.close();
+  let stagedPath: fs.PathLike | undefined;
+  t.mock.method(fs, "linkSync", (staged: fs.PathLike) => {
+    stagedPath = staged;
+    throw Object.assign(new Error("volume does not support hard links"), {
+      code: "ENOTSUP",
+    });
+  });
+  assert.deepEqual(exportLegacyStorage(database, archive), {
+    error: "unsupportedDestination",
+  });
+  assert.ok(stagedPath);
+  assert.equal(fs.existsSync(stagedPath), false);
+  assert.equal(fs.existsSync(archive), false);
 });
 
 test("the bundled main entry starts the storage worker and reports worker errors", (t) => {

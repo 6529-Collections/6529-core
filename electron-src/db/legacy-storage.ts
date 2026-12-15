@@ -1,5 +1,13 @@
 import Database from "better-sqlite3";
-import { linkSync, mkdtempSync, openSync, closeSync, rmSync } from "node:fs";
+import {
+  linkSync,
+  mkdtempSync,
+  openSync,
+  closeSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import type { LegacyStorageResult } from "../../shared/legacy-storage";
 
@@ -102,9 +110,16 @@ export function exportLegacyStorage(
     if (archive.length === 0)
       throw new Error("No legacy records are available to export");
 
-    // Publish only a complete archive. Reserve the SQLite file with private permissions.
+    // Prefer the system temp directory. Hard links require the staging file and
+    // destination to be on the same volume.
+    const destinationDirectory = path.dirname(destination);
+    const tempDirectory = tmpdir();
+    const stagingParent =
+      statSync(tempDirectory).dev === statSync(destinationDirectory).dev
+        ? tempDirectory
+        : destinationDirectory;
     stagingDirectory = mkdtempSync(
-      path.join(path.dirname(destination), ".classic-export-"),
+      path.join(stagingParent, ".classic-export-"),
     );
     const staged = path.join(stagingDirectory, "archive.sqlite");
     closeSync(openSync(staged, "wx", 0o600));
@@ -120,7 +135,18 @@ export function exportLegacyStorage(
     db.close();
     // A hard link publishes the complete file without replacing an existing
     // file. On volumes without hard links, ask the user to select another drive.
-    linkSync(staged, destination);
+    try {
+      linkSync(staged, destination);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (
+        code &&
+        ["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EPERM", "EXDEV"].includes(code)
+      ) {
+        return { error: "unsupportedDestination" };
+      }
+      throw error;
+    }
     return { fileName: path.basename(destination) };
   } finally {
     if (db.open) db.close();
