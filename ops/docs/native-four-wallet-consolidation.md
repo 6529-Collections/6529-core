@@ -68,7 +68,7 @@ age; card balances, sets, boosts, ranks and Merkle keys use the resulting group.
 
 ## Existing database upgrade
 
-The [bundled Ethereum freeze snapshot](../../config/nftdelegation-ethereum-26517182.json.gz)
+The [bundled Ethereum freeze snapshot](https://github.com/6529-Collections/6529-core/blob/ca9273ae6f142fb81652631d9fd860e7a4985798/config/nftdelegation-ethereum-26517182.json.gz)
 contains the version-two registration ledger, legacy delegation rows, and
 consolidation pairs for block 26,517,182. Core checks its pinned SHA-256 and
 chain checkpoint before loading it. One SQLite transaction stages the snapshot,
