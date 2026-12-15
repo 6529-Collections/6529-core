@@ -37,11 +37,10 @@ Wallet details show the address and password-protected reveal/copy controls plus
 
 Delete removes the saved local wallet record after confirmation; disconnect first if it is the currently connected wallet. It does not erase the Ethereum address or move on-chain funds. There is no documented bot/password-recovery service; the bot cannot decrypt or recover a forgotten wallet password.
 
-A 6529 Desktop wallet is optional for node indexing and TDH calculation. You can run workers with an active RPC provider without importing any funded wallet, and connecting a wallet does not enable RPC workers.
 
 ### Explore My IPFS
 
-6529 Desktop bundles a local IPFS daemon. My IPFS stays in a fixed menu position. It is disabled with a spinner while starting, disabled with a warning icon when unavailable, and enabled with an external-link icon when ready. It updates automatically if the node recovers later. Open it when enabled to launch its WebUI; My IPFS is separate from ETH Transactions and the Ethereum RPC Providers list.
+6529 Desktop bundles a local IPFS daemon. My IPFS stays in a fixed menu position. It is disabled with a spinner while starting, disabled with a warning icon when unavailable, and enabled with an external-link icon when ready. It updates automatically if the node recovers later. Open it when enabled to launch its WebUI;
 
 The app uses a local IPFS API, gateway, and swarm port. Find the actual IPFS Port, IPFS RPC Port, and IPFS Swarm Port in 6529 Desktop > About; do not assume a fixed port or share a localhost URL as a public link.
 
@@ -69,7 +68,7 @@ If you cannot unlock a wallet, verify that you selected the right saved wallet a
 
 If you have an independent recovery phrase or private-key backup, the local Import Wallet flow can restore the corresponding address; validate the address before using it. Do not delete the only local copy while investigating a password problem.
 
-Deleting a wallet or app database is not a TDH repair step. Transaction/NFT worker recovery only needs the relevant indexed-data controls, not your wallet secrets. Keep independently recoverable wallet backups before any app-data removal.
+Use [About → Local Storage](flow-getting-started.md#legacy-indexing-data) to manage the retired index. Keep independently recoverable wallet backups before removing other app data.
 
 ### Show or hide the local Validator
 
@@ -107,20 +106,17 @@ The update notice in the app window, by build:
 - **0.1.0-rc.2:** 0.1.0-rc.2 runs the copy of 6529.io that was built into it, with the old update notice. When a newer version is published, that notice shows a **Download** button that does not work, and nothing published on 6529.io changes that for 0.1.0-rc.2. If you use 0.1.0-rc.2, open [https://6529.io/desktop](https://6529.io/desktop) in your browser and download the next version by hand, once.
 - **Later releases:** Later releases install updates themselves: the notice offers **Download update**, shows the progress, then **Restart to update**, and offers **Try again** if a download fails. Only an app that cannot install updates itself (or cannot tell whether it can) offers **Open download page** instead, which opens the download page in your browser. You can always download a release by hand from the [download page](https://6529.io/desktop).
 
-Use ETH Transactions > the affected worker > Logs for a worker-specific failure. Expand Advanced Options for recovery controls. Logs > Locate opens the log file location; selecting log text enables Copy Selection.
 
-For a TDH issue include both Last Block values, the mismatched field, last calculation time, and the failing worker message. For a missing transfer include a public transaction hash and the expected block; distinguish a local-node mismatch from personal website TDH.
 
-Share only relevant redacted diagnostic lines. Remove RPC API keys/credential URLs, passwords, private keys, and recovery phrases. The bot cannot inspect your filesystem, operate workers, or confirm the node is repaired without observations from you.
+Share only relevant redacted diagnostic lines. Remove RPC API keys/credential URLs, passwords, private keys, and recovery phrases. The bot cannot inspect your filesystem, or manage your local data.
 
-The native titlebar identifies a Live/Test backend where applicable. That backend target is distinct from TDH TestNet Mode Phase 1. Desktop-only menu controls and routes are unavailable on mobile and ordinary web browsers.
+The native titlebar identifies a Live/Test backend where applicable. Desktop-only menu controls and routes are unavailable on mobile and ordinary web browsers.
 
 ## Edge Cases
 
 A private-key-only wallet cannot display a mnemonic it never had. A website
 connection or Mobile connection transfer is not a backup of the locally saved
 6529 Desktop wallet. My IPFS stays visible but disabled when the local node is starting or unavailable.
-The IPFS RPC port is unrelated to the Ethereum RPC provider URL.
 
 ## Failure and Recovery
 

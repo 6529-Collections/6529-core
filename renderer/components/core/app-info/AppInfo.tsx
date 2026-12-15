@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import DotLoader from "../../dotLoader/DotLoader";
-import { Task } from "../eth-scanner/Workers";
+import LocalStorageSettings from "./LocalStorageSettings";
 import LogsViewer from "../logs-viewer/LogsViewer";
 import LocalIpfsSettings from "./LocalIpfsSettings";
 import DesktopValidatorSettings from "./DesktopValidatorSettings";
@@ -61,7 +61,7 @@ export default function AppInfo() {
   const [updateProgress, setUpdateProgress] = useState<ProgressInfo>();
   const [updateError, setUpdateError] = useState<any>();
 
-  const [mainTask, setMainTask] = useState<Task>();
+  const [mainLogFile, setMainLogFile] = useState<string>();
 
   useEffect(() => {
     let disposed = false;
@@ -90,7 +90,7 @@ export default function AppInfo() {
 
   const fetchMainWorker = () => {
     window.api.getMainWorker().then(({ mainTask }) => {
-      setMainTask(mainTask);
+      setMainLogFile(mainTask.logFile);
     });
   };
 
@@ -274,8 +274,9 @@ export default function AppInfo() {
         <LocalIpfsSettings />
       </div>
       <DesktopValidatorSettings />
-      {mainTask?.logFile && (
-        <div className="tw-mt-6">{printMainWorkerLogs(mainTask.logFile)}</div>
+      <LocalStorageSettings />
+      {mainLogFile && (
+        <div className="tw-mt-6">{printMainWorkerLogs(mainLogFile)}</div>
       )}
     </div>
   );

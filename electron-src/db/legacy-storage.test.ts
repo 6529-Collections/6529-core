@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import Database from "better-sqlite3";
+import { Wallet, verifyMessage } from "ethers";
+import { DataSource } from "typeorm";
+import { decryptData } from "../../shared/encrypt";
+import { SeedWallet } from "./entities/ISeedWallet";
+import {
+  clearLegacyStorage,
+  exportLegacyStorage,
+  getLegacyStorage,
+} from "./legacy-storage";
+import { encryptSeedWalletSecrets } from "./seed-wallet-secrets";
+
+function fixture(t: TestContext) {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "classic-storage-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const database = path.join(directory, "database.sqlite");
+  const walletStore = () =>
+    new DataSource({
+      type: "better-sqlite3",
+      database,
+      entities: [SeedWallet],
+      synchronize: true,
+    }).initialize();
+  return {
+    database,
+    archive: path.join(directory, "archive.sqlite"),
+    walletStore,
+  };
+}
+
+test("fresh wallet storage has no indexing tables to export or clear", async (t) => {
+  const { database, walletStore } = fixture(t);
+  const store = await walletStore();
+  await store.destroy();
+  assert.deepEqual(getLegacyStorage(database), {
+    hasLegacyData: false,
+    canExport: false,
+    compactionPending: false,
+    estimatedBytes: 0,
+  });
+  assert.deepEqual(clearLegacyStorage(database), { reclaimedBytes: 0 });
+});
+
+test("upgrading preserves legacy tables until cleanup, and a saved wallet still unlocks and signs", async (t) => {
+  const { database, archive, walletStore } = fixture(t);
+  const password = "disposable test password";
+  const wallet = Wallet.createRandom();
+  assert.ok(wallet.mnemonic);
+  const secrets = await encryptSeedWalletSecrets(
+    wallet.address,
+    wallet.mnemonic.phrase,
+    wallet.privateKey,
+    password,
+  );
+  const original = await walletStore();
+  await original.manager.insert(SeedWallet, {
+    name: "Test wallet",
+    address: wallet.address,
+    imported: true,
+    ...secrets,
+  });
+  await original.destroy();
+
+  const oldDatabase = new Database(database);
+  oldDatabase.exec(`
+    CREATE TABLE transactions (id INTEGER PRIMARY KEY, payload BLOB);
+    INSERT INTO transactions VALUES (1, zeroblob(131072));
+    CREATE TABLE native_delegation_registrations_replay (id INTEGER);
+    INSERT INTO native_delegation_registrations_replay VALUES (123);
+    CREATE TABLE rpc_providers (url TEXT);
+    INSERT INTO rpc_providers VALUES ('https://rpc.example/secret');
+    CREATE TABLE unrelated_data (id INTEGER);
+    INSERT INTO unrelated_data VALUES (42);
+  `);
+  oldDatabase.close();
+
+  const upgraded = await walletStore();
+  t.after(() => upgraded.destroy());
+  assert.equal(getLegacyStorage(database).canExport, true);
+  assert.ok(getLegacyStorage(database).estimatedBytes >= 131072);
+
+  const before = statSync(database).size;
+  assert.deepEqual(exportLegacyStorage(database, archive), {
+    fileName: "archive.sqlite",
+  });
+  assert.throws(() => exportLegacyStorage(database, archive), /exist/i);
+  assert.throws(() => exportLegacyStorage(database, database), /exist/i);
+  const exported = new Database(archive, { readonly: true });
+  try {
+    assert.deepEqual(
+      exported
+        .prepare(
+          "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
+        )
+        .pluck()
+        .all(),
+      ["native_delegation_registrations_replay", "transactions"],
+    );
+    assert.equal(
+      exported
+        .prepare("SELECT length(payload) FROM transactions")
+        .pluck()
+        .get(),
+      131072,
+    );
+  } finally {
+    exported.close();
+  }
+
+  const cleared = clearLegacyStorage(database);
+  assert.ok(cleared.reclaimedBytes >= 131072);
+  assert.equal(cleared.reclaimedBytes, before - statSync(database).size);
+  assert.equal(getLegacyStorage(database).hasLegacyData, false);
+  assert.equal(
+    await upgraded
+      .query("SELECT id FROM unrelated_data")
+      .then((rows) => rows[0].id),
+    42,
+  );
+
+  const saved = await upgraded.manager.findOneByOrFail(SeedWallet, {
+    address: wallet.address,
+  });
+  assert.equal(saved.private_key, secrets.private_key);
+  assert.equal(saved.mnemonic, secrets.mnemonic);
+  const key = await decryptData(saved.address, saved.private_key, password);
+  const signer = new Wallet(key);
+  const message = "Classic wallet after legacy storage cleanup";
+  assert.equal(
+    verifyMessage(message, await signer.signMessage(message)),
+    wallet.address,
+  );
+});
+
+test("an interrupted cleanup can resume compaction without recreating old tables", (t) => {
+  const { database } = fixture(t);
+  const db = new Database(database);
+  db.exec(`
+    CREATE TABLE legacy_index_compaction_pending (id INTEGER PRIMARY KEY);
+    CREATE TABLE junk (data BLOB);
+    INSERT INTO junk VALUES (zeroblob(65536));
+    DROP TABLE junk;
+  `);
+  db.close();
+  assert.equal(getLegacyStorage(database).compactionPending, true);
+  assert.ok(clearLegacyStorage(database).reclaimedBytes >= 65536);
+  assert.equal(getLegacyStorage(database).compactionPending, false);
+});

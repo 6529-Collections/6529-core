@@ -1,5 +1,9 @@
 # Native four-wallet consolidation index
 
+> Historical documentation for Classic releases with the Ethereum index and
+> local TDH workers. Updated Classic builds expose **About → Local Storage**
+> for export and cleanup. Use 6529 Validator for independent daily TDH verification.
+
 Core preserves the Ethereum NFTDelegation index through its freeze block. TDH
 uses 6529 Chain wallet groups by default. The legacy rules below cover Ethereum
 replay and wallet grouping when the 6529 Chain flag is off.

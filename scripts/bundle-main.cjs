@@ -24,10 +24,7 @@ const ENTRIES = [
   "electron-src/index.js",
   "electron-src/preload.js",
   "electron-src/preload-splash.js",
-  "electron-src/scheduled-tasks/workers/transactions-worker/index.js",
-  "electron-src/scheduled-tasks/workers/nftdelegation-worker/index.js",
-  "electron-src/scheduled-tasks/workers/nft-worker/nft-discovery.js",
-  "electron-src/scheduled-tasks/workers/tdh-worker/index.js",
+  "electron-src/db/legacy-storage-worker.js",
 ];
 
 // Loaded from node_modules at run time: native modules, packages that read

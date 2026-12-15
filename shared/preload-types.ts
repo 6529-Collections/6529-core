@@ -1,10 +1,9 @@
 import type {
   LogLine,
-  PaginatedResponseLocal,
-  ScheduledWorkerStatus,
   SeedWalletRequest,
   SeedWalletRequestResult,
 } from "./types";
+import type { LegacyStorageResult } from "./legacy-storage";
 import type { NativeAuthResult } from "./native-auth-result";
 import type { DesktopProfileState } from "./desktop-profile-state";
 import type { DesktopValidatorStatus } from "./desktop-validator";
@@ -78,7 +77,9 @@ export interface ElectronAPI {
   onIpfsStatusChange: (callback: (status: IpfsStatus) => void) => () => void;
   onLocalIpfsFrameFailed: (callback: (url: string) => void) => () => void;
   getMainWorker: () => Promise<any>;
-  getScheduledWorkers: () => Promise<any>;
+  getLegacyStorage: () => Promise<LegacyStorageResult["status"]>;
+  exportLegacyStorage: () => Promise<LegacyStorageResult["export"] | null>;
+  clearLegacyStorage: () => Promise<LegacyStorageResult["clear"] | null>;
   getCrashReports: () => Promise<any>;
   onWalletConnection: (connectionData: any) => void;
   /** Has 6529 Desktop issue a browser wallet request and wait for its checked result. */
@@ -94,24 +95,6 @@ export interface ElectronAPI {
   ) => void;
   offNotificationNavigate: (
     callback: (event: any, payload: NotificationNavigatePayload) => void
-  ) => void;
-  onWorkerUpdate: (
-    callback: (
-      namespace: string,
-      status: ScheduledWorkerStatus,
-      message: string,
-      action?: string,
-      statusPercentage?: number
-    ) => void
-  ) => void;
-  offWorkerUpdate: (
-    callback: (
-      namespace: string,
-      status: ScheduledWorkerStatus,
-      message: string,
-      action?: string,
-      statusPercentage?: number
-    ) => void
   ) => void;
   getLastLines: (
     filePath: string,
@@ -249,48 +232,4 @@ export interface ElectronSeedConnector {
   reject: (requestId: string) => void;
   disconnect: () => Promise<void>;
   onDisconnect: (callback: () => void) => () => void;
-}
-
-export interface RawTransaction {
-  readonly created_at: Date;
-  readonly transaction: string;
-  readonly block: number;
-  readonly transaction_date: number;
-  readonly from_address: `0x${string}`;
-  readonly from_display?: string;
-  readonly to_address: `0x${string}`;
-  readonly to_display?: string;
-  readonly contract: string;
-  readonly token_id: number;
-  readonly token_count: number;
-  readonly value: number;
-  readonly royalties: number;
-  readonly gas_gwei: number;
-  readonly gas_price: number;
-  readonly gas_price_gwei: number;
-  readonly gas: number;
-}
-
-export type RawTransactionResponse = PaginatedResponseLocal<RawTransaction>;
-
-export interface ElectronLocalDB {
-  getTdhInfo: () => Promise<any>;
-  getTdhInfoForKey: (key: string) => Promise<any>;
-  getTransactions: (
-    startDate?: number,
-    endDate?: number,
-    page?: number,
-    limit?: number,
-    contractAddress?: string,
-    transactionHash?: string,
-    sortDirection?: string
-  ) => Promise<RawTransactionResponse>;
-  getNfts: (
-    page?: number,
-    limit?: number,
-    contractAddress?: string,
-    search?: string,
-    season?: number,
-    sortDirection?: string
-  ) => Promise<any>;
 }

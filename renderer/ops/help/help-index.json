@@ -10364,28 +10364,18 @@
         "capabilities"
       ],
       "facts": [
-        "6529 Desktop Classic is the Windows, macOS, and Linux app with local wallets, Ethereum indexing workers, independent TDH calculation, and a bundled IPFS node. These 6529 Desktop Classic tools are separate from the new 6529 Desktop, 6529 Mobile, and the desktop-browser website. IPFS starts in the background. Fast launches can skip the splash, while slower launches show it after its page has loaded and painted; splash artwork never delays the main window.",
-        "Get the official installer from the 6529 Desktop Classic card on 6529 Apps, choose your operating system, install, and open the app.",
-        "Open the dedicated 6529 Desktop sidebar menu (monitor icon). Its entries are Wallets, ETH Transactions, TDH Calculation, My IPFS, and About. My IPFS stays in a fixed position: a spinner means starting and a warning icon means unavailable; both states are disabled. It becomes clickable with an external-link icon when ready.",
-        "First open 6529 Desktop > ETH Transactions > RPC Providers > Providers List. Choose Set Active on a provider, or Add RPC Provider, enter an Ethereum mainnet RPC URL, Test it, give it a Provider Name, Add, then Set Active. Saving a provider alone does not enable it.",
-        "With an active RPC provider and the app running, Transactions and NFTDelegation sync automatically, and NFTs discovers and refreshes local NFT data. Initial history sync may take time; inspect worker progress and Logs instead of repeatedly resetting.",
-        "Then open 6529 Desktop > TDH Calculation. TDH runs daily at 00:15 UTC; after prerequisite workers catch up you can use the TDH worker Advanced Options > Recalculate TDH Now. Compare Your Node and 6529.io at the same Last Block.",
-        "Wallets lets you create or import a 6529 Desktop Classic wallet for signing, but importing a wallet or seed phrase is not required to run indexing and TDH. My IPFS opens the bundled node WebUI; About shows version, ports, updates, and App Logs.",
-        "The bot can explain these controls but cannot inspect or operate your local node. Never send it wallet passwords, recovery phrases, private keys, or RPC URLs containing credentials."
+        "Install 6529 Desktop Classic from the 6529 Desktop Classic card on 6529 Apps and open the monitor menu.",
+        "Wallets opens the local wallet manager. About shows version, ports, update controls, and App Logs. Local Services includes My IPFS and 6529 Validator.",
+        "Updated Classic builds have retired local Ethereum indexing and TDH calculation. The separate 6529 Validator app performs independent daily TDH verification.",
+        "After upgrading from a build with a local index, About > Local Storage lets you export or clear the old data."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
       "suppress_source_links": true,
       "related_paths": ["/about/6529-apps"],
       "tags": ["desktop-core"],
-      "source_refs": [
-        "ops/docs/desktop/flow-getting-started.md",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/hooks/useSidebarSections.ts",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduler.ts",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/Workers.tsx",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/RpcProviders.tsx"
-      ],
-      "brief_answer": "Install 6529 Desktop Classic from the Apps page, then open **6529 Desktop > ETH Transactions > RPC Providers > Providers List** and **Set Active** on a provider. Keep the app open while its workers sync; TDH calculates automatically once prerequisites are ready. You do not need to import a wallet to run your node. Have you installed the app already?",
+      "source_refs": ["ops/docs/desktop/flow-getting-started.md"],
+      "brief_answer": "Install Classic from **6529 Apps**, open it, and select the monitor icon. Use **Wallets** for local wallets, **About** for app settings and logs, and **Local Services** to open **My IPFS** or **6529 Validator**. Upgraded installations with an old index can manage it in **About > Local Storage**.",
       "answer_links": [
         {
           "label": "6529 Apps",
@@ -10414,27 +10404,18 @@
         "setup"
       ],
       "facts": [
-        "Open the dedicated 6529 Desktop sidebar menu (monitor icon). Its entries are Wallets, ETH Transactions, TDH Calculation, My IPFS, and About. My IPFS stays in a fixed position: a spinner means starting and a warning icon means unavailable; both states are disabled. It becomes clickable with an external-link icon when ready.",
-        "First open 6529 Desktop > ETH Transactions > RPC Providers > Providers List. Choose Set Active on a provider, or Add RPC Provider, enter an Ethereum mainnet RPC URL, Test it, give it a Provider Name, Add, then Set Active. Saving a provider alone does not enable it.",
-        "With an active RPC provider and the app running, Transactions and NFTDelegation sync automatically, and NFTs discovers and refreshes local NFT data. Initial history sync may take time; inspect worker progress and Logs instead of repeatedly resetting.",
-        "Then open 6529 Desktop > TDH Calculation. TDH runs daily at 00:15 UTC; after prerequisite workers catch up you can use the TDH worker Advanced Options > Recalculate TDH Now. Compare Your Node and 6529.io at the same Last Block.",
-        "Wallets lets you create or import a 6529 Desktop Classic wallet for signing, but importing a wallet or seed phrase is not required to run indexing and TDH. My IPFS opens the bundled node WebUI; About shows version, ports, updates, and App Logs.",
-        "The bot can explain these controls but cannot inspect or operate your local node. Never send it wallet passwords, recovery phrases, private keys, or RPC URLs containing credentials.",
-        "After installation, start with the RPC provider. Account pairing and wallet import are optional and are not prerequisites for indexing or TDH."
+        "Install 6529 Desktop Classic from the 6529 Desktop Classic card on 6529 Apps and open the monitor menu.",
+        "Wallets opens the local wallet manager. About shows version, ports, update controls, and App Logs. Local Services includes My IPFS and 6529 Validator.",
+        "Updated Classic builds have retired local Ethereum indexing and TDH calculation. The separate 6529 Validator app performs independent daily TDH verification.",
+        "After upgrading from a build with a local index, About > Local Storage lets you export or clear the old data."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
       "suppress_source_links": true,
       "related_paths": ["/about/6529-apps"],
       "tags": ["desktop-core", "desktop-dialogue"],
-      "source_refs": [
-        "ops/docs/desktop/flow-getting-started.md",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/hooks/useSidebarSections.ts",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduler.ts",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/Workers.tsx",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/RpcProviders.tsx"
-      ],
-      "brief_answer": "In 6529 Desktop Classic, open **6529 Desktop > ETH Transactions > RPC Providers > Providers List** and choose **Set Active** on a provider. If you need to add one, use **Add RPC Provider**, enter an Ethereum mainnet RPC URL, **Test**, name it, **Add**, then **Set Active**. Keep the app running while its workers sync; TDH runs automatically on its daily schedule once prerequisites are ready. You do not need to connect an account or import a wallet to run your node.",
+      "source_refs": ["ops/docs/desktop/flow-getting-started.md"],
+      "brief_answer": "Install Classic from **6529 Apps**, open it, and select the monitor icon. Use **Wallets** for local wallets, **About** for app settings and logs, and **Local Services** to open **My IPFS** or **6529 Validator**. Upgraded installations with an old index can manage it in **About > Local Storage**.",
       "answer_links": []
     },
     {
@@ -10468,6 +10449,7 @@
         "429"
       ],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "In 6529 Desktop Classic open 6529 Desktop > ETH Transactions > RPC Providers and expand Providers List. Workers require an active RPC provider, not merely a saved one.",
         "To use a listed provider, click Set Active and check its Active indicator. Only one provider is active at a time; selecting another deactivates the previous one and recreates the workers with the selected endpoint.",
         "For your own provider, choose Add RPC Provider, paste its Ethereum mainnet RPC URL, click Test, enter a unique Provider Name after validation, click Add, then Set Active in Providers List. The test reads the current block and its logs; passing it does not guarantee historical requests will succeed.",
@@ -10490,7 +10472,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts",
         "https://github.com/6529-Collections/6529-core/blob/2e8b4b2c2e3f5464b9c3639fcbe5fd817b648ed3/ops/docs/native-four-wallet-consolidation.md"
       ],
-      "brief_answer": "In 6529 Desktop Classic, open **6529 Desktop > ETH Transactions > RPC Providers > Providers List** and click **Set Active** on your provider. If none is saved, use **Add RPC Provider**, enter an Ethereum mainnet RPC URL, **Test** it, enter a Provider Name, then **Add** and **Set Active**. Saving alone does not activate it; never share a URL containing API credentials."
+      "brief_answer": "For older Classic builds with the indexing pages: In 6529 Desktop Classic, open **6529 Desktop > ETH Transactions > RPC Providers > Providers List** and click **Set Active** on your provider. If none is saved, use **Add RPC Provider**, enter an Ethereum mainnet RPC URL, **Test** it, enter a Provider Name, then **Add** and **Set Active**. Saving alone does not activate it; never share a URL containing API credentials."
     },
     {
       "id": "desktop.workers",
@@ -10522,6 +10504,7 @@
         "waiting"
       ],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "Open 6529 Desktop > ETH Transactions > App Workers for Transactions, NFTDelegation, and NFTs. The TDH worker is on 6529 Desktop > TDH Calculation.",
         "Transactions indexes transfers related to the 6529 contracts every minute. NFTDelegation follows delegation and consolidation events every minute. NFTs discovers and refreshes The Memes, Gradients, Meme Lab, and NextGen every two minutes, with periodic full refreshes. These are local indexes, not an index of every Ethereum contract.",
         "With an active RPC provider, non-TDH workers start when the schedulers initialize and then follow their schedules. TDH normally runs daily at 00:15 UTC. Keep the app running and the computer awake for scheduled work; do not promise a fixed initial sync duration.",
@@ -10543,7 +10526,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/Workers.tsx",
         "https://github.com/6529-Collections/6529-core/blob/2e8b4b2c2e3f5464b9c3639fcbe5fd817b648ed3/ops/docs/native-four-wallet-consolidation.md"
       ],
-      "brief_answer": "With an active RPC provider and the app open, 6529 Desktop Classic workers sync automatically. Check their progress and Logs under **6529 Desktop > ETH Transactions**. Transactions and NFTDelegation must catch up before TDH calculation can finish. Which worker is stalled, and what status or redacted error does it show?"
+      "brief_answer": "For older Classic builds with the indexing pages: With an active RPC provider and the app open, 6529 Desktop Classic workers sync automatically. Check their progress and Logs under **6529 Desktop > ETH Transactions**. Transactions and NFTDelegation must catch up before TDH calculation can finish. Which worker is stalled, and what status or redacted error does it show?"
     },
     {
       "id": "desktop.tdh-calculation",
@@ -10576,6 +10559,7 @@
         "consensus"
       ],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "6529 Desktop > TDH Calculation independently computes TDH from local indexed data. Your Node is compared with the reference 6529.io result. The TDH row is all TDH across the whole system, not your personal profile TDH.",
         "TDH is scheduled daily at 00:15 UTC while the app runs with an active RPC provider. It calculates the daily snapshot using an Ethereum block before the UTC day boundary, not a continuously changing live balance.",
         "Transactions and NFTDelegation must both reach the target block before TDH can proceed. A message such as Waiting for Transactions or Waiting for NFTDelegation reports the target and current checkpoint; allow that worker to catch up and check its Logs if it stalls.",
@@ -10599,7 +10583,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/tdh-calculation/TDHValidation.tsx",
         "https://github.com/6529-Collections/6529-core/blob/2e8b4b2c2e3f5464b9c3639fcbe5fd817b648ed3/ops/docs/native-four-wallet-consolidation.md"
       ],
-      "brief_answer": "6529 Desktop Classic calculates TDH automatically at **00:15 UTC** while the app is open and its prerequisites are synced. View it under **6529 Desktop > TDH Calculation**. For a manual run, use the TDH worker’s **Advanced Options > Recalculate TDH Now**; it replaces the local TDH result and does not repair transaction history."
+      "brief_answer": "For older Classic builds with the indexing pages: 6529 Desktop Classic calculates TDH automatically at **00:15 UTC** while the app is open and its prerequisites are synced. View it under **6529 Desktop > TDH Calculation**. For a manual run, use the TDH worker’s **Advanced Options > Recalculate TDH Now**; it replaces the local TDH result and does not repair transaction history."
     },
     {
       "id": "desktop.tdh-out-of-sync",
@@ -10643,6 +10627,7 @@
         "total"
       ],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "For an out-of-sync 6529 Desktop Classic node, first open 6529 Desktop > TDH Calculation and compare Your Node and 6529.io Last Block, total TDH, and Merkle Root. Different blocks are not a same-snapshot mismatch; missing reference data is not proof of local corruption.",
         "Check 6529 Desktop > ETH Transactions > Providers List for an Active Ethereum RPC provider, then inspect Transactions, NFTDelegation, and NFTs progress and Logs. Let initial syncing and queued prerequisites finish. Fix provider errors before rebuilding data.",
         "When the inputs are caught up, use TDH Calculation > TDH worker > Advanced Options > Recalculate TDH Now and confirm. Compare again after completion at the same Last Block.",
@@ -10668,7 +10653,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts",
         "https://github.com/6529-Collections/6529-core/blob/2e8b4b2c2e3f5464b9c3639fcbe5fd817b648ed3/ops/docs/native-four-wallet-consolidation.md"
       ],
-      "brief_answer": "In **6529 Desktop > TDH Calculation**, are the two **Last Block** values identical? Which row does not match: **TDH**, **Last Block**, or **Merkle Root**? Different blocks can explain different results; an unavailable reference root is not evidence of corruption."
+      "brief_answer": "For older Classic builds with the indexing pages: In **6529 Desktop > TDH Calculation**, are the two **Last Block** values identical? Which row does not match: **TDH**, **Last Block**, or **Merkle Root**? Different blocks can explain different results; an unavailable reference root is not evidence of corruption."
     },
     {
       "id": "desktop.transaction-reconciliation",
@@ -10697,6 +10682,7 @@
         "checkpoint"
       ],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "In 6529 Desktop Classic go to 6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reconcile. The dialog is Reconcile Transactions.",
         "Choose Reconcile from a specific block and enter the calculated starting block for the most recent 25% of indexed blocks. If your TDH matched 6529.io before, a block from around that time is another starting point to try; an older log or screenshot may help you find it. You do not need to find an old block to use the calculated 25% range. Widen to 50%, 75%, then 100% only after each completed reconciliation and recalculation still leaves a same-block mismatch. The displayed earliest block is 13360860; full history is the final range, not the default. The run ends at the local transaction checkpoint captured at start; it is not forward sync to the live chain tip.",
         "Reconciliation compares Ethereum transfer logs to the local index and repairs missing, inconsistent, or orphaned records. It rebuilds ownership for affected tokens, and marks TDH for recalculation when repairs are made. It does not blindly delete all history.",
@@ -10717,7 +10703,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/workers/transactions-worker/transaction-reconciliation.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduler.ts"
       ],
-      "brief_answer": "In **6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reconcile**, start with the most recent 25% of indexed blocks. Use **Reconcile from a specific block**. Tell me the **Latest block in DB** from **Transactions > Logs** so I can calculate the starting block. After it finishes, recalculate TDH and compare at the same block; widen to 50%, 75%, then full history only if needed."
+      "brief_answer": "For older Classic builds with the indexing pages: In **6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reconcile**, start with the most recent 25% of indexed blocks. Use **Reconcile from a specific block**. Tell me the **Latest block in DB** from **Transactions > Logs** so I can calculate the starting block. After it finishes, recalculate TDH and compare at the same block; widen to 50%, 75%, then full history only if needed."
     },
     {
       "id": "desktop.transaction-reset",
@@ -10746,6 +10732,7 @@
         "rollback"
       ],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "In 6529 Desktop > ETH Transactions > Transactions > Advanced Options, Rebuild Ownership, Reset to Block, and Reconcile have different effects. Let the current worker and conflicting TDH work finish before using them.",
         "Rebuild Ownership rebuilds every locally indexed NFT balance from existing transaction history. It leaves transaction records and the sync checkpoint unchanged. Use it only when transaction history is believed correct; it cannot discover missing transfers.",
         "Prefer Reconcile for missing or inconsistent historical transfers: it checks chain logs and repairs affected records without a blanket history deletion.",
@@ -10767,7 +10754,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "For a full transaction resync, open **6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reset to Block > Min Block**. This deletes local transactions after the selected block and rebuilds ownership before resyncing; it does not change on-chain holdings. Prefer Reconcile first for suspect history. Read the confirmation, wait for syncing to finish, then recalculate TDH. Transactions has no standalone Reset button."
+      "brief_answer": "For older Classic builds with the indexing pages: For a full transaction resync, open **6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reset to Block > Min Block**. This deletes local transactions after the selected block and rebuilds ownership before resyncing; it does not change on-chain holdings. Prefer Reconcile first for suspect history. Read the confirmation, wait for syncing to finish, then recalculate TDH. Transactions has no standalone Reset button."
     },
     {
       "id": "desktop.nft-recovery",
@@ -10798,6 +10785,7 @@
         "date"
       ],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "Open 6529 Desktop > ETH Transactions > NFTs. Data shows the locally indexed NFTs; Logs shows discovery and refresh progress. These records cover The Memes, Gradients, Meme Lab, and NextGen.",
         "For outdated metadata or inconsistent indexed NFT details, open NFTs > Advanced Options > Full Refresh and confirm Full Refresh NFTs. It refreshes all indexed NFTs from chain and metadata without deleting local NFT data.",
         "For a missing local NFT history requiring rediscovery, NFTs > Advanced Options > Reset opens Reset All NFTs. Confirming deletes all local NFT rows and starts discovery from the beginning. This is more disruptive than Full Refresh and is not named Full Recovery in the UI.",
@@ -10816,7 +10804,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/workers/nft-worker/nft-discovery.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/NftLocalData.tsx"
       ],
-      "brief_answer": "Under **6529 Desktop > ETH Transactions > NFTs > Advanced Options**, try **Full Refresh** first for missing or inconsistent NFT metadata. **Reset > Reset All NFTs** deletes local NFT records and rediscovers them; use it only if rediscovery is needed. There is no button named Full Recovery. These actions do not change on-chain holdings. After repair and syncing finish, recalculate TDH."
+      "brief_answer": "For older Classic builds with the indexing pages: Under **6529 Desktop > ETH Transactions > NFTs > Advanced Options**, try **Full Refresh** first for missing or inconsistent NFT metadata. **Reset > Reset All NFTs** deletes local NFT records and rediscovers them; use it only if rediscovery is needed. There is no button named Full Recovery. These actions do not change on-chain holdings. After repair and syncing finish, recalculate TDH."
     },
     {
       "id": "desktop.wallets",
@@ -10851,8 +10839,7 @@
         "On macOS, choose Generate during setup, then Create & Save to Keychain or Import & Save to Keychain to keep the generated password masked and save it on this Mac. Choose Save it myself to reveal or copy the password and confirm your backup. For connected wallet signing, authenticate with macOS when the unlock dialog opens, then select Unlock once the saved password is filled. From Wallet settings on the wallet details page, choose Forget saved password to remove it.",
         "In 6529 Desktop Classic, use its wallet connector in the wallet connection flow to select a saved wallet and unlock it when prompted. Review signature/transaction requests before approving; an unlocked wallet and an authenticated 6529 session are distinct states.",
         "Wallet details show the address and password-protected reveal/copy controls plus Download Recovery File. That download contains the decrypted private key and available mnemonic in a plaintext text file; keep it private and securely backed up, never send it to the bot. Private-key-only imports have no mnemonic.",
-        "Delete removes the saved local wallet record after confirmation; disconnect first if it is the currently connected wallet. It does not erase the Ethereum address or move on-chain funds. There is no documented bot/password-recovery service; the bot cannot decrypt or recover a forgotten wallet password.",
-        "A 6529 Desktop Classic wallet is optional for node indexing and TDH calculation. You can run workers with an active RPC provider without importing any funded wallet, and connecting a wallet does not enable RPC workers."
+        "Delete removes the saved local wallet record after confirmation; disconnect first if it is the currently connected wallet. It does not erase the Ethereum address or move on-chain funds. There is no documented bot/password-recovery service; the bot cannot decrypt or recover a forgotten wallet password."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
@@ -10881,7 +10868,14 @@
         "install validator from desktop",
         "download validator from desktop"
       ],
-      "keywords": ["desktop", "validator", "title bar", "badge", "local services", "download"],
+      "keywords": [
+        "desktop",
+        "validator",
+        "title bar",
+        "badge",
+        "local services",
+        "download"
+      ],
       "facts": [
         "In 6529 Desktop > Local Services, choose Get 6529 Validator to open the official download page in your browser. If the standalone app is already installed, choose 6529 Validator to open or focus it even when the title bar badge is hidden.",
         "When the standalone app is missing, 6529 Desktop > About also offers Get 6529 Validator. The title bar toggle becomes available after installation.",
@@ -10940,8 +10934,7 @@
         "Open the saved wallet details and use Download Recovery File after unlocking, or use the password-protected reveal/copy controls. The recovery download is a plaintext text file containing the private key and available mnemonic, not an encrypted wallet backup. Keep it private and securely backed up; never upload it or paste any wallet password, key, or phrase into the bot. Private-key-only imports have no mnemonic.",
         "If you deny macOS Keychain access while 6529 Desktop opens your saved profiles, you can browse signed out. To restore the profiles, choose Restart to restore profiles and allow Keychain access when macOS asks.",
         "If you cannot unlock a wallet, verify that you selected the right saved wallet and are entering its wallet password. The bot cannot inspect the wallet, bypass encryption, reset its password, or recover missing secrets.",
-        "If you have an independent recovery phrase or private-key backup, the local Import Wallet flow can restore the corresponding address; validate the address before using it. Do not delete the only local copy while investigating a password problem.",
-        "Deleting a wallet or app database is not a TDH repair step. Transaction/NFT worker recovery only needs the relevant indexed-data controls, not your wallet secrets. Keep independently recoverable wallet backups before any app-data removal."
+        "If you have an independent recovery phrase or private-key backup, the local Import Wallet flow can restore the corresponding address; validate the address before using it. Do not delete the only local copy while investigating a password problem."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
@@ -10989,9 +10982,7 @@
         "6529 Desktop Classic bundles a local IPFS daemon. My IPFS is always shown in the 6529 Desktop menu. It is disabled with a spinner while starting, disabled with a warning icon when unavailable, and enabled with an external-link icon when ready. Availability updates automatically, including recovery after an initial timeout. Open it when enabled to launch its WebUI; My IPFS is separate from ETH Transactions and the Ethereum RPC Providers list.",
         "The app uses a local IPFS API, gateway, and swarm port. Find the actual IPFS Port, IPFS RPC Port, and IPFS Swarm Port in 6529 Desktop > About; do not assume a fixed port or share a localhost URL as a public link.",
         "The Desktop Classic IPFS file service pins added files and keeps a named entry under /6529-Desktop in the node file system. A CID identifies content; local storage/pinning is not a promise of permanent availability or replication elsewhere.",
-        "The bundled node uses configured bootstrap peers with automatic peer discovery/routing features restricted. Do not describe it as an unrestricted network crawler, a backup of every NFT, or proof that TDH consensus has completed.",
-        "If My IPFS remains unavailable or the WebUI cannot connect, keep the app open, check About > App Logs for IPFS startup/connection errors and confirm the displayed ports. Restart the app normally if initialization failed; persistent errors need the app version, OS, and redacted log details.",
-        "The IPFS API and gateway are bound to loopback. Do not expose the local administrative API publicly, upload wallet secrets, or delete the IPFS repository to fix an unrelated TDH mismatch. IPFS storage and Ethereum transaction indexing are separate concerns."
+        "If My IPFS remains unavailable or the WebUI cannot connect, keep the app open, check About > App Logs for IPFS startup/connection errors and confirm the displayed ports. Restart the app normally if initialization failed; persistent errors need the app version, OS, and redacted log details."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
@@ -11037,11 +11028,7 @@
       "facts": [
         "In the desktop title bar, select App info, then Check for updates. The dialog shows Checking for updates… followed by No updates found, an available-update message, or a check error. Select Check for updates again to retry a failed check. In 0.1.0-rc.2 the title-bar check runs without these status messages.",
         "In 6529 Desktop Classic (formerly 6529 Core), open 6529 Desktop > About in the sidebar for the installed version, OS/architecture, app scheme, app port, IPFS ports, updater status, and App Logs. Opening this page checks for updates and shows any download or installation progress.",
-        "In 6529 Desktop builds that install their own updates (after 0.1.0-rc.2), the info button in the title strip opens About 6529 Desktop: the running version, the update state in the app's words, Last checked, Check now, Update now, Restart to update or Try again when they apply, and two switches, Check for new releases and Install updates automatically (on by default; automatic installs need the first). An install that cannot update by itself shows no switches and links the download page. Before installing it shows the release notes. After a release went back there is no Try again; a later release installs by itself when both switches are on, otherwise use Update now. Restart to update waits while a file is uploading or a drop is being sent.",
-        "Use ETH Transactions > the affected worker > Logs for a worker-specific failure. Expand Advanced Options for recovery controls. Logs > Locate opens the log file location; selecting log text enables Copy Selection.",
-        "For a TDH issue include both Last Block values, the mismatched field, last calculation time, and the failing worker message. For a missing transfer include a public transaction hash and the expected block; distinguish a local-node mismatch from personal website TDH.",
-        "Share only relevant redacted diagnostic lines. Remove RPC API keys/credential URLs, passwords, private keys, and recovery phrases. The bot cannot inspect your filesystem, operate workers, or confirm the node is repaired without observations from you.",
-        "The native titlebar identifies a Live/Test backend where applicable. That backend target is distinct from TDH TestNet Mode Phase 1. Desktop-only menu controls and routes are unavailable on mobile and ordinary web browsers."
+        "In 6529 Desktop builds that install their own updates (after 0.1.0-rc.2), the info button in the title strip opens About 6529 Desktop: the running version, the update state in the app's words, Last checked, Check now, Update now, Restart to update or Try again when they apply, and two switches, Check for new releases and Install updates automatically (on by default; automatic installs need the first). An install that cannot update by itself shows no switches and links the download page. Before installing it shows the release notes. After a release went back there is no Try again; a later release installs by itself when both switches are on, otherwise use Update now. Restart to update waits while a file is uploading or a drop is being sent."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
@@ -11054,18 +11041,23 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/logs-viewer/LogsViewer.tsx",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/README.md"
       ],
-      "brief_answer": "In the desktop title bar, select **App info**, then **Check for updates**. In 6529 Desktop Classic, open **6529 Desktop > About** for **App Logs**. For a stalled worker, check its **Logs** tab under ETH Transactions. Share only a redacted error and your version/OS. Keep wallet secrets and credential-bearing RPC URLs private."
+      "brief_answer": "In Classic, open **About** for updates, ports, local storage, and **App Logs**. Share a redacted error and your version and OS."
     },
     {
       "id": "desktop.local-data",
       "kind": "workflow",
-      "title": "6529 Desktop Classic local transaction and NFT data inspection",
+      "title": "Export or clear 6529 Desktop Classic legacy indexing data",
       "aliases": [
         "local transactions",
         "local nft data",
         "desktop transaction search",
         "core transaction search",
-        "transactions data"
+        "transactions data",
+        "local storage",
+        "export legacy data",
+        "clear legacy data",
+        "free up disk space",
+        "old tdh database"
       ],
       "keywords": [
         "desktop",
@@ -11081,24 +11073,18 @@
         "filter"
       ],
       "facts": [
-        "Open 6529 Desktop > ETH Transactions > Transactions > Data to inspect the locally indexed transfers. Use its collection filters, sorting, pagination, and transaction-hash search to investigate a known transfer.",
-        "A missing local result can mean that the worker has not reached that block, the contract is outside the indexed 6529 collections, or history needs reconciliation. Check the transaction checkpoint and Logs before resetting.",
-        "Open NFTs > Data for locally indexed NFT details, collection and season filters, and search. This data view describes the node database, not a live query of your wallet holdings.",
-        "Use Reconcile for suspect transfer history, Rebuild Ownership for inconsistent balances with correct history, and NFTs Full Refresh for stale NFT metadata. Finish repair and catch-up before recalculating TDH.",
-        "The bot cannot query these local tables. You can provide a public transaction hash, token/collection, observed checkpoint, and redacted error for more specific guidance."
+        "In updated Classic builds, open About > Local Storage if you upgraded from a build with local indexing data.",
+        "Export legacy data saves an archival SQLite file with the old transaction, NFT, delegation, and TDH tables. Wallet records and saved RPC settings are excluded.",
+        "Clear legacy data removes retired tables after confirmation and compacts the SQLite file to reclaim disk space. Wallets, profiles, and local services are kept.",
+        "If compaction is interrupted, return to Local Storage to retry it."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
       "suppress_source_links": true,
       "related_paths": ["/about/6529-apps"],
       "tags": ["desktop-core"],
-      "source_refs": [
-        "ops/docs/desktop/troubleshooting-sync-and-recovery.md",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/TransactionsLocalData.tsx",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/TransactionSearchModal.tsx",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/NftLocalData.tsx"
-      ],
-      "brief_answer": "Use the local transaction and NFT views in **6529 Desktop > ETH Transactions** to inspect indexed data. Missing results may mean your workers have not synced yet. Are you looking for a transaction hash, an NFT, or a wallet’s local history?"
+      "source_refs": ["ops/docs/desktop/flow-getting-started.md"],
+      "brief_answer": "In Classic, open **About > Local Storage**. **Export legacy data** saves the old index to a separate SQLite file. **Clear legacy data** permanently removes the old index and compacts the database to reclaim disk space. Your wallets and local services are kept."
     },
     {
       "id": "desktop.overview",
@@ -11115,22 +11101,16 @@
       "keywords": ["desktop", "application", "node"],
       "facts": [
         "6529 Desktop is the recommended new app, a test release for Windows and Apple silicon Macs. Its download page has the install guide and known issues.",
-        "6529 Desktop Classic is the older Windows, macOS, and Linux app that runs your own 6529 node with local wallets, Ethereum indexing workers, independent TDH calculation, and a bundled IPFS node. It is being retired. Its tools are separate from 6529 Mobile and the ordinary website.",
-        "On an Intel Mac or Linux, use 6529.io in your browser."
+        "On an Intel Mac or Linux, use 6529.io in your browser.",
+        "6529 Desktop Classic is the older Windows, macOS, and Linux app with local wallets and a bundled IPFS node. Its Local Services menu can open the standalone 6529 Validator."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
       "suppress_source_links": true,
       "related_paths": ["/about/6529-apps"],
       "tags": ["desktop-core"],
-      "source_refs": [
-        "ops/docs/desktop/flow-getting-started.md",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/hooks/useSidebarSections.ts",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduler.ts",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/Workers.tsx",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/eth-scanner/RpcProviders.tsx"
-      ],
-      "brief_answer": "There are two desktop apps. **6529 Desktop** is the recommended new app, a test release for Windows and Apple silicon Macs. **6529 Desktop Classic** is the older app that runs your own 6529 node, with local wallets, indexing workers, TDH calculation and an IPFS node; it is being retired. On an Intel Mac or Linux, use 6529.io in your browser. Which one do you need help with?",
+      "source_refs": ["ops/docs/desktop/flow-getting-started.md"],
+      "brief_answer": "**6529 Desktop** is the recommended new app. **6529 Desktop Classic** is the older app with local wallets and bundled IPFS. Its **Local Services** menu opens the standalone **6529 Validator** for independent daily TDH verification.",
       "answer_links": [
         {
           "label": "6529 Desktop",
@@ -11174,6 +11154,7 @@
       "aliases": ["desktop mismatch after recalculation"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "You have already recalculated and it still does not match. In **6529 Desktop > TDH Calculation**, are the two **Last Block** values identical, and is the mismatch in **TDH**, **Merkle Root**, or both?"
       ],
       "canonical_path": "/about/6529-apps",
@@ -11190,7 +11171,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "You have already recalculated and it still does not match. In **6529 Desktop > TDH Calculation**, are the two **Last Block** values identical, and is the mismatch in **TDH**, **Merkle Root**, or both?"
+      "brief_answer": "For older Classic builds with the indexing pages: You have already recalculated and it still does not match. In **6529 Desktop > TDH Calculation**, are the two **Last Block** values identical, and is the mismatch in **TDH**, **Merkle Root**, or both?"
     },
     {
       "id": "desktop.tdh-same-block-mismatch",
@@ -11199,6 +11180,7 @@
       "aliases": ["desktop confirmed same block mismatch"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "Since recalculation did not resolve the mismatch at the same block, start with the most recent 25% of indexed blocks in **6529 Desktop Classic**. What number appears beside **Latest block in DB** in **ETH Transactions > Transactions > Logs**? Send that checkpoint as a number and I can calculate where to start **Reconcile**. We can widen the range after each completed reconciliation and TDH recalculation if needed."
       ],
       "canonical_path": "/about/6529-apps",
@@ -11215,7 +11197,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "Since recalculation did not resolve the mismatch at the same block, start with the most recent 25% of indexed blocks in **6529 Desktop Classic**. What number appears beside **Latest block in DB** in **ETH Transactions > Transactions > Logs**? Send that checkpoint as a number and I can calculate where to start **Reconcile**. We can widen the range after each completed reconciliation and TDH recalculation if needed."
+      "brief_answer": "For older Classic builds with the indexing pages: Since recalculation did not resolve the mismatch at the same block, start with the most recent 25% of indexed blocks in **6529 Desktop Classic**. What number appears beside **Latest block in DB** in **ETH Transactions > Transactions > Logs**? Send that checkpoint as a number and I can calculate where to start **Reconcile**. We can widen the range after each completed reconciliation and TDH recalculation if needed."
     },
     {
       "id": "desktop.tdh-after-reconciliation",
@@ -11224,6 +11206,7 @@
       "aliases": ["desktop mismatch after reconciliation"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "If reconciliation has finished, allow the prerequisite workers to catch up, then recalculate TDH once because the history repair can make the old result stale. If you have already done that and the same-block mismatch persists, share your **About** version/OS, both Last Block values, which row differs, and any redacted worker error. Do not reset wallets or the app database; never share wallet secrets or credential-bearing RPC URLs."
       ],
       "canonical_path": "/about/6529-apps",
@@ -11240,7 +11223,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "If reconciliation has finished, allow the prerequisite workers to catch up, then recalculate TDH once because the history repair can make the old result stale. If you have already done that and the same-block mismatch persists, share your **About** version/OS, both Last Block values, which row differs, and any redacted worker error. Do not reset wallets or the app database; never share wallet secrets or credential-bearing RPC URLs."
+      "brief_answer": "For older Classic builds with the indexing pages: If reconciliation has finished, allow the prerequisite workers to catch up, then recalculate TDH once because the history repair can make the old result stale. If you have already done that and the same-block mismatch persists, share your **About** version/OS, both Last Block values, which row differs, and any redacted worker error. Do not reset wallets or the app database; never share wallet secrets or credential-bearing RPC URLs."
     },
     {
       "id": "desktop.tdh-repair-diagnostics",
@@ -11249,6 +11232,7 @@
       "aliases": ["desktop mismatch repair diagnostics"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "You have reconciled and recalculated, but the mismatch persists. Please share your **6529 Desktop > About** version/OS, both **Last Block** values, whether **TDH**, **Merkle Root**, or both differ, and any redacted worker error. Do not reset wallets or the app database; never share wallet secrets or credential-bearing RPC URLs."
       ],
       "canonical_path": "/about/6529-apps",
@@ -11265,7 +11249,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "You have reconciled and recalculated, but the mismatch persists. Please share your **6529 Desktop > About** version/OS, both **Last Block** values, whether **TDH**, **Merkle Root**, or both differ, and any redacted worker error. Do not reset wallets or the app database; never share wallet secrets or credential-bearing RPC URLs."
+      "brief_answer": "For older Classic builds with the indexing pages: You have reconciled and recalculated, but the mismatch persists. Please share your **6529 Desktop > About** version/OS, both **Last Block** values, whether **TDH**, **Merkle Root**, or both differ, and any redacted worker error. Do not reset wallets or the app database; never share wallet secrets or credential-bearing RPC URLs."
     },
     {
       "id": "desktop.tdh-block-mismatch",
@@ -11274,6 +11258,7 @@
       "aliases": ["desktop last block values differ"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "Different **Last Block** values mean you are comparing different snapshots. In **6529 Desktop > ETH Transactions**, check Transactions and NFTDelegation progress and Logs. Let them catch up before recalculating TDH and comparing the same block. Do either of those workers show an error or appear stalled?"
       ],
       "canonical_path": "/about/6529-apps",
@@ -11290,7 +11275,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "Different **Last Block** values mean you are comparing different snapshots. In **6529 Desktop > ETH Transactions**, check Transactions and NFTDelegation progress and Logs. Let them catch up before recalculating TDH and comparing the same block. Do either of those workers show an error or appear stalled?"
+      "brief_answer": "For older Classic builds with the indexing pages: Different **Last Block** values mean you are comparing different snapshots. In **6529 Desktop > ETH Transactions**, check Transactions and NFTDelegation progress and Logs. Let them catch up before recalculating TDH and comparing the same block. Do either of those workers show an error or appear stalled?"
     },
     {
       "id": "desktop.tdh-check-workers",
@@ -11301,6 +11286,7 @@
       ],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "Your node still does not match 6529.io at the same Last Block. In **6529 Desktop > ETH Transactions**, have **Transactions** and **NFTDelegation** both reached that block? If either is behind or stalled, share its status or a redacted error."
       ],
       "canonical_path": "/about/6529-apps",
@@ -11317,7 +11303,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "Your node still does not match 6529.io at the same Last Block. In **6529 Desktop > ETH Transactions**, have **Transactions** and **NFTDelegation** both reached that block? If either is behind or stalled, share its status or a redacted error."
+      "brief_answer": "For older Classic builds with the indexing pages: Your node still does not match 6529.io at the same Last Block. In **6529 Desktop > ETH Transactions**, have **Transactions** and **NFTDelegation** both reached that block? If either is behind or stalled, share its status or a redacted error."
     },
     {
       "id": "desktop.tdh-recalculate",
@@ -11328,6 +11314,7 @@
       ],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "The Last Block values match and both workers are caught up. In **6529 Desktop > TDH Calculation**, use the TDH worker’s **Advanced Options > Recalculate TDH Now** and confirm. This replaces the local TDH result; it does not repair transaction history. Once it finishes, does **TDH**, **Merkle Root**, or both still differ?"
       ],
       "canonical_path": "/about/6529-apps",
@@ -11344,7 +11331,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "The Last Block values match and both workers are caught up. In **6529 Desktop > TDH Calculation**, use the TDH worker’s **Advanced Options > Recalculate TDH Now** and confirm. This replaces the local TDH result; it does not repair transaction history. Once it finishes, does **TDH**, **Merkle Root**, or both still differ?"
+      "brief_answer": "For older Classic builds with the indexing pages: The Last Block values match and both workers are caught up. In **6529 Desktop > TDH Calculation**, use the TDH worker’s **Advanced Options > Recalculate TDH Now** and confirm. This replaces the local TDH result; it does not repair transaction history. Once it finishes, does **TDH**, **Merkle Root**, or both still differ?"
     },
     {
       "id": "wallets.core-mobile-clarification",
@@ -11588,20 +11575,16 @@
       "keywords": ["core", "desktop", "former", "name"],
       "facts": [
         "6529 Core was the former name of the app now called 6529 Desktop Classic, which is being retired. The new recommended app is 6529 Desktop.",
-        "6529 Desktop Classic is the Windows, macOS, and Linux application for running a local 6529 node, indexing Ethereum data, calculating TDH, managing local wallets, and using the bundled IPFS node.",
-        "The official name of the mobile application is 6529 Mobile."
+        "The official name of the mobile application is 6529 Mobile.",
+        "6529 Desktop Classic is the older Windows, macOS, and Linux app with local wallets and a bundled IPFS node. Its Local Services menu can open the standalone 6529 Validator."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
       "suppress_source_links": true,
       "related_paths": ["/about/6529-apps"],
       "tags": ["desktop-core"],
-      "source_refs": [
-        "ops/docs/desktop/README.md",
-        "ops/docs/desktop/flow-getting-started.md",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/README.md"
-      ],
-      "brief_answer": "**6529 Core** was the former name of the app now called **6529 Desktop Classic**, which is being retired. The new recommended app is **6529 Desktop**; the mobile application is called 6529 Mobile. Would you like help with 6529 Desktop Classic, 6529 Desktop, or 6529 Mobile?",
+      "source_refs": ["ops/docs/desktop/flow-getting-started.md"],
+      "brief_answer": "**6529 Core** was the former name of **6529 Desktop Classic**.",
       "answer_links": [
         {
           "label": "6529 Apps",
@@ -11616,6 +11599,7 @@
       "aliases": ["Desktop block-range reconciliation range"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "Check the most recent **{{percentage}}%** of indexed blocks. In **6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reconcile**, choose **Reconcile from a specific block** and enter **{{from_block}}**. Let reconciliation finish, then tell me it is done so we can recalculate TDH. This repairs local transfer records; it does not change on-chain holdings.",
         "Percentages apply to the indexed block interval from the supported minimum through the user-reported local transaction checkpoint. Compute starting block as minimum + floor((checkpoint - minimum) * (100 - percentage) / 100). Use the same reported checkpoint while widening from 25% to 50%, 75%, and 100%; rechecking overlapping blocks is expected. Never infer a local checkpoint from the current chain head or TDH snapshot."
       ],
@@ -11633,7 +11617,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "Check the most recent **{{percentage}}%** of indexed blocks. In **6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reconcile**, choose **Reconcile from a specific block** and enter **{{from_block}}**. Let reconciliation finish, then tell me it is done so we can recalculate TDH. This repairs local transfer records; it does not change on-chain holdings.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: Check the most recent **{{percentage}}%** of indexed blocks. In **6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reconcile**, choose **Reconcile from a specific block** and enter **{{from_block}}**. Let reconciliation finish, then tell me it is done so we can recalculate TDH. This repairs local transfer records; it does not change on-chain holdings.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11644,6 +11628,7 @@
       "aliases": ["Desktop block-range reconciliation progress"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "In **6529 Desktop Classic**, has reconciliation finished for the **{{percentage}}%** range? If it is still running, let it finish; if it failed, share the redacted worker error. We will recalculate TDH after it finishes.",
         "Percentages apply to the indexed block interval from the supported minimum through the user-reported local transaction checkpoint. Compute starting block as minimum + floor((checkpoint - minimum) * (100 - percentage) / 100). Use the same reported checkpoint while widening from 25% to 50%, 75%, and 100%; rechecking overlapping blocks is expected. Never infer a local checkpoint from the current chain head or TDH snapshot."
       ],
@@ -11661,7 +11646,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "In **6529 Desktop Classic**, has reconciliation finished for the **{{percentage}}%** range? If it is still running, let it finish; if it failed, share the redacted worker error. We will recalculate TDH after it finishes.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: In **6529 Desktop Classic**, has reconciliation finished for the **{{percentage}}%** range? If it is still running, let it finish; if it failed, share the redacted worker error. We will recalculate TDH after it finishes.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11672,6 +11657,7 @@
       "aliases": ["Desktop block-range reconciliation recalculate"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "The **{{percentage}}%** reconciliation is finished. In **6529 Desktop > TDH Calculation > Advanced Options**, run **Recalculate TDH Now** after Transactions and NFTDelegation have caught up. Once it finishes, do TDH and Merkle Root match 6529.io at the same Last Block?",
         "Percentages apply to the indexed block interval from the supported minimum through the user-reported local transaction checkpoint. Compute starting block as minimum + floor((checkpoint - minimum) * (100 - percentage) / 100). Use the same reported checkpoint while widening from 25% to 50%, 75%, and 100%; rechecking overlapping blocks is expected. Never infer a local checkpoint from the current chain head or TDH snapshot."
       ],
@@ -11689,7 +11675,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "The **{{percentage}}%** reconciliation is finished. In **6529 Desktop > TDH Calculation > Advanced Options**, run **Recalculate TDH Now** after Transactions and NFTDelegation have caught up. Once it finishes, do TDH and Merkle Root match 6529.io at the same Last Block?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: The **{{percentage}}%** reconciliation is finished. In **6529 Desktop > TDH Calculation > Advanced Options**, run **Recalculate TDH Now** after Transactions and NFTDelegation have caught up. Once it finishes, do TDH and Merkle Root match 6529.io at the same Last Block?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11700,6 +11686,7 @@
       "aliases": ["Desktop block-range reconciliation result"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "In **6529 Desktop Classic**, do TDH and Merkle Root now match 6529.io at the same Last Block after the **{{percentage}}%** reconciliation and recalculation?",
         "Percentages apply to the indexed block interval from the supported minimum through the user-reported local transaction checkpoint. Compute starting block as minimum + floor((checkpoint - minimum) * (100 - percentage) / 100). Use the same reported checkpoint while widening from 25% to 50%, 75%, and 100%; rechecking overlapping blocks is expected. Never infer a local checkpoint from the current chain head or TDH snapshot."
       ],
@@ -11717,7 +11704,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "In **6529 Desktop Classic**, do TDH and Merkle Root now match 6529.io at the same Last Block after the **{{percentage}}%** reconciliation and recalculation?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: In **6529 Desktop Classic**, do TDH and Merkle Root now match 6529.io at the same Last Block after the **{{percentage}}%** reconciliation and recalculation?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11728,6 +11715,7 @@
       "aliases": ["Desktop block-range reconciliation success"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "Your **6529 Desktop Classic** result now matches. Stop here; there is no need to widen reconciliation or reset the worker.",
         "Percentages apply to the indexed block interval from the supported minimum through the user-reported local transaction checkpoint. Compute starting block as minimum + floor((checkpoint - minimum) * (100 - percentage) / 100). Use the same reported checkpoint while widening from 25% to 50%, 75%, and 100%; rechecking overlapping blocks is expected. Never infer a local checkpoint from the current chain head or TDH snapshot."
       ],
@@ -11745,7 +11733,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "Your **6529 Desktop Classic** result now matches. Stop here; there is no need to widen reconciliation or reset the worker.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: Your **6529 Desktop Classic** result now matches. Stop here; there is no need to widen reconciliation or reset the worker.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11756,6 +11744,7 @@
       "aliases": ["Offer transaction reset after full reconciliation"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "Full-history reconciliation and TDH recalculation still leave a mismatch. The next option is a **transaction reset**: **6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reset to Block**. If your TDH matched 6529.io before, you can try a block from around that time—an older log or screenshot may help you find it. Otherwise, choose **Min Block** for a full resync. This deletes later local transaction history and rebuilds ownership before downloading it again; it needs time and RPC access. It does not change on-chain holdings. Read the confirmation, let resync finish and both Transactions and NFTDelegation catch up, then tell me they are synced."
       ],
       "canonical_path": "/about/6529-apps",
@@ -11772,7 +11761,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "Full-history reconciliation and TDH recalculation still leave a mismatch. The next option is a **transaction reset**: **6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reset to Block**. If your TDH matched 6529.io before, you can try a block from around that time—an older log or screenshot may help you find it. Otherwise, choose **Min Block** for a full resync. This deletes later local transaction history and rebuilds ownership before downloading it again; it needs time and RPC access. It does not change on-chain holdings. Read the confirmation, let resync finish and both Transactions and NFTDelegation catch up, then tell me they are synced.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: Full-history reconciliation and TDH recalculation still leave a mismatch. The next option is a **transaction reset**: **6529 Desktop > ETH Transactions > Transactions > Advanced Options > Reset to Block**. If your TDH matched 6529.io before, you can try a block from around that time—an older log or screenshot may help you find it. Otherwise, choose **Min Block** for a full resync. This deletes later local transaction history and rebuilds ownership before downloading it again; it needs time and RPC access. It does not change on-chain holdings. Read the confirmation, let resync finish and both Transactions and NFTDelegation catch up, then tell me they are synced.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11783,6 +11772,7 @@
       "aliases": ["Check resync after transaction reset"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "After the **transaction reset** in **6529 Desktop Classic**, have Transactions and NFTDelegation both finished syncing? Let any running work finish. If a worker failed or stalled, share its redacted error; do not start another reset while it is recovering."
       ],
       "canonical_path": "/about/6529-apps",
@@ -11799,7 +11789,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "After the **transaction reset** in **6529 Desktop Classic**, have Transactions and NFTDelegation both finished syncing? Let any running work finish. If a worker failed or stalled, share its redacted error; do not start another reset while it is recovering.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: After the **transaction reset** in **6529 Desktop Classic**, have Transactions and NFTDelegation both finished syncing? Let any running work finish. If a worker failed or stalled, share its redacted error; do not start another reset while it is recovering.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11810,6 +11800,7 @@
       "aliases": ["Recalculate TDH after transaction reset"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "The **transaction reset** and resync are complete. In **6529 Desktop > TDH Calculation > Advanced Options**, run **Recalculate TDH Now**. Once it finishes, do TDH and Merkle Root match 6529.io at the same Last Block?"
       ],
       "canonical_path": "/about/6529-apps",
@@ -11826,7 +11817,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "The **transaction reset** and resync are complete. In **6529 Desktop > TDH Calculation > Advanced Options**, run **Recalculate TDH Now**. Once it finishes, do TDH and Merkle Root match 6529.io at the same Last Block?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: The **transaction reset** and resync are complete. In **6529 Desktop > TDH Calculation > Advanced Options**, run **Recalculate TDH Now**. Once it finishes, do TDH and Merkle Root match 6529.io at the same Last Block?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11837,6 +11828,7 @@
       "aliases": ["Compare TDH after transaction reset"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "After the **transaction reset**, resync, and TDH recalculation in **6529 Desktop Classic**: do TDH and Merkle Root now match 6529.io at the same Last Block?"
       ],
       "canonical_path": "/about/6529-apps",
@@ -11853,7 +11845,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "After the **transaction reset**, resync, and TDH recalculation in **6529 Desktop Classic**: do TDH and Merkle Root now match 6529.io at the same Last Block?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: After the **transaction reset**, resync, and TDH recalculation in **6529 Desktop Classic**: do TDH and Merkle Root now match 6529.io at the same Last Block?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11864,6 +11856,7 @@
       "aliases": ["Diagnose mismatch after transaction reset"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "The **transaction reset**, resync, and recalculation have not resolved the mismatch in **6529 Desktop Classic**. Please share your **About** version/OS, the current Last Block values, which result differs, and any redacted worker error for further diagnosis. Do not repeat the reset or delete wallets or the app database. Never share wallet secrets or RPC credentials."
       ],
       "canonical_path": "/about/6529-apps",
@@ -11880,7 +11873,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "The **transaction reset**, resync, and recalculation have not resolved the mismatch in **6529 Desktop Classic**. Please share your **About** version/OS, the current Last Block values, which result differs, and any redacted worker error for further diagnosis. Do not repeat the reset or delete wallets or the app database. Never share wallet secrets or RPC credentials.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: The **transaction reset**, resync, and recalculation have not resolved the mismatch in **6529 Desktop Classic**. Please share your **About** version/OS, the current Last Block values, which result differs, and any redacted worker error for further diagnosis. Do not repeat the reset or delete wallets or the app database. Never share wallet secrets or RPC credentials.\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11891,6 +11884,7 @@
       "aliases": ["Desktop transaction reset calculation pending"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "After the **transaction reset** in **6529 Desktop Classic**, resync was reported complete. Let any active TDH calculation finish. If calculation or a worker failed or stalled, check its **Logs** and share the redacted error before trying again. Once calculation finishes, do TDH and Merkle Root now match 6529.io at the same Last Block?"
       ],
       "canonical_path": "/about/6529-apps",
@@ -11907,7 +11901,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "After the **transaction reset** in **6529 Desktop Classic**, resync was reported complete. Let any active TDH calculation finish. If calculation or a worker failed or stalled, check its **Logs** and share the redacted error before trying again. Once calculation finishes, do TDH and Merkle Root now match 6529.io at the same Last Block?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: After the **transaction reset** in **6529 Desktop Classic**, resync was reported complete. Let any active TDH calculation finish. If calculation or a worker failed or stalled, check its **Logs** and share the redacted error before trying again. Once calculation finishes, do TDH and Merkle Root now match 6529.io at the same Last Block?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -11918,6 +11912,7 @@
       "aliases": ["Handle a failed TDH recalculation during reconciliation"],
       "keywords": ["core"],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "For the **{{percentage}}%** recovery range in **6529 Desktop Classic**, check the TDH worker **Logs** and share the redacted error. Let any active work finish; do not widen reconciliation or start a reset because calculation failed. Once calculation completes successfully, do TDH and Merkle Root now match 6529.io at the same Last Block?"
       ],
       "canonical_path": "/about/6529-apps",
@@ -11934,7 +11929,7 @@
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/scheduled-tasks/scheduled-worker.ts",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/index.ts"
       ],
-      "brief_answer": "For the **{{percentage}}%** recovery range in **6529 Desktop Classic**, check the TDH worker **Logs** and share the redacted error. Let any active work finish; do not widen reconciliation or start a reset because calculation failed. Once calculation completes successfully, do TDH and Merkle Root now match 6529.io at the same Last Block?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
+      "brief_answer": "For older Classic builds with the indexing pages: For the **{{percentage}}%** recovery range in **6529 Desktop Classic**, check the TDH worker **Logs** and share the redacted error. Let any active work finish; do not widen reconciliation or start a reset because calculation failed. Once calculation completes successfully, do TDH and Merkle Root now match 6529.io at the same Last Block?\n\nRange: {{percentage}}% of blocks {{minimum_block}}–{{checkpoint}}.",
       "reconciliation_min_block": 13360860,
       "answer_links": []
     },
@@ -12057,6 +12052,7 @@
         "tdh"
       ],
       "facts": [
+        "These controls apply to older Classic builds that still show ETH Transactions and TDH Calculation. Updated builds use About > Local Storage for the old index and the standalone 6529 Validator for independent daily TDH verification.",
         "Core reads the four-wallet activation cutoff from its selected backend settings. When TDH waits for valid consolidation settings, previous results remain displayed; check connectivity and the backend’s settings availability, then retry Recalculate TDH Now. This wait is separate from historical Ethereum RPC replay. A changed backend or cutoff forces full TDH recalculation rather than mixing older groups with new incremental results.",
         "This procedure applies to 6529 Desktop Classic builds containing the native four-wallet delegation-index upgrade. Older installed builds do not gain native four-wallet support from a website renderer update alone.",
         "The first NFTDelegation worker run rebuilds its delegation history automatically while preserving live indexed rows and existing displayed TDH. TDH calculations wait for replay completion. Progress is saved; interruption resumes from the last committed chunk.",
@@ -12064,7 +12060,7 @@
         "After replay completes, run 6529 Desktop > TDH Calculation > Advanced Options > Recalculate TDH Now or allow the normal scheduled calculation. Compare Last Block before comparing TDH and Merkle Root.",
         "NFTDelegation Reset restarts this upgrade replay; it does not itself scan Ethereum and should not be used merely because a replay is still progressing."
       ],
-      "brief_answer": "In a 6529 Desktop Classic build with the native four-wallet index upgrade, NFTDelegation replays its history automatically and TDH waits. Let it finish. If Logs show a historical-state error, select an archive-capable Ethereum RPC and rerun NFTDelegation; saved replay progress resumes. Recalculate TDH after completion. Do not delete wallets or the app database.",
+      "brief_answer": "For older Classic builds with the indexing pages: In a 6529 Desktop Classic build with the native four-wallet index upgrade, NFTDelegation replays its history automatically and TDH waits. Let it finish. If Logs show a historical-state error, select an archive-capable Ethereum RPC and rerun NFTDelegation; saved replay progress resumes. Recalculate TDH after completion. Do not delete wallets or the app database.",
       "canonical_path": "/about/6529-apps",
       "tags": ["desktop-core"],
       "source_refs": [
