@@ -16,7 +16,8 @@ daily TDH verification.
 If you upgraded from a build that indexed Ethereum locally, open
 **About → Local Storage**. **Export legacy data** saves the old transaction,
 NFT, delegation, and TDH tables to a separate SQLite file for archival use.
-Wallet records and saved RPC settings are excluded.
+Wallet records and saved RPC settings are excluded. Export to a new file on
+your local drive before moving the archive to a removable drive.
 
 **Clear legacy data** asks for confirmation, deletes the retired data and
 indexing settings, and compacts the database to reclaim disk space. Existing
@@ -25,3 +26,11 @@ return to this page to retry it. Fresh installs have no legacy data to clear.
 
 - [Wallets, IPFS, updates, and logs](feature-wallets-ipfs-and-about.md)
 - [Sign with your browser wallet](feature-browser-wallet-signing.md)
+
+### Localization follow-up
+
+The save and clear-confirmation dialogs are native Electron dialogs with
+English copy. The panel follows the browser locale, so those dialogs may
+appear in English for users with another locale. The Classic desktop
+maintainers can localize the dialogs when main-process locale support is
+available. Keep confirmation text owned by the main process.

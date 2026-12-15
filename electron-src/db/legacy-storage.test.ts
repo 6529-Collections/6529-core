@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { buildSync } from "esbuild";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -17,16 +19,26 @@ import { encryptSeedWalletSecrets } from "./seed-wallet-secrets";
 
 function fixture(t: TestContext) {
   const directory = mkdtempSync(path.join(os.tmpdir(), "classic-storage-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const stores: DataSource[] = [];
+  t.after(async () => {
+    for (const store of stores) {
+      if (store.isInitialized) await store.destroy();
+    }
+    rmSync(directory, { recursive: true, force: true });
+  });
   const database = path.join(directory, "database.sqlite");
-  const walletStore = () =>
-    new DataSource({
+  const walletStore = async () => {
+    const store = await new DataSource({
       type: "better-sqlite3",
       database,
       entities: [SeedWallet],
       synchronize: true,
     }).initialize();
+    stores.push(store);
+    return store;
+  };
   return {
+    directory,
     database,
     archive: path.join(directory, "archive.sqlite"),
     walletStore,
@@ -80,7 +92,6 @@ test("upgrading preserves legacy tables until cleanup, and a saved wallet still 
   oldDatabase.close();
 
   const upgraded = await walletStore();
-  t.after(() => upgraded.destroy());
   assert.equal(getLegacyStorage(database).canExport, true);
   assert.ok(getLegacyStorage(database).estimatedBytes >= 131072);
 
@@ -150,4 +161,66 @@ test("an interrupted cleanup can resume compaction without recreating old tables
   assert.equal(getLegacyStorage(database).compactionPending, true);
   assert.ok(clearLegacyStorage(database).reclaimedBytes >= 65536);
   assert.equal(getLegacyStorage(database).compactionPending, false);
+});
+
+test("the bundled main entry starts the storage worker and reports worker errors", (t) => {
+  const { directory, database, archive } = fixture(t);
+  const local = new Database(database);
+  local.exec(`
+    CREATE TABLE seed_wallets (id INTEGER);
+    INSERT INTO seed_wallets VALUES (9);
+    CREATE TABLE transactions (data BLOB);
+    INSERT INTO transactions VALUES (zeroblob(65536));
+  `);
+  local.close();
+
+  const mainDirectory = path.join(directory, "main", "electron-src");
+  const mainEntry = path.join(mainDirectory, "index.js");
+  const workerEntry = path.join(
+    mainDirectory,
+    "db",
+    "legacy-storage-worker.js",
+  );
+  const bundleOptions = {
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+  } as const;
+
+  buildSync({
+    ...bundleOptions,
+    external: ["better-sqlite3"],
+    stdin: {
+      resolveDir: process.cwd(),
+      contents: `
+        const assert = require("node:assert/strict");
+        const { runLegacyStorage } = require("./electron-src/legacy-storage-runner.ts");
+        const [database, archive] = process.argv.slice(2);
+        (async () => {
+          assert.equal((await runLegacyStorage(database, { action: "status" })).hasLegacyData, true);
+          assert.equal((await runLegacyStorage(database, { action: "export", destination: archive })).fileName, "archive.sqlite");
+          assert.ok((await runLegacyStorage(database, { action: "clear" })).reclaimedBytes > 0);
+          assert.equal((await runLegacyStorage(database, { action: "status" })).hasLegacyData, false);
+          await assert.rejects(runLegacyStorage(database + ".missing", { action: "status" }), /unable to open|does not exist/i);
+        })().catch((error) => { console.error(error); process.exitCode = 1; });
+      `,
+    },
+    outfile: mainEntry,
+  });
+  buildSync({
+    ...bundleOptions,
+    external: ["better-sqlite3"],
+    entryPoints: ["electron-src/db/legacy-storage-worker.ts"],
+    outfile: workerEntry,
+  });
+
+  execFileSync(process.execPath, [mainEntry, database, archive], {
+    env: { ...process.env, NODE_PATH: path.resolve("node_modules") },
+  });
+  const retained = new Database(database, { readonly: true });
+  assert.equal(
+    retained.prepare("SELECT id FROM seed_wallets").pluck().get(),
+    9,
+  );
+  retained.close();
 });

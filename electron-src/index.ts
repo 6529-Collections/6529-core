@@ -38,7 +38,8 @@ import {
 import { CORE_TITLEBAR_HEIGHT_PX } from "../shared/desktop-titlebar";
 import { decryptData } from "../shared/encrypt";
 import { WalletKeychain, type MacWalletKeychainNative } from "./wallet-keychain";
-import { runLegacyStorage } from "./db/legacy-storage-runner";
+import { runLegacyStorage } from "./legacy-storage-runner";
+import databasePath from "./utils/databasePath";
 import { SeedWalletSession } from "./seed-wallet-session";
 import type { SeedWalletImport, WalletPasswordResult } from "../shared/wallet-passwords";
 import { SEED_WALLET_CONNECTION_STORE } from "../renderer/wagmiConfig/seedWalletConnectionState";
@@ -2247,30 +2248,32 @@ async function withLegacyStorageDialog<T>(
   }
 }
 
-ipcMain.handle("legacy-storage:status", (event) => {
+ipcMain.handle("legacy-storage:status", async (event) => {
   if (!isMainRenderer(event)) {
     throw new Error("Local storage controls are only available in the main window");
   }
-  return runLegacyStorage({ action: "status" });
+  await legacyStorageOperation?.catch(() => undefined);
+  return runLegacyStorage(databasePath, { action: "status" });
 });
 
 ipcMain.handle("legacy-storage:export", (event) =>
   withLegacyStorageDialog(event, async (owner) => {
     const { canceled, filePath } = await dialog.showSaveDialog(owner, {
-      title: "Export legacy indexing data",
+      title: "Export legacy indexing data to a new file",
       defaultPath: "6529-classic-legacy.sqlite",
       filters: [{ name: "SQLite database", extensions: ["sqlite"] }],
     });
-    if (canceled || !filePath) return null;
-    return runLegacyStorage({ action: "export", destination: filePath });
+    if (canceled || !filePath || owner.isDestroyed() || quitApplicationPromise) return null;
+    return runLegacyStorage(databasePath, { action: "export", destination: filePath });
   }),
 );
 
 ipcMain.handle("legacy-storage:clear", (event) =>
   withLegacyStorageDialog(event, async (owner) => {
-    const { hasLegacyData, compactionPending } = await runLegacyStorage({ action: "status" });
+    const { hasLegacyData, compactionPending } = await runLegacyStorage(databasePath, { action: "status" });
+    if (owner.isDestroyed() || quitApplicationPromise) return null;
     if (!hasLegacyData) {
-      return compactionPending ? runLegacyStorage({ action: "clear" }) : null;
+      return compactionPending ? runLegacyStorage(databasePath, { action: "clear" }) : null;
     }
 
     const { response } = await dialog.showMessageBox(owner, {
@@ -2282,8 +2285,8 @@ ipcMain.handle("legacy-storage:clear", (event) =>
       defaultId: 0,
       cancelId: 0,
     });
-    if (response !== 1) return null;
-    return runLegacyStorage({ action: "clear" });
+    if (response !== 1 || owner.isDestroyed() || quitApplicationPromise) return null;
+    return runLegacyStorage(databasePath, { action: "clear" });
   }),
 );
 

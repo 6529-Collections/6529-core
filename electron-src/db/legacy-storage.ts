@@ -1,13 +1,5 @@
 import Database from "better-sqlite3";
-import {
-  constants,
-  copyFileSync,
-  linkSync,
-  mkdtempSync,
-  openSync,
-  closeSync,
-  rmSync,
-} from "node:fs";
+import { linkSync, mkdtempSync, openSync, closeSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { LegacyStorageResult } from "../../shared/legacy-storage";
 
@@ -125,23 +117,23 @@ export function exportLegacyStorage(
       }
     })();
     db.exec("DETACH DATABASE archive");
-    try {
-      linkSync(staged, destination);
-    } catch (error) {
-      // Some removable filesystems do not support hard links.
-      if (
-        !["EPERM", "ENOTSUP", "EXDEV"].includes(
-          (error as NodeJS.ErrnoException).code ?? "",
-        )
-      )
-        throw error;
-      copyFileSync(staged, destination, constants.COPYFILE_EXCL);
-    }
+    db.close();
+    // A hard link publishes the complete file without replacing an existing
+    // file. On volumes without hard links, ask the user to select another drive.
+    linkSync(staged, destination);
     return { fileName: path.basename(destination) };
   } finally {
-    db.close();
-    if (stagingDirectory)
-      rmSync(stagingDirectory, { recursive: true, force: true });
+    if (db.open) db.close();
+    if (stagingDirectory) {
+      try {
+        rmSync(stagingDirectory, { recursive: true, force: true });
+      } catch (error) {
+        console.warn(
+          "Could not remove the legacy export staging directory",
+          error,
+        );
+      }
+    }
   }
 }
 

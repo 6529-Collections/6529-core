@@ -1,5 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
-import type { LegacyStorageRequest } from "./legacy-storage-runner";
+import type { LegacyStorageRequest } from "../legacy-storage-runner";
 import {
   clearLegacyStorage,
   exportLegacyStorage,

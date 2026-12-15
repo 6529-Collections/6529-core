@@ -3,20 +3,24 @@
 import { useEffect, useState } from "react";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t } from "@/i18n/messages";
+import { formatNumber } from "@/i18n/format";
+import type { SupportedLocale } from "@/i18n/locales";
 import type { LegacyStorageResult } from "@/shared/legacy-storage";
 
-function formatBytes(bytes: number, locale: string): string {
+function formatBytes(bytes: number, locale: SupportedLocale): string {
   const unit = bytes >= 1024 ** 3 ? "GiB" : bytes >= 1024 ** 2 ? "MiB" : "KiB";
   const divisor =
     unit === "GiB" ? 1024 ** 3 : unit === "MiB" ? 1024 ** 2 : 1024;
-  return `${(bytes / divisor).toLocaleString(locale, { maximumFractionDigits: 1 })} ${unit}`;
+  return `${formatNumber(locale, bytes / divisor, { maximumFractionDigits: 1 })} ${unit}`;
 }
 
 export default function LocalStorageSettings() {
   const locale = useBrowserLocale();
   const [status, setStatus] = useState<LegacyStorageResult["status"]>();
   const [busy, setBusy] = useState<"export" | "clear">();
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<
+    LegacyStorageResult["export"] | LegacyStorageResult["clear"]
+  >();
   const [error, setError] = useState<
     "loadError" | "exportError" | "clearError"
   >();
@@ -42,12 +46,7 @@ export default function LocalStorageSettings() {
     setNotice(undefined);
     try {
       const result = await window.api.exportLegacyStorage();
-      if (result)
-        setNotice(
-          t(locale, "desktop.localStorage.exported", {
-            fileName: result.fileName,
-          })
-        );
+      if (result) setNotice(result);
     } catch {
       setError("exportError");
     } finally {
@@ -63,11 +62,7 @@ export default function LocalStorageSettings() {
       const result = await window.api.clearLegacyStorage();
       if (result) {
         setStatus(undefined);
-        setNotice(
-          t(locale, "desktop.localStorage.cleared", {
-            size: formatBytes(result.reclaimedBytes, locale),
-          })
-        );
+        setNotice(result);
       }
     } catch {
       setError("clearError");
@@ -141,7 +136,13 @@ export default function LocalStorageSettings() {
       )}
       {notice && (
         <p role="status" className="tw-mb-0 tw-mt-3 tw-text-sm">
-          {notice}
+          {"fileName" in notice
+            ? t(locale, "desktop.localStorage.exported", {
+                fileName: notice.fileName,
+              })
+            : t(locale, "desktop.localStorage.cleared", {
+                size: formatBytes(notice.reclaimedBytes, locale),
+              })}
         </p>
       )}
       {error && (
