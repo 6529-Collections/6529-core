@@ -7,6 +7,7 @@ import { Tooltip } from "react-tooltip";
 import styles from "./TitleBar.module.css";
 
 type TooltipButtonProps = {
+  id?: string;
   buttonStyles: string;
   style?: CSSProperties;
   placement?: "top" | "bottom" | "left" | "right";
@@ -21,6 +22,7 @@ type TooltipButtonProps = {
 };
 
 const TooltipButton: React.FC<TooltipButtonProps> = ({
+  id,
   buttonStyles,
   style,
   placement = "right",
@@ -68,6 +70,7 @@ const TooltipButton: React.FC<TooltipButtonProps> = ({
   return (
     <>
       <button
+        id={id}
         ref={buttonRef as RefObject<HTMLButtonElement>}
         aria-label={content}
         data-tooltip-id={tooltipId}

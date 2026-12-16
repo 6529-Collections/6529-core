@@ -34,6 +34,9 @@ interface LayoutSpaces {
   // Space used by spacer elements
   spacerSpace: number;
 
+  // Space above the app content occupied by the Classic retirement notice.
+  classicNoticeSpace: number;
+
   // Space used by mobile tabs
   mobileTabsSpace: number;
 
@@ -52,6 +55,7 @@ const spacesAreEqual = (a: LayoutSpaces, b: LayoutSpaces) =>
   a.pinnedSpace === b.pinnedSpace &&
   a.tabsSpace === b.tabsSpace &&
   a.spacerSpace === b.spacerSpace &&
+  a.classicNoticeSpace === b.classicNoticeSpace &&
   a.mobileTabsSpace === b.mobileTabsSpace &&
   a.mobileNavSpace === b.mobileNavSpace &&
   a.hasHeader === b.hasHeader &&
@@ -72,7 +76,7 @@ const calculateHeightStyle = (
   spaces: LayoutSpaces,
   bottomInset: number | string
 ): React.CSSProperties => {
-  const heightCalc = `calc(${LAYOUT_VIEWPORT_HEIGHT} - ${spaces.headerSpace}px - ${spaces.pinnedSpace}px - ${spaces.tabsSpace}px - ${spaces.spacerSpace}px - ${spaces.mobileTabsSpace}px - ${spaces.mobileNavSpace}px - ${formatCssLength(bottomInset)})`;
+  const heightCalc = `calc(${LAYOUT_VIEWPORT_HEIGHT} - ${spaces.headerSpace}px - ${spaces.pinnedSpace}px - ${spaces.tabsSpace}px - ${spaces.spacerSpace + spaces.classicNoticeSpace}px - ${spaces.mobileTabsSpace}px - ${spaces.mobileNavSpace}px - ${formatCssLength(bottomInset)})`;
   return {
     height: heightCalc,
     maxHeight: heightCalc,
@@ -105,6 +109,7 @@ export type LayoutRefType =
   | "pinned"
   | "tabs"
   | "spacer"
+  | "classicNotice"
   | "mobileTabs"
   | "mobileNav";
 
@@ -122,6 +127,7 @@ const layoutMeasurementConfigs: readonly {
   { key: "pinnedSpace", refType: "pinned", label: "pinned" },
   { key: "tabsSpace", refType: "tabs", label: "tabs" },
   { key: "spacerSpace", refType: "spacer", label: "spacer" },
+  { key: "classicNoticeSpace", refType: "classicNotice", label: "Classic notice" },
   { key: "mobileTabsSpace", refType: "mobileTabs", label: "mobile tabs" },
   { key: "mobileNavSpace", refType: "mobileNav", label: "mobile nav" },
 ];
@@ -155,6 +161,7 @@ const measureLayoutSpaces = (
       pinnedSpace: 0,
       tabsSpace: 0,
       spacerSpace: 0,
+      classicNoticeSpace: 0,
       mobileTabsSpace: 0,
       mobileNavSpace: 0,
     }
@@ -221,6 +228,7 @@ export const defaultSpaces: LayoutSpaces = {
   pinnedSpace: 0,
   tabsSpace: 0,
   spacerSpace: 0,
+  classicNoticeSpace: 0,
   mobileTabsSpace: 0,
   mobileNavSpace: 0,
   hasHeader: false,
@@ -266,6 +274,7 @@ export const LayoutProvider: React.FC<{ children: ReactNode }> = ({
     pinned: null,
     tabs: null,
     spacer: null,
+    classicNotice: null,
     mobileTabs: null,
     mobileNav: null,
   });
@@ -385,7 +394,7 @@ export const LayoutProvider: React.FC<{ children: ReactNode }> = ({
     const styleSpaces = getStyleSpaces(effectiveSpaces);
 
     return {
-      height: `calc(${LAYOUT_VIEWPORT_HEIGHT} - ${styleSpaces.headerSpace}px - ${styleSpaces.spacerSpace}px - ${electronTitlebarSpace}px)`,
+      height: `calc(${LAYOUT_VIEWPORT_HEIGHT} - ${styleSpaces.headerSpace}px - ${styleSpaces.spacerSpace + styleSpaces.classicNoticeSpace}px - ${electronTitlebarSpace}px)`,
       display: "flex",
     };
   }, [effectiveSpaces, electronTitlebarSpace]);
@@ -466,6 +475,7 @@ export const LayoutProvider: React.FC<{ children: ReactNode }> = ({
       navAdjustedSpaces.pinnedSpace +
       navAdjustedSpaces.tabsSpace +
       navAdjustedSpaces.spacerSpace +
+      navAdjustedSpaces.classicNoticeSpace +
       navAdjustedSpaces.mobileTabsSpace +
       navAdjustedSpaces.mobileNavSpace +
       electronTitlebarSpace;
