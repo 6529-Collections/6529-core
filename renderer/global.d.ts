@@ -7,7 +7,6 @@ import {
   ElectronStore,
   ElectronUpdater,
   ElectronNotifications,
-  ElectronLocalDB,
 } from "../shared/preload-types";
 
 declare global {
@@ -19,6 +18,5 @@ declare global {
     store: ElectronStore;
     seedConnector: ElectronSeedConnector;
     notifications: ElectronNotifications;
-    localDb: ElectronLocalDB;
   }
 }

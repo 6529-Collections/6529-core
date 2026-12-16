@@ -6,7 +6,7 @@ import ts from "typescript";
 import { runShutdownStepWithTimeout } from "./shutdown";
 
 // Exercise the real lifecycle/IPC functions with no Electron process, user
-// profile, workers or IPFS daemon. Importing index.ts would start the app.
+// profile, storage jobs or IPFS daemon. Importing index.ts would start the app.
 const source = ts.createSourceFile(
   "index.ts",
   fs.readFileSync("electron-src/index.ts", "utf8"),
@@ -53,13 +53,9 @@ function harness(
       isMaximized: () => false,
       destroy: () => calls.push("destroy"),
     },
-    scheduledWorkers: [],
     seedWalletSession: { lock() {} },
     browserWalletRequests: { cancelAll() {} },
-    stopSchedulers: async () => {
-      calls.push("workers");
-      await stop();
-    },
+    legacyStorageOperation: null,
     IPFS_SERVER: {
       shutdown: async () => {
         calls.push("ipfs");
@@ -142,7 +138,6 @@ test("restart bypasses the chooser, drains services, and schedules one same-prof
     "hide-tray",
     "save:window-state",
     "destroy",
-    "workers",
     "ipfs",
   ]);
   assert.ok(
@@ -179,9 +174,8 @@ test("a window-state write failure cannot block quit or a requested restart", as
     assert.deepEqual(app.errors, [
       "Failed to save window state while quitting",
     ]);
-    assert.deepEqual(app.calls.slice(-4), [
+    assert.deepEqual(app.calls.slice(-3), [
       "destroy",
-      "workers",
       "ipfs",
       "quit",
     ]);

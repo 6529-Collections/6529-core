@@ -1,4 +1,4 @@
-# 6529 Desktop
+# 6529 Desktop Classic
 
 Parent: [Documentation](../README.md)
 
@@ -8,24 +8,23 @@ The official current names are **6529 Desktop** (the new app), **6529 Desktop Cl
 
 ## Overview
 
-6529 Desktop Classic provides local Ethereum indexing, independent TDH calculation,
-encrypted wallets, and a bundled IPFS node. These guides
-refer to the dedicated **6529 Desktop** menu, not a browser on a desktop computer
-or the 6529 Mobile app.
+6529 Desktop Classic provides encrypted wallets and a bundled IPFS node.
+Use the **6529 Desktop Classic** menu to open Wallets, About, My IPFS, or the
+standalone 6529 Validator for independent daily TDH verification.
 
-## Features
-
-- [Workers and TDH](feature-workers-and-tdh.md)
+- [Get started with Classic](flow-getting-started.md)
 - [Wallets, IPFS, updates, and logs](feature-wallets-ipfs-and-about.md)
 - [Sign with your browser wallet](feature-browser-wallet-signing.md)
+- [Export and clear the old index](flow-getting-started.md#legacy-indexing-data)
 
-## Flows
+## Retired indexing features
 
-- [Get started and enable RPC](flow-getting-started.md)
+Classic retired **ETH Transactions** and **TDH Calculation**. Those routes
+now lead to **About**. The following guides apply to older installations
+that still show the original pages.
 
-## Troubleshooting
-
-- [TDH sync and recovery](troubleshooting-sync-and-recovery.md)
+- [Legacy workers and TDH](feature-workers-and-tdh.md)
+- [Legacy TDH sync and recovery](troubleshooting-sync-and-recovery.md)
 
 ## Related Areas
 

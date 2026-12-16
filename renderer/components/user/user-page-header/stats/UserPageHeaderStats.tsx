@@ -4,7 +4,6 @@ import { useState } from "react";
 import type { ApiIdentity } from "@/generated/models/ApiIdentity";
 import UserStatsRow, { UserStatsRowSize } from "../../utils/stats/UserStatsRow";
 import UserPageFollowersModal from "../../followers/UserPageFollowersModal";
-import UserPageHeaderStatsTDHConsensus from "./UserPageHeaderStatsTDHConsensus";
 import UserPageFollowing from "../../following/UserPageFollowing";
 
 const SAFE_ROUTE_SEGMENT_PATTERN = /^[a-zA-Z0-9._-]+$/;
@@ -61,9 +60,6 @@ export default function UserPageHeaderStats({
         isOpen={isFollowersModalOpen}
         onClose={() => setIsFollowersModalOpen(false)}
       />
-      <div className="tw-my-4">
-        <UserPageHeaderStatsTDHConsensus profile={profile} />
-      </div>
     </div>
   );
 }

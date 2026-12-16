@@ -488,8 +488,6 @@ const NEW_VERSION_TOAST_MESSAGES = objectMessages("newVersionToast", {
 const NAVIGATION_MESSAGES = objectMessages("navigation", {
   "desktop.title": "6529 Desktop Classic",
   "desktop.wallets": "Wallets",
-  "desktop.ethTransactions": "ETH Transactions",
-  "desktop.tdhCalculation": "TDH Calculation",
   "desktop.myIpfs": "My IPFS",
   "desktop.localServices": "Local services",
   "desktop.validatorTitle": "6529 Validator",
@@ -3736,7 +3734,7 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.classicRetirement.notCarriedWallets":
     "Wallets created or imported in Classic. 6529 Desktop has no built-in wallet, so export each one and add it to a wallet app first.",
   "desktop.classicRetirement.notCarriedIpfs":
-    "Classic’s local IPFS node, its pins, and its indexers (TDH calculation and transaction scanner). They are not part of 6529 Desktop. Nothing is deleted from this computer.",
+    "Classic’s local IPFS files, pins, and any old indexing data stay on this computer. To manage the old index, open About → Legacy Data in Classic.",
   "desktop.classicRetirement.getDesktop": "Get 6529 Desktop",
   "desktop.classicRetirement.exportWallets": "Export wallets",
   "desktop.classicRetirement.remindLater": "Remind me later",
@@ -3745,6 +3743,21 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.classicRetirement.retryReminderSave": "Retry saving reminder",
   "desktop.classicRetirement.titlebarButtonLabel":
     "6529 Desktop replaces Classic. Show what to do",
+  "desktop.localStorage.title": "Legacy Data",
+  "desktop.localStorage.estimate": "Old indexing data uses about {size} of disk space.",
+  "desktop.localStorage.pending": "The old data has been cleared. Compact the database to reclaim the disk space.",
+  "desktop.localStorage.export": "Export",
+  "desktop.localStorage.exporting": "Exporting legacy data",
+  "desktop.localStorage.exported": "Saved {fileName}.",
+  "desktop.localStorage.clear": "Clear data",
+  "desktop.localStorage.compact": "Retry compaction",
+  "desktop.localStorage.clearing": "Reclaiming disk space",
+  "desktop.localStorage.cleared": "Legacy data cleared. Reclaimed {size}.",
+  "desktop.localStorage.loadError": "Could not check for legacy indexing data. Leave About and reopen it to try again.",
+  "desktop.localStorage.exportError": "Could not export legacy data. Choose a new filename on your local drive and check that the drive has free space.",
+  "desktop.localStorage.unsupportedDestination":
+    "This folder cannot save the archive safely. Choose a folder on your computer’s internal drive.",
+  "desktop.localStorage.clearError": "Could not finish clearing legacy data. Check available disk space and try again.",
   "desktop.localIpfs.title": "Local IPFS",
   "desktop.localIpfs.enable": "Enable local IPFS node",
   "desktop.localIpfs.help":
