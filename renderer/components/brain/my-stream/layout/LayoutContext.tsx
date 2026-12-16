@@ -386,8 +386,7 @@ export const LayoutProvider: React.FC<{ children: ReactNode }> = ({
 
   const effectiveSpaces = lockedSpaces ?? spaces;
   const isNavHiddenForKeyboard = isKeyboardVisible && !isViewportLocked;
-  const electronTitlebarSpace =
-    isElectron() && !effectiveSpaces.hasHeader ? CORE_TITLEBAR_HEIGHT_PX : 0;
+  const electronTitlebarSpace = isElectron() ? CORE_TITLEBAR_HEIGHT_PX : 0;
 
   // Calculate the content container style based on header space
   const contentContainerStyle = useMemo(() => {

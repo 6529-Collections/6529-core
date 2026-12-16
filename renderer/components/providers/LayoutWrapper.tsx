@@ -16,7 +16,6 @@ import { useGlobalRefresh } from "@/contexts/RefreshContext";
 import useIsMobileScreen from "@/hooks/isMobileScreen";
 import useDeviceInfo from "@/hooks/useDeviceInfo";
 import TitleBarWrapper from "@/TitleBarWrapper";
-import ClassicRetirementNotice from "@/components/core/classic-retirement/ClassicRetirementNotice";
 import {
   markMobileLaunchStep,
   scheduleMobileLaunchFlush,
@@ -160,7 +159,6 @@ export default function LayoutWrapper({
         {/* Preserve pending section feedback when native chrome replaces the first layout. */}
         <MainStageTabTransitionProvider>
           <LayoutComponent isSmall={isSmallLayout}>
-            <ClassicRetirementNotice />
             <ErrorBoundary
               key={refreshKey}
               FallbackComponent={LayoutErrorFallback}

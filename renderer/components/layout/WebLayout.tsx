@@ -1,6 +1,5 @@
 "use client";
 
-import { CORE_TITLEBAR_HEIGHT_PX } from "@/components/header/titlebar/titlebar.constants";
 import { PHONE_WAVES_LAYOUT_QUERY } from "@/constants/waves-layout";
 import { useSearch } from "@/contexts/SearchContext";
 import { getWaveIdFromPathname } from "@/helpers/navigation.helpers";
@@ -82,12 +81,6 @@ const WebLayoutContent = ({ children, isSmall = false }: WebLayoutProps) => {
       }) as CSSProperties,
     [sidebarWidth]
   );
-  // On the compact layout, the measured header includes the title bar inset.
-  const titlebarInset = useMemo<CSSProperties>(
-    () => ({ paddingTop: CORE_TITLEBAR_HEIGHT_PX }),
-    []
-  );
-
   return (
     <div
       className={
@@ -109,7 +102,6 @@ const WebLayoutContent = ({ children, isSmall = false }: WebLayoutProps) => {
         useMessagesHeader={isPhoneWidth && pathname === "/messages"}
         onMenuToggle={toggleCollapsed}
         isMenuOpen={isOffcanvasOpen}
-        style={isSmall ? titlebarInset : undefined}
       />
       <div className="tailwind-scope" data-web-sidebar="true">
         <WebSidebar
@@ -125,7 +117,6 @@ const WebLayoutContent = ({ children, isSmall = false }: WebLayoutProps) => {
       </div>
       <main
         ref={searchContainerRef}
-        style={isSmall ? undefined : titlebarInset}
         className={
           isSmall
             ? "tw-transition-opacity tw-duration-300"

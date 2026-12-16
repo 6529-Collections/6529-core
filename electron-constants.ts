@@ -1,6 +1,4 @@
 export const SEED_WALLET_TABLE = "seed_wallets";
-export const ADD_SEED_WALLET = "addSeedWallet";
-export const IMPORT_SEED_WALLET = "importSeedWallet";
 export const DELETE_SEED_WALLET = "deleteSeedWallet";
 export const GET_SEED_WALLETS = "getSeedWallets";
 export const GET_SEED_WALLET = "getSeedWallet";

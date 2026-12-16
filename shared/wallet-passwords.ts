@@ -4,7 +4,6 @@ export type WalletPasswordError =
   | "cancelled"
   | "not-saved"
   | "invalid-password"
-  | "wallet-setup-failed"
   | "keystore-password-invalid"
   | "failed";
 
@@ -24,16 +23,9 @@ export interface WalletKeystoreExport {
   readonly fileName: string;
 }
 
-export interface SeedWalletImport {
-  readonly address: string;
-  readonly mnemonic: string;
-  readonly privateKey: string;
-}
-
 /** Saved passwords stay in main. A password typed by the user may be sent to main. */
 export interface ElectronWalletPasswords {
   isAvailable(): Promise<boolean>;
-  generate(): Promise<WalletPasswordResult<string>>;
   hasSavedPassword(address: string): Promise<boolean>;
   prepareUnlock(address: string, attempt: string): Promise<WalletPasswordResult<null>>;
   cancelUnlock(attempt: string): Promise<void>;
@@ -79,10 +71,5 @@ export interface ElectronWalletPasswords {
     address: string,
     password: string,
   ): Promise<WalletPasswordResult<boolean>>;
-  setupWithKeychain(
-    name: string,
-    password: string,
-    source?: SeedWalletImport,
-  ): Promise<WalletPasswordResult<null>>;
   forget(address: string): Promise<WalletPasswordResult<null>>;
 }

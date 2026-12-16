@@ -41,7 +41,10 @@
 
 @layer components {
   .layout-root {
-    min-height: 100dvh;
+    min-height: calc(
+      100dvh - var(--classic-titlebar-height, 0px) -
+        var(--classic-notice-height, 0px)
+    );
     --layout-max: 82.75rem;
     --sidebar-width: 0px;
     --collapsed-width: 0px;
@@ -115,6 +118,7 @@
        larger viewport in that state, pushing bottom bars behind Safari's
        toolbar. svh always fits the visible area with chrome expanded. */
     --layout-viewport-height: 100svh;
+    scroll-padding-top: var(--classic-scroll-padding-top, 0px);
     --native-keyboard-inset-bottom: 0px;
     --native-keyboard-layout-transition-duration: 0ms;
     --native-keyboard-composer-bottom-padding: max(

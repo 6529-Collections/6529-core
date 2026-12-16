@@ -10809,7 +10809,7 @@
     {
       "id": "desktop.wallets",
       "kind": "workflow",
-      "title": "6529 Desktop Classic wallets creation import and connection",
+      "title": "Use or export saved wallets in 6529 Desktop Classic",
       "aliases": [
         "core wallets",
         "core wallet",
@@ -10833,14 +10833,13 @@
         "delete"
       ],
       "facts": [
-        "Open 6529 Desktop > Wallets for 6529 Desktop Classic wallets stored on this computer. These are separate from mobile App Wallets and from connecting an external wallet or sharing a website login session.",
-        "Create Wallet opens Create New Wallet: choose a name and password and select Create. 6529 Desktop Classic generates a wallet and stores its private key and recovery phrase encrypted with that password in the local database.",
-        "Import Wallet offers Mnemonic (the current form accepts 12 words) or Private Key. Enter it only in the trusted local app, Validate, check the resulting address, then Import Wallet with a name and password. Never send a phrase, key, or password to the help bot.",
-        "On macOS, choose Generate during setup, then Create & Save to Keychain or Import & Save to Keychain to keep the generated password masked and save it on this Mac. Choose Save it myself to reveal or copy the password and confirm your backup. For connected wallet signing, authenticate with macOS when the unlock dialog opens, then select Unlock once the saved password is filled. From Wallet settings on the wallet details page, choose Forget saved password to remove it.",
+        "Open 6529 Desktop Classic > Wallets to view the wallets saved on this computer.",
+        "Classic has retired wallet creation and import. To get started with 6529 Desktop, connect a browser wallet such as MetaMask or Rabby, or use a mobile wallet with WalletConnect. The empty Wallets page links to the 6529 Desktop download.",
+        "If the wallet password is saved in macOS Keychain, authenticate when Classic asks, then select Unlock. From Wallet settings on the wallet details page, choose Forget saved password to remove the Keychain entry.",
         "In 6529 Desktop Classic, use its wallet connector in the wallet connection flow to select a saved wallet and unlock it when prompted. Review signature/transaction requests before approving; an unlocked wallet and an authenticated 6529 session are distinct states.",
         "Wallet details include Save encrypted file for a keystore protected with a separate file password, plus password-protected controls to show the recovery phrase or private key. Keep the file and its password separately. Wallets imported from a private key have no recovery phrase. Never send the file, passwords, phrase, or key to the bot.",
         "Delete removes the saved local wallet record after confirmation; disconnect first if it is the currently connected wallet. It does not erase the Ethereum address or move on-chain funds. There is no documented bot/password-recovery service; the bot cannot decrypt or recover a forgotten wallet password.",
-        "When moving to 6529 Desktop, choose Export wallets from the Classic notice if you have local wallets. Remind me later hides the notice for three days. Use the desktop icon in the Classic title bar to reopen it at any time."
+        "Select View details on the Classic banner to open the retirement notice. Select Get 6529 Desktop to go to the download page or Export Wallets if you have wallets stored in Classic. Closing the notice leaves the banner visible. Remind me later hides the banner for three days and shows the yellow desktop button. Select that button to reopen the notice."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
@@ -10850,11 +10849,10 @@
       "source_refs": [
         "ops/docs/desktop/feature-wallets-ipfs-and-about.md",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/core-wallet/SeedWallets.tsx",
-        "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/core-wallet/SeedWalletImport.tsx",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/renderer/components/core/core-wallet/SeedWallet.tsx",
         "https://github.com/6529-Collections/6529-core/blob/5d8a06e5ea66835f09ec89db40d4db714759462b/electron-src/db/db.ts"
       ],
-      "brief_answer": "Open **6529 Desktop Classic > Wallets** to create or import a local wallet for signing. To export an existing wallet, open its details and choose **Save encrypted file**. Keep the file and its password separately. Never share your recovery phrase or private key here."
+      "brief_answer": "Open **6529 Desktop Classic > Wallets** to use or export an existing wallet. Open its details and choose **Save encrypted file** to export it. Keep the file and its password separately. To set up a wallet for 6529 Desktop, use a browser wallet or a mobile wallet with WalletConnect."
     },
     {
       "id": "desktop.validator-visibility",
@@ -10935,7 +10933,7 @@
         "Open the saved wallet details and use Save encrypted file to export a password-protected keystore, or use the recovery controls to show the phrase or private key. Store the keystore and its separate file password in different places. The recovery phrase is only available for wallets created or imported with a phrase. Never upload the file or send any password, key, or phrase to the bot.",
         "If you deny macOS Keychain access while 6529 Desktop opens your saved profiles, you can browse signed out. To restore the profiles, choose Restart to restore profiles and allow Keychain access when macOS asks.",
         "If you cannot unlock a wallet, verify that you selected the right saved wallet and are entering its wallet password. The bot cannot inspect the wallet, bypass encryption, reset its password, or recover missing secrets.",
-        "If you have an independent recovery phrase or private-key backup, the local Import Wallet flow can restore the corresponding address; validate the address before using it. Do not delete the only local copy while investigating a password problem."
+        "If you have a recovery phrase or private-key backup, import it into a wallet app you trust and verify the restored address. Keep the saved Classic wallet while you check the backup."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",
