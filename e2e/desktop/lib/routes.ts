@@ -19,6 +19,8 @@ export interface DynamicSamples {
   wave?: string;
   /** A seed wallet address the suite created itself. */
   seedWallet?: string;
+  /** A fixture that represents a previously imported wallet. */
+  importedSeedWallet?: string;
 }
 
 const PAGE_FILE = /^page\.(tsx|ts|jsx|js)$/;

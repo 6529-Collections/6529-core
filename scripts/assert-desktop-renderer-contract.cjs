@@ -2669,7 +2669,6 @@ assertContract(
 );
 for (const page of [
   "core-wallet/SeedWallets",
-  "core-wallet/SeedWalletImport",
   "app-info/AppInfo",
 ]) {
   const headingPath = `renderer/components/core/${page}.tsx`;

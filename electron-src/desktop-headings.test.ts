@@ -80,7 +80,6 @@ test("Desktop heading markup reuses FE Network tokens inside a narrowly scoped w
 
 for (const [file, title] of [
   ["core-wallet/SeedWallets", "6529 Desktop Classic Wallets"],
-  ["core-wallet/SeedWalletImport", "Import Seed Wallet"],
 ]) {
   test(`${file} keeps its title as one uniform Desktop page heading`, () => {
     const source = ts.createSourceFile(

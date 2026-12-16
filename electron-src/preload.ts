@@ -28,8 +28,6 @@ import type {
 // Listed as literals because a sandboxed preload cannot require other files.
 // preload-channels.test.ts keeps this list in step with the renderer.
 const GENERIC_IPC_CHANNELS: ReadonlySet<string> = new Set([
-  "addSeedWallet",
-  "importSeedWallet",
   "deleteSeedWallet",
   "getSeedWallets",
   "getSeedWallet",
@@ -49,7 +47,6 @@ ipcRenderer.on("local-ipfs-frame-failed", (_event, url: string) => {
 
 const walletPasswords: ElectronWalletPasswords = {
   isAvailable: () => ipcRenderer.invoke("wallet-passwords:is-available"),
-  generate: () => ipcRenderer.invoke("wallet-passwords:generate"),
   hasSavedPassword: (address) => ipcRenderer.invoke("wallet-passwords:has-saved", address),
   prepareUnlock: (address, attempt) => ipcRenderer.invoke("wallet-passwords:prepare-unlock", address, attempt),
   cancelUnlock: (attempt) => ipcRenderer.invoke("wallet-passwords:cancel-unlock", attempt),
@@ -71,8 +68,6 @@ const walletPasswords: ElectronWalletPasswords = {
     ipcRenderer.invoke("wallet-passwords:release-window-protection"),
   offerSave: (address, password) =>
     ipcRenderer.invoke("wallet-passwords:offer-save", address, password),
-  setupWithKeychain: (name, password, source) =>
-    ipcRenderer.invoke("wallet-passwords:setup-with-keychain", name, password, source),
   forget: (address) => ipcRenderer.invoke("wallet-passwords:forget", address),
 };
 contextBridge.exposeInMainWorld("walletPasswords", walletPasswords);
