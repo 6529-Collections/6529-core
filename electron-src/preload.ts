@@ -4,7 +4,6 @@ import type { DesktopProfileState } from "../shared/desktop-profile-state";
 import type { DesktopValidatorStatus } from "../shared/desktop-validator";
 import {
   LogLine,
-  ScheduledWorkerStatus,
   SeedWalletRequest,
 } from "../shared/types";
 import type {
@@ -34,17 +33,6 @@ const GENERIC_IPC_CHANNELS: ReadonlySet<string> = new Set([
   "deleteSeedWallet",
   "getSeedWallets",
   "getSeedWallet",
-  "addRpcProvider",
-  "setRpcProviderActive",
-  "deactivateRpcProvider",
-  "deleteRpcProvider",
-  "manualStartWorker",
-  "fullRefreshWorker",
-  "resetTransactionsToBlock",
-  "recalculateTransactionsOwners",
-  "reconcileTransactions",
-  "resetWorker",
-  "stopWorker",
 ]);
 
 function allowedChannel(channel: string): string {
@@ -158,8 +146,10 @@ export const api = {
       localIpfsFrameFailureListeners.delete(callback);
     };
   },
+  getLegacyStorage: () => ipcRenderer.invoke("legacy-storage:status"),
+  exportLegacyStorage: () => ipcRenderer.invoke("legacy-storage:export"),
+  clearLegacyStorage: () => ipcRenderer.invoke("legacy-storage:clear"),
   getMainWorker: () => ipcRenderer.invoke("get-main-worker"),
-  getScheduledWorkers: () => ipcRenderer.invoke("get-scheduled-workers"),
   getCrashReports: () => ipcRenderer.invoke("get-crash-reports"),
   onWalletConnection: (connectionData: any) => {
     ipcRenderer.on("wallet-connection", connectionData);
@@ -183,34 +173,6 @@ export const api = {
   offNotificationNavigate: (
     callback: (event: any, payload: NotificationNavigatePayload) => void
   ) => ipcRenderer.removeListener("notification-navigate", callback),
-  onWorkerUpdate: (
-    callback: (
-      namespace: string,
-      status: ScheduledWorkerStatus,
-      message: string,
-      action?: string,
-      statusPercentage?: number
-    ) => void
-  ) =>
-    ipcRenderer.on(
-      "worker-update",
-      (_event, namespace, status, message, action, statusPercentage) =>
-        callback(namespace, status, message, action, statusPercentage)
-    ),
-  offWorkerUpdate: (
-    callback: (
-      namespace: string,
-      status: ScheduledWorkerStatus,
-      message: string,
-      action?: string,
-      statusPercentage?: number
-    ) => void
-  ) =>
-    ipcRenderer.removeListener(
-      "worker-update",
-      (_event, namespace, status, message, action, statusPercentage) =>
-        callback(namespace, status, message, action, statusPercentage)
-    ),
   getLastLines: (
     filePath: string,
     numLines: number
@@ -376,52 +338,9 @@ export const seedConnector: SeedConnectorBridge = {
 
 contextBridge.exposeInMainWorld("seedConnector", seedConnector);
 
-export const localDb = {
-  getTdhInfo: () => ipcRenderer.invoke("get-tdh-info"),
-  getTdhInfoForKey: (key: string) =>
-    ipcRenderer.invoke("get-tdh-info-for-key", key),
-  getTransactions: (
-    startDate?: number,
-    endDate?: number,
-    page?: number,
-    limit?: number,
-    contractAddress?: string,
-    transactionHash?: string,
-    sortDirection?: string
-  ) =>
-    ipcRenderer.invoke("get-transactions", {
-      startDate,
-      endDate,
-      page,
-      limit,
-      contractAddress,
-      transactionHash,
-      sortDirection,
-    }),
-  getNfts: (
-    page?: number,
-    limit?: number,
-    contractAddress?: string,
-    search?: string,
-    season?: number,
-    sortDirection?: string
-  ) =>
-    ipcRenderer.invoke("get-nfts", {
-      page,
-      limit,
-      contractAddress,
-      search,
-      season,
-      sortDirection,
-    }),
-};
-
-contextBridge.exposeInMainWorld("localDb", localDb);
-
 export type ElectronAPI = typeof api;
 export type ElectronNativeAuth = typeof nativeAuth;
 export type ElectronStore = typeof store;
 export type ElectronUpdater = typeof updater;
 export type ElectronSeedConnector = typeof seedConnector;
 export type ElectronNotifications = typeof notifications;
-export type ElectronLocalDB = typeof localDb;

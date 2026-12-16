@@ -17,14 +17,19 @@ Classic links after upgrading. The `core6529://` scheme belongs to the new
 6529 Desktop app. For browser Connect Device on staging, use a Classic
 Staging build configured for the test backend.
 
-## NFTDelegation snapshot
+## Legacy indexing data
 
-Classic automatically imports its bundled Ethereum delegation and consolidation
-snapshot when the local index needs it. In **ETH Transactions → App Workers**,
-expand **NFTDelegation snapshot** below **NFTs** to see logs or retry a
-failed import. The collapsed row shows the import status and the freeze block
-once ready. TDH fetches its own finalized 6529 Chain snapshot during calculation.
-[Snapshot and TDH details](ops/docs/native-four-wallet-consolidation.md#nftdelegation-snapshot)
+Classic has retired local Ethereum indexing and TDH calculation. The old
+**ETH Transactions** and **TDH Calculation** pages now open **About**.
+Classic displays profile TDH from 6529.io. For independent daily TDH
+verification, open the standalone **6529 Validator** from **Local Services**.
+
+Upgrades retain old indexing data until you choose to clear it.
+Open **About → Legacy Data** to **Export** an optional SQLite archive or
+select **Clear data** to reclaim disk space. Cleanup preserves wallets,
+profiles, and local services. Fresh installs have no old index to clear.
+See the [Legacy Data guide](renderer/ops/docs/desktop/flow-getting-started.md#legacy-indexing-data)
+for export, cleanup, and full database backup instructions.
 
 ## Native notification previews
 
@@ -361,9 +366,9 @@ It defaults to on and is saved in the current user-data profile. Changes take
 effect only after fully quitting and reopening the app, not after refreshing
 the renderer or closing a window while the app remains in the background.
 The compact panel keeps a stable status/action row when the preference changes.
-**Restart now** directly restarts the same app/profile after stopping workers
-and IPFS; it does not show the Quit/Run in Background chooser. Saving alone
-never restarts the app. More details expands the explanation. When IPFS is off, the
+**Restart now** restarts the app with the same profile. It gives active
+Legacy Data operations and IPFS shutdown time to finish before relaunching.
+Saving alone never restarts the app. More details expands the explanation. When IPFS is off, the
 My IPFS menu item shows an Off badge and links directly to this setting.
 
 When disabled, the app does not initialize, migrate, configure, attach to or

@@ -1,4 +1,10 @@
-# Desktop Classic TDH Sync and Recovery
+# Legacy Desktop Classic TDH sync and recovery
+
+> Classic retired these pages and workers. This guide applies to older builds
+> that still show ETH Transactions and TDH Calculation. Current Classic uses
+> [About → Legacy Data](flow-getting-started.md#legacy-indexing-data) for the old
+> index and [6529 Validator](https://6529.io/validator) for independent daily
+> verification.
 
 Parent: [Desktop index](README.md)
 
@@ -36,9 +42,14 @@ More disruptive transaction recovery is Transactions > Advanced Options > Reset 
 
 For a persistent failure, share app version and OS from 6529 Desktop > About, the two Last Block values, failing worker/status, and a redacted error or transaction hash. The bot cannot inspect the device; never share wallet secrets or credential-bearing RPC URLs.
 
-## Delegation upgrade replay
+## Delegation import and legacy replay
 
-In 6529 Desktop Classic builds with the native four-wallet index upgrade,
+If ETH Transactions shows **NFTDelegation snapshot**, expect it to finish at
+**Frozen at block 26,517,182**. If the bundled import fails, open **Logs** on
+the row and use **Retry import**. The archive-RPC steps below apply to earlier
+builds with the replay-based upgrade.
+
+In Classic builds with the replay-based four-wallet index upgrade,
 `Waiting for native delegation timestamp/scope replay to complete` means
 NFTDelegation must finish its automatic replay before TDH can run. Let an
 active replay finish rather than starting transaction reconciliation or resets.

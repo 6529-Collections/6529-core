@@ -29,30 +29,17 @@ import open, { apps } from "open";
 import { platform } from "os";
 import { Tail } from "tail";
 import {
-  ADD_RPC_PROVIDER,
   ADD_SEED_WALLET,
-  DEACTIVATE_RPC_PROVIDER,
-  DELETE_RPC_PROVIDER,
   DELETE_SEED_WALLET,
-  FULL_REFRESH_WORKER,
   GET_SEED_WALLET,
   GET_SEED_WALLETS,
   IMPORT_SEED_WALLET,
-  MANUAL_START_WORKER,
-  RECALCULATE_TRANSACTIONS_OWNERS,
-  RECONCILE_TRANSACTIONS,
-  RESET_TRANSACTIONS_TO_BLOCK,
-  RESET_WORKER,
-  SET_RPC_PROVIDER_ACTIVE,
-  STOP_WORKER,
 } from "../electron-constants";
 import { CORE_TITLEBAR_HEIGHT_PX } from "../shared/desktop-titlebar";
-import {
-  ScheduledWorkerStatus,
-  TRANSACTIONS_START_BLOCK,
-} from "../shared/types";
 import { decryptData } from "../shared/encrypt";
 import { WalletKeychain, type MacWalletKeychainNative } from "./wallet-keychain";
+import { runLegacyStorage } from "./legacy-storage-runner";
+import databasePath from "./utils/databasePath";
 import { SeedWalletSession } from "./seed-wallet-session";
 import type { SeedWalletImport, WalletPasswordResult } from "../shared/wallet-passwords";
 import { SEED_WALLET_CONNECTION_STORE } from "../renderer/wagmiConfig/seedWalletConnectionState";
@@ -62,30 +49,15 @@ import {
   serializeNativeAuthResult,
 } from "../shared/native-auth-result";
 import {
-  addRpcProvider,
   addSeedWallet,
-  deactivateRpcProvider,
-  deleteRpcProvider,
   deleteSeedWallet,
-  getDb,
-  getRpcProviders,
   getSeedWallet,
   getSeedWallets,
   importSeedWallet,
   initDb,
   insertSeedWallet,
   prepareSeedWallet,
-  setRpcProviderActive,
 } from "./db/db";
-import { runCoreMigrations } from "./db/db.migrations";
-import { RPCProvider } from "./db/entities/IRpcProvider";
-import { TransactionBlock } from "./db/entities/ITransaction";
-import { getChainTdhSource } from "./scheduled-tasks/workers/tdh-worker/chain-wallet-groups";
-import type { ConsolidationSettingsRequest } from "./scheduled-tasks/workers/tdh-worker/consolidation-policy";
-import {
-  getTdhRunIncomplete,
-  getTransactionReconciliationState,
-} from "./scheduled-tasks/workers/transactions-worker/transactions-worker.db";
 import {
   getDesktopValidatorStatus,
   isDesktopValidatorInstalled,
@@ -100,13 +72,6 @@ import {
 } from "./ipfs/ipfs-preferences";
 import { menuTemplate } from "./menu";
 import { sanitizeNativeSessionResponse } from "./native-auth-session";
-import {
-  ResettableScheduledWorker,
-  ScheduledWorker,
-  setScheduledTasksDir,
-  TransactionsScheduledWorker,
-} from "./scheduled-tasks/scheduled-worker";
-import { startSchedulers, stopSchedulers } from "./scheduled-tasks/scheduler";
 import { getValue, initStore, removeValue, setValue } from "./store";
 import {
   checkForUpdates,
@@ -128,7 +93,6 @@ import {
   getBackendTarget,
   getEnvironment,
   getInfo,
-  getLogDirectory,
   getMainLogsPath,
   getScheme,
 } from "./utils/info";
@@ -172,18 +136,12 @@ crashReporter.start({
   uploadToServer: false,
 });
 
-// Worker scripts sit beside this file's folder in both the compiled and the
-// bundled main process.
-setScheduledTasksDir(path.join(__dirname, "scheduled-tasks"));
-
 let mainWindow: BrowserWindow | null = null;
 let myIpfsWindow: BrowserWindow | null = null;
 const pendingIpfsWindowLoads = new WeakMap<BrowserWindow, { url: string }>();
 let closeConfirmationPromise: Promise<void> | null = null;
 let isMainWindowCloseAuthorized = false;
 let quitApplicationPromise: Promise<void> | null = null;
-let scheduledWorkers: ScheduledWorker[] = [];
-let rpcProviders: RPCProvider[] = [];
 const logWindowsMap = new Map<string, BrowserWindow>();
 let splash: BrowserWindow | null = null;
 
@@ -1557,7 +1515,7 @@ function trayIconPath(): string {
 let coreReady: Promise<void> | null = null;
 
 /**
- * The database, its migrations and the process error handlers: once per run.
+ * The wallet database and process error handlers: once per run.
  * Reopening the window from background mode must not open a second database
  * connection or register the IPC handlers again.
  */
@@ -1565,9 +1523,6 @@ function initCoreOnce(): Promise<void> {
   coreReady ??= (async () => {
     updateSplashMessage("Initializing Database");
     await initDb();
-
-    updateSplashMessage("Running Database Migrations");
-    await runCoreMigrations(getDb());
 
     process.on("uncaughtException", (error) => {
       Logger.error("Uncaught Exception:", error);
@@ -1579,10 +1534,6 @@ function initCoreOnce(): Promise<void> {
   })();
   return coreReady;
 }
-
-// The background jobs start with the first window and keep running while the
-// app is in the background; reopening the window does not restart them.
-let scheduledTasksStarted = false;
 
 let windowCreation: Promise<void> | null = null;
 
@@ -1675,7 +1626,7 @@ async function openMainWindow() {
   let painted = false;
   let profilesReady = false;
   let revealed = false;
-  const revealMainWindow = async () => {
+  const revealMainWindow = () => {
     if (!painted || !profilesReady || revealed || openingWindow.isDestroyed()) {
       return;
     }
@@ -1693,17 +1644,6 @@ async function openMainWindow() {
     // Reopened from background mode: the window is visible, so the tray
     // icon can go. It stays while the window loads, in case loading stalls.
     hideBackgroundTray();
-    if (scheduledTasksStarted) {
-      return;
-    }
-    scheduledTasksStarted = true;
-    try {
-      await createScheduledTasks();
-    } catch (error) {
-      // Let the next window (reopened from background mode) try again.
-      scheduledTasksStarted = false;
-      Logger.error("Could not initialize scheduled tasks", error);
-    }
   };
   openingWindow.once("ready-to-show", () => {
     painted = true;
@@ -1818,51 +1758,6 @@ function initListeners(mw: BrowserWindow, rendererOrigin: string) {
       // user behind a splash. Aborted/subframe loads are not startup failure.
       if (isMainFrame && errorCode !== -3) profileReadinessCallbacks.get(mw)?.();
     },
-  );
-}
-
-async function createScheduledTasks() {
-  await stopSchedulers(scheduledWorkers);
-  rpcProviders = await getRpcProviders();
-  const rpcProvider = rpcProviders.find((provider) => provider.active);
-  const [pendingTransactionReconciliation, incompleteTdhRun] =
-    await Promise.all([
-      getTransactionReconciliationState(getDb().manager),
-      getTdhRunIncomplete(getDb().manager),
-    ]);
-  let consolidationSettingsRequest: ConsolidationSettingsRequest | undefined;
-  try {
-    const config = getPublicRuntimeConfig();
-    const backendRequest = {
-      url: `${getApiEndpoint(config)}/api/settings`,
-      headers: getStagingApiHeaders(config),
-    };
-    // Preserve the backend request so the worker can report chain config errors.
-    try {
-      consolidationSettingsRequest = {
-        ...backendRequest,
-        chain: getChainTdhSource(config),
-      };
-    } catch (error) {
-      const chainConfigurationError =
-        error instanceof Error
-          ? error.message
-          : "Invalid 6529 chain TDH settings";
-      Logger.error(`TDH chain configuration: ${chainConfigurationError}`);
-      consolidationSettingsRequest = { ...backendRequest, chainConfigurationError };
-    }
-  } catch {
-    Logger.error(
-      "Consolidation settings request is unavailable; TDH will wait for backend configuration",
-    );
-  }
-  scheduledWorkers = startSchedulers(
-    rpcProvider?.url ?? null,
-    getLogDirectory(),
-    postWorkerUpdate,
-    pendingTransactionReconciliation,
-    incompleteTdhRun,
-    consolidationSettingsRequest,
   );
 }
 
@@ -2182,16 +2077,16 @@ async function quitApplication(): Promise<void> {
 
   destroyMainWindow();
   try {
-    const [schedulersResult, ipfsResult] = await Promise.allSettled([
-      runShutdownStepWithTimeout("Stopping scheduled workers", () =>
-        stopSchedulers(scheduledWorkers),
-      ),
+    const [storageResult, ipfsResult] = await Promise.allSettled([
+      runShutdownStepWithTimeout("Finishing local storage maintenance", async () => {
+        await legacyStorageOperation;
+      }),
       runShutdownStepWithTimeout("Stopping IPFS", () => IPFS_SERVER.shutdown()),
     ]);
-    if (schedulersResult.status === "rejected") {
+    if (storageResult.status === "rejected") {
       Logger.error(
-        "Failed to stop schedulers while quitting",
-        schedulersResult.reason,
+        "Local storage maintenance did not finish before quit",
+        storageResult.reason,
       );
     }
     if (ipfsResult.status === "rejected") {
@@ -2242,25 +2137,6 @@ function updateNavigationState() {
     canGoForward: mainWindow?.webContents.navigationHistory.canGoForward(),
   };
   mainWindow?.webContents.send("nav-state-change", navState);
-}
-
-function postWorkerUpdate(
-  namespace: string,
-  status: ScheduledWorkerStatus,
-  message: string,
-  action?: string,
-  statusPercentage?: number,
-) {
-  if (!mainWindow?.isDestroyed()) {
-    mainWindow?.webContents?.send(
-      "worker-update",
-      namespace,
-      status,
-      message,
-      action,
-      statusPercentage,
-    );
-  }
 }
 
 ipcMain.on("nav-back", () => {
@@ -2350,6 +2226,70 @@ ipcMain.handle("restart-for-local-ipfs", (event) => {
   return requestApplicationQuit({ restart: true });
 });
 
+let legacyStorageOperation: Promise<unknown> | null = null;
+
+async function withLegacyStorageDialog<T>(
+  event: IpcMainInvokeEvent,
+  operation: (owner: BrowserWindow) => Promise<T>,
+): Promise<T> {
+  const owner = mainWindow;
+  if (!owner || !isMainRenderer(event)) {
+    throw new Error("Local storage controls are only available in the main window");
+  }
+  if (legacyStorageOperation || quitApplicationPromise) {
+    throw new Error("A desktop operation is already in progress");
+  }
+  const pending = operation(owner);
+  legacyStorageOperation = pending;
+  try {
+    return await pending;
+  } finally {
+    legacyStorageOperation = null;
+  }
+}
+
+ipcMain.handle("legacy-storage:status", async (event) => {
+  if (!isMainRenderer(event)) {
+    throw new Error("Local storage controls are only available in the main window");
+  }
+  await legacyStorageOperation?.catch(() => undefined);
+  return runLegacyStorage(databasePath, { action: "status" });
+});
+
+ipcMain.handle("legacy-storage:export", (event) =>
+  withLegacyStorageDialog(event, async (owner) => {
+    const { canceled, filePath } = await dialog.showSaveDialog(owner, {
+      title: "Export legacy indexing data to a new file",
+      defaultPath: "6529-classic-legacy.sqlite",
+      filters: [{ name: "SQLite database", extensions: ["sqlite"] }],
+    });
+    if (canceled || !filePath || owner.isDestroyed() || quitApplicationPromise) return null;
+    return runLegacyStorage(databasePath, { action: "export", destination: filePath });
+  }),
+);
+
+ipcMain.handle("legacy-storage:clear", (event) =>
+  withLegacyStorageDialog(event, async (owner) => {
+    const { hasLegacyData, compactionPending } = await runLegacyStorage(databasePath, { action: "status" });
+    if (owner.isDestroyed() || quitApplicationPromise) return null;
+    if (!hasLegacyData) {
+      return compactionPending ? runLegacyStorage(databasePath, { action: "clear" }) : null;
+    }
+
+    const { response } = await dialog.showMessageBox(owner, {
+      type: "warning",
+      title: "Clear legacy indexing data",
+      message: "Permanently clear legacy indexing data?",
+      detail: "This removes the old transaction, NFT, delegation and TDH data and their indexing settings. Your wallets and local services are kept.",
+      buttons: ["Cancel", "Clear legacy data"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (response !== 1 || owner.isDestroyed() || quitApplicationPromise) return null;
+    return runLegacyStorage(databasePath, { action: "clear" });
+  }),
+);
+
 ipcMain.handle("get-main-worker", () => {
   const mainTask = {
     namespace: "6529 Desktop",
@@ -2360,27 +2300,6 @@ ipcMain.handle("get-main-worker", () => {
   return {
     homeDir: getHomeDir(),
     mainTask,
-  };
-});
-
-ipcMain.handle("get-scheduled-workers", () => {
-  const tasks: any[] = [];
-  scheduledWorkers.forEach((worker) => {
-    const task: any = {
-      namespace: worker.getNamespace(),
-      display: worker.getDisplay(),
-      logFile: worker.getLogFilePath(),
-      cronExpression: worker.getCronExpression(),
-      status: worker.getStatus(),
-      description: worker.getDescription(),
-      resetable: worker instanceof ResettableScheduledWorker,
-    };
-    tasks.push(task);
-  });
-  return {
-    homeDir: getHomeDir(),
-    rpcProviders,
-    tasks,
   };
 });
 
@@ -2878,208 +2797,6 @@ ipcMain.handle("seed-connector-disconnect", (event) => {
   walletSavePrompt?.abort();
   seedWalletSession.lock();
   event.sender.send("seed-connector-disconnect");
-});
-
-ipcMain.on(ADD_RPC_PROVIDER, (event, args: [string, string]) => {
-  const [name, url] = args;
-  Logger.info(`Adding RPC provider: ${name}-${url}`);
-  addRpcProvider(name, url)
-    .then(async (id) => {
-      Logger.info(`RPC provider added: ${id}`);
-      rpcProviders = await getRpcProviders();
-      event.returnValue = {
-        error: false,
-        data: id,
-      };
-    })
-    .catch((error) => {
-      Logger.error(`Error adding RPC provider: ${error}`);
-      event.returnValue = {
-        error: true,
-        data: error,
-      };
-    });
-});
-
-ipcMain.on(SET_RPC_PROVIDER_ACTIVE, async (event, id: number) => {
-  setRpcProviderActive(id)
-    .then(async () => {
-      await createScheduledTasks();
-      event.returnValue = {
-        error: false,
-      };
-    })
-    .catch((error) => {
-      event.returnValue = {
-        error: true,
-        data: error,
-      };
-    });
-});
-
-ipcMain.on(DEACTIVATE_RPC_PROVIDER, (event, id: number) => {
-  deactivateRpcProvider(id)
-    .then(async () => {
-      await createScheduledTasks();
-      event.returnValue = { error: false };
-    })
-    .catch((error) => {
-      event.returnValue = { error: true, data: error };
-    });
-});
-
-ipcMain.on(DELETE_RPC_PROVIDER, (event, id: number) => {
-  deleteRpcProvider(id)
-    .then(async () => {
-      rpcProviders = await getRpcProviders();
-      event.returnValue = { error: false };
-    })
-    .catch((error) => {
-      event.returnValue = { error: true, data: error };
-    });
-});
-
-ipcMain.on(MANUAL_START_WORKER, (event, args: [string]) => {
-  const [namespace] = args;
-  const worker = scheduledWorkers.find(
-    (worker) => worker.getNamespace() === namespace,
-  );
-  if (worker) {
-    const data = worker.manualStart();
-    event.returnValue = { error: !data.status, data: data.message };
-  } else {
-    event.returnValue = { error: true, data: "Worker not found" };
-  }
-});
-
-ipcMain.handle(FULL_REFRESH_WORKER, async (_event, args: [string]) => {
-  const [namespace] = args;
-  Logger.info(`[${namespace}] Full refresh worker`);
-  const worker = scheduledWorkers.find(
-    (worker) =>
-      worker instanceof ResettableScheduledWorker &&
-      worker.getNamespace() === namespace,
-  ) as ResettableScheduledWorker | undefined;
-  if (!worker) {
-    return {
-      error: true,
-      data: "Worker not found",
-    };
-  }
-
-  const data = await worker.fullRefresh();
-  return { error: !data.status, data: data.message };
-});
-
-ipcMain.on(RESET_TRANSACTIONS_TO_BLOCK, (event, args: [string, number]) => {
-  const [namespace, blockNo] = args;
-  Logger.info(`[${namespace}] Reset to block: ${blockNo}`);
-  const transactionsWorker = scheduledWorkers.find(
-    (worker) =>
-      worker instanceof TransactionsScheduledWorker &&
-      worker.getNamespace() === namespace,
-  ) as TransactionsScheduledWorker | undefined;
-  if (!transactionsWorker) {
-    event.returnValue = {
-      error: true,
-      data: "Transactions worker not found",
-    };
-  } else {
-    transactionsWorker.resetToBlock(blockNo).then((data) => {
-      event.returnValue = { error: !data.status, data: data.message };
-    });
-  }
-});
-
-ipcMain.on(RECALCULATE_TRANSACTIONS_OWNERS, (event) => {
-  Logger.info(`Recalculating owners`);
-  const transactionsWorker = scheduledWorkers.find(
-    (worker) => worker instanceof TransactionsScheduledWorker,
-  );
-  if (!transactionsWorker) {
-    event.returnValue = { error: true, data: "Transactions worker not found" };
-  } else {
-    transactionsWorker.recalculateTransactionsOwners().then((data) => {
-      event.returnValue = { error: !data.status, data: data.message };
-    });
-  }
-});
-
-ipcMain.handle(RECONCILE_TRANSACTIONS, async (_event, args: [number]) => {
-  const [fromBlock] = args;
-  Logger.info(`Reconciling transactions from block ${fromBlock}`);
-  if (!Number.isInteger(fromBlock) || fromBlock < TRANSACTIONS_START_BLOCK) {
-    return {
-      error: true,
-      data: `Reconciliation block must be an integer at or above ${TRANSACTIONS_START_BLOCK}`,
-    };
-  }
-  const transactionBlock = await getDb()
-    .getRepository(TransactionBlock)
-    .findOne({ where: { id: 1 } });
-  if (!transactionBlock) {
-    return {
-      error: true,
-      data: "Transactions must be synced before reconciliation",
-    };
-  }
-  if (fromBlock > transactionBlock.block) {
-    return {
-      error: true,
-      data: `Reconciliation block cannot exceed the local transaction block ${transactionBlock.block}`,
-    };
-  }
-  const transactionsWorker = scheduledWorkers.find(
-    (worker) => worker instanceof TransactionsScheduledWorker,
-  ) as TransactionsScheduledWorker | undefined;
-  if (!transactionsWorker) {
-    return { error: true, data: "Transactions worker not found" };
-  }
-
-  const data = await transactionsWorker.reconcileTransactions(
-    fromBlock,
-    transactionBlock.block,
-  );
-  return { error: !data.status, data: data.message };
-});
-
-ipcMain.on(RESET_WORKER, (event, args: [string]) => {
-  const [namespace] = args;
-  Logger.info(`[${namespace}] Reset worker`);
-  const worker = scheduledWorkers.find(
-    (worker) =>
-      worker instanceof ResettableScheduledWorker &&
-      worker.getNamespace() === namespace,
-  ) as ResettableScheduledWorker | undefined;
-  if (!worker) {
-    event.returnValue = {
-      error: true,
-      data: "Worker not found",
-    };
-  } else {
-    worker.reset().then((data) => {
-      event.returnValue = { error: !data.status, data: data.message };
-    });
-  }
-});
-
-ipcMain.on(STOP_WORKER, (event, args: [string]) => {
-  const [namespace] = args;
-  Logger.info(`[${namespace}] Stop worker`);
-  const worker = scheduledWorkers.find(
-    (worker) =>
-      worker instanceof ScheduledWorker && worker.getNamespace() === namespace,
-  ) as ScheduledWorker | undefined;
-  if (!worker) {
-    event.returnValue = {
-      error: true,
-      data: "Worker not found",
-    };
-  } else {
-    worker.manualStop().then((data) => {
-      event.returnValue = { error: !data.status, data: data.message };
-    });
-  }
 });
 
 ipcMain.handle(

@@ -25,9 +25,6 @@ const CORE_SCHEMES = classicDesktop.schemes;
 const CORE_SCHEME_VALUES = Object.values(CORE_SCHEMES);
 const PUBLIC_RUNTIME_ENV_OVERRIDES = [
   "GIPHY_API_KEY",
-  "CORE_TDH_6529_CHAIN_ENABLED",
-  "CORE_TDH_6529_CHAIN_URL",
-  "CORE_TDH_6529_CHAIN_NETWORK",
 ] as const;
 
 type BackendTarget = "live" | "test";

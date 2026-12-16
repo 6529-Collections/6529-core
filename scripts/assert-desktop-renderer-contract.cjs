@@ -584,16 +584,13 @@ function hasBoundedShutdownSequence(node) {
           element.expression.text === "runShutdownStepWithTimeout" &&
           element.arguments[1] !== undefined,
       );
-      const schedulerShutdown = timeoutWrappedOperations.find((operation) =>
+      const storageShutdown = timeoutWrappedOperations.find((operation) =>
         findDescendant(
           operation.arguments[1],
           (child) =>
-            ts.isCallExpression(child) &&
+            ts.isAwaitExpression(child) &&
             ts.isIdentifier(child.expression) &&
-            child.expression.text === "stopSchedulers" &&
-            child.arguments.length === 1 &&
-            ts.isIdentifier(child.arguments[0]) &&
-            child.arguments[0].text === "scheduledWorkers",
+            child.expression.text === "legacyStorageOperation",
         ),
       );
       const ipfsShutdown = timeoutWrappedOperations.find((operation) =>
@@ -608,9 +605,9 @@ function hasBoundedShutdownSequence(node) {
       );
 
       return (
-        schedulerShutdown !== undefined &&
+        storageShutdown !== undefined &&
         ipfsShutdown !== undefined &&
-        schedulerShutdown !== ipfsShutdown &&
+        storageShutdown !== ipfsShutdown &&
         quitsInFinally
       );
     }),
@@ -1092,7 +1089,7 @@ const quitApplication = findFunction(mainSource, "quitApplication");
 assertContract(
   quitApplication && hasBoundedShutdownSequence(quitApplication),
   mainPath,
-  "app shutdown must await timeout-wrapped scheduler and IPFS cleanup before quitting",
+  "app shutdown must await timeout-wrapped local storage and IPFS cleanup before quitting",
 );
 for (const channel of ipcChannels) {
   assertContract(
@@ -2188,44 +2185,6 @@ assertContract(
   "Electron-tested Core wallet state must remain dependency-light and must not import viem or ox source",
 );
 
-const rpcProviderModalPath =
-  "renderer/components/core/eth-scanner/RpcProviderModal.tsx";
-const rpcProviderModal = parseSource(rpcProviderModalPath);
-const addRpcProviderModal = findFunction(
-  rpcProviderModal,
-  "AddRpcProviderModal",
-);
-assertContract(
-  addRpcProviderModal &&
-    allJsxElementsUseIdentifier(
-      addRpcProviderModal,
-      "ConfirmModalShell",
-      "overlayClassName",
-      "NON_WALLET_MODAL_OVERLAY_CLASS",
-    ),
-  rpcProviderModalPath,
-  "RPC provider dialogs must remain below authentication and wallet prompts",
-);
-
-const workersPath = "renderer/components/core/eth-scanner/Workers.tsx";
-const workers = parseSource(workersPath);
-assertContract(
-  allJsxElementsUseIdentifier(
-    workers,
-    "Confirm",
-    "overlayClassName",
-    "NON_WALLET_MODAL_OVERLAY_CLASS",
-  ) &&
-    allJsxElementsUseIdentifier(
-      workers,
-      "ConfirmModalShell",
-      "overlayClassName",
-      "NON_WALLET_MODAL_OVERLAY_CLASS",
-    ),
-  workersPath,
-  "worker administration dialogs must remain below authentication and wallet prompts",
-);
-
 const routeFeaturesPath =
   "renderer/components/providers/app-route-provider-features.ts";
 const routeFeatures = parseSource(routeFeaturesPath);
@@ -2711,8 +2670,6 @@ assertContract(
 for (const page of [
   "core-wallet/SeedWallets",
   "core-wallet/SeedWalletImport",
-  "eth-scanner/ETHScanner",
-  "tdh-calculation/TDHCalculation",
   "app-info/AppInfo",
 ]) {
   const headingPath = `renderer/components/core/${page}.tsx`;
@@ -2748,9 +2705,30 @@ assertContract(
   desktopIpfsItemPath,
   "deliberately disabled IPFS must retain an actionable Off menu entry leading to its setting",
 );
+const classicAboutPath = "renderer/components/core/app-info/AppInfo.tsx";
+assertContract(
+  parseSource(classicAboutPath).text.includes("<LocalStorageSettings"),
+  classicAboutPath,
+  "Classic About must expose legacy storage management after upgrading",
+);
+for (const route of ["eth-transactions", "tdh-calculation"]) {
+  const page = `renderer/app/core/${route}/page.tsx`;
+  assertContract(
+    parseSource(page).text.includes('redirect("/core/core-info")'),
+    page,
+    "Retired Classic indexing routes must redirect to About",
+  );
+}
 const desktopSectionsPath = "renderer/hooks/useSidebarSections.ts";
 const desktopSections = parseSource(desktopSectionsPath);
 const desktopSection = findFunction(desktopSections, "getDesktopSection");
+assertContract(
+  desktopSection &&
+    !/\/core\/(eth-transactions|tdh-calculation)/.test(desktopSection.getText(desktopSections)),
+  desktopSectionsPath,
+  "The Classic menu must omit retired indexing and TDH pages",
+);
+
 assertContract(
   desktopSection?.getText(desktopSections).includes('id: "desktop-ipfs"'),
   desktopSectionsPath,

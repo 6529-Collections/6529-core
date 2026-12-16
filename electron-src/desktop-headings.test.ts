@@ -54,7 +54,7 @@ test("Desktop heading markup reuses FE Network tokens inside a narrowly scoped w
     ["DesktopPageHeading", "h1", "NETWORK_PAGE_TITLE_CLASSES"],
   ]) {
     const wrapper = module.exports[component]({
-      children: "ETH Transactions",
+      children: "About",
       id: "heading",
     });
     assert.equal(wrapper.type, "div");
@@ -64,7 +64,7 @@ test("Desktop heading markup reuses FE Network tokens inside a narrowly scoped w
     assert.equal(heading.props.id, "heading");
     assert.equal(
       heading.props.children,
-      "ETH Transactions",
+      "About",
       "no muted prefix wrappers",
     );
     assert.equal(heading.props.className, network.exports[token]);
@@ -79,8 +79,6 @@ test("Desktop heading markup reuses FE Network tokens inside a narrowly scoped w
 });
 
 for (const [file, title] of [
-  ["eth-scanner/ETHScanner", "ETH Transactions"],
-  ["tdh-calculation/TDHCalculation", "TDH Calculation"],
   ["core-wallet/SeedWallets", "6529 Desktop Classic Wallets"],
   ["core-wallet/SeedWalletImport", "Import Seed Wallet"],
 ]) {

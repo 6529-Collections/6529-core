@@ -16,7 +16,6 @@ import UserStatsRow, {
   UserStatsRowSize,
 } from "../../utils/stats/UserStatsRow";
 import UserPageFollowersModal from "../../followers/UserPageFollowersModal";
-import UserPageHeaderStatsTDHConsensus from "./UserPageHeaderStatsTDHConsensus";
 import UserPageFollowing from "../../following/UserPageFollowing";
 import { isIdentityPageXtdhHidden } from "@/lib/identity-page/switches";
 import { useHasHydrated } from "@/hooks/useHasHydrated";
@@ -148,9 +147,6 @@ export default function UserPageHeaderStats({
         isOpen={isFollowersModalOpen}
         onClose={() => setIsFollowersModalOpen(false)}
       />
-      <div className="tw-my-4">
-        <UserPageHeaderStatsTDHConsensus profile={profile} />
-      </div>
     </div>
   );
 }
