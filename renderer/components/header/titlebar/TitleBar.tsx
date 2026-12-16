@@ -30,7 +30,10 @@ import TooltipButton from "./TooltipButton";
 import DesktopValidatorStatus from "./DesktopValidatorStatus";
 import {
   CLASSIC_RETIREMENT_BUTTON_ID,
+  getClassicRetirementNotice,
+  getServerClassicRetirementNotice,
   openClassicRetirementNotice,
+  subscribeClassicRetirementNotice,
 } from "@/components/core/classic-retirement/classicRetirementNoticeState";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t } from "@/i18n/messages";
@@ -88,6 +91,11 @@ export default function TitleBar() {
   const { isOpen, open, close } = useSearch();
   const { globalRefresh, refreshKey } = useGlobalRefresh();
   const { invalidateAll } = useContext(ReactQueryWrapperContext);
+  const retirementNotice = useSyncExternalStore(
+    subscribeClassicRetirementNotice,
+    getClassicRetirementNotice,
+    getServerClassicRetirementNotice
+  );
   const isContentRefreshingRef = useRef(false);
 
   const prevPathnameRef = useRef(pathname);
@@ -469,13 +477,15 @@ export default function TitleBar() {
             </div>
           )}
         </div>
-        <TooltipButton
-          id={CLASSIC_RETIREMENT_BUTTON_ID}
-          buttonStyles={`${styles["button"]} ${styles["retirement"]}`}
-          onClick={() => openClassicRetirementNotice(true)}
-          icon={faDesktop}
-          content={t(locale, "desktop.classicRetirement.titlebarButtonLabel")}
-        />
+        {!retirementNotice.open && (
+          <TooltipButton
+            id={CLASSIC_RETIREMENT_BUTTON_ID}
+            buttonStyles={`${styles["button"]} ${styles["retirement"]}`}
+            onClick={() => openClassicRetirementNotice(true)}
+            icon={faDesktop}
+            content={t(locale, "desktop.classicRetirement.titlebarButtonLabel")}
+          />
+        )}
         {showScrollTop && (
           <TooltipButton
             buttonStyles={`${styles["button"]} ${

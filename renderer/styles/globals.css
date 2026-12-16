@@ -41,7 +41,10 @@
 
 @layer components {
   .layout-root {
-    min-height: 100dvh;
+    min-height: calc(
+      100dvh - var(--classic-titlebar-height, 0px) -
+        var(--classic-notice-height, 0px)
+    );
     --layout-max: 82.75rem;
     --sidebar-width: 0px;
     --collapsed-width: 0px;

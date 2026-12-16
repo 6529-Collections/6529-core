@@ -223,11 +223,13 @@ foreign navigation targets fall back to Notifications.
 6529 Desktop replaces Classic (6529 decision D256). The last Classic update
 says so in a notice and lets seed-wallet users take their keys out.
 
-- **Notice.** The card links to https://6529.io/desktop and marks this as the
+- **Notice.** The banner links to https://6529.io/desktop and marks this as the
   last planned update. Sign in with the same wallet to keep your identity,
   waves and drops. Classic's seed wallets, local IPFS files, pins and any
-  legacy indexing data stay on this computer. **Remind me later** hides the
-  notice for three days. A yellow title-bar button reopens it at any time.
+  legacy indexing data stay on this computer. Classic must be running with
+  local IPFS enabled to serve its files. Select **View details** to expand the
+  banner. **Remind me later** hides it for three days and shows the yellow
+  desktop button. Select that button to reopen the expanded banner.
   The wallet lines and **Export wallets** appear only when the user has
   Classic seed wallets. Standalone routes, including the browser connector,
   do not show it.

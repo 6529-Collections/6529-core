@@ -10784,7 +10784,7 @@
         "In 6529 Desktop Classic, use its wallet connector in the wallet connection flow to select a saved wallet and unlock it when prompted. Review signature/transaction requests before approving; an unlocked wallet and an authenticated 6529 session are distinct states.",
         "Wallet details include Save encrypted file for a keystore protected with a separate file password, plus password-protected controls to show the recovery phrase or private key. Keep the file and its password separately. Wallets imported from a private key have no recovery phrase. Never send the file, passwords, phrase, or key to the bot.",
         "Delete removes the saved local wallet record after confirmation; disconnect first if it is the currently connected wallet. It does not erase the Ethereum address or move on-chain funds. There is no documented bot/password-recovery service; the bot cannot decrypt or recover a forgotten wallet password.",
-        "When moving to 6529 Desktop, choose Export wallets from the Classic notice if you have local wallets. Remind me later hides the notice for three days. Use the desktop icon in the Classic title bar to reopen it at any time."
+        "When moving to 6529 Desktop, select View details on the Classic banner, then Export wallets if you have local wallets. Remind me later hides the banner for three days and shows the yellow desktop button. Select that button to reopen the banner with details expanded."
       ],
       "canonical_path": "/about/6529-apps",
       "link_label": "6529 Apps",

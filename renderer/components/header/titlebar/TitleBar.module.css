@@ -173,7 +173,7 @@
   background-color: black;
   position: fixed;
   right: 0;
-  top: 160px;
+  top: calc(160px + var(--classic-notice-height, 0px));
   display: flex;
   flex-direction: column;
   z-index: 1000;

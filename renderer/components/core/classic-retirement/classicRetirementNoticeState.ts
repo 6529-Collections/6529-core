@@ -1,10 +1,8 @@
-// Whether the "6529 Desktop replaces Classic" card is open. The title bar's
-// button opens it; the card closes itself. Shared through this small store so
-// neither component has to own the other.
+// The banner and the title bar shortcut share this state.
 
 type Listener = () => void;
 
-const closed = { open: false, focusHeading: false };
+const closed = { open: false, expanded: false, focusSummary: false };
 let notice = closed;
 const listeners = new Set<Listener>();
 export const CLASSIC_RETIREMENT_BUTTON_ID = "classic-retirement-notice-button";
@@ -26,8 +24,16 @@ export function subscribeClassicRetirementNotice(
 export const getClassicRetirementNotice = () => notice;
 export const getServerClassicRetirementNotice = () => closed;
 
-export function openClassicRetirementNotice(focusHeading = false): void {
-  if (!notice.open || focusHeading) setNotice({ open: true, focusHeading });
+export function openClassicRetirementNotice(expanded = false): void {
+  if (!notice.open || expanded) {
+    setNotice({ open: true, expanded, focusSummary: expanded });
+  }
+}
+
+export function toggleClassicRetirementNoticeDetails(): void {
+  if (notice.open) {
+    setNotice({ ...notice, expanded: !notice.expanded, focusSummary: false });
+  }
 }
 
 export function closeClassicRetirementNotice(): void {

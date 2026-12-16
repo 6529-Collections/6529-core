@@ -36,7 +36,7 @@ Wallet details show the address and password-protected recovery controls. **Save
 
 ### Move a wallet from Classic to 6529 Desktop
 
-The Classic notice links to the 6529 Desktop download and offers **Export wallets** when you have wallets stored in Classic. Open a wallet from that list and use its recovery controls. Wallet secrets stay on this device until you export or back them up yourself. **Remind me later** hides the notice for three days. Use the desktop icon in Classic’s title bar to reopen it at any time.
+Select **View details** on the Classic banner for the 6529 Desktop download and **Export wallets** when you have wallets stored in Classic. Open a wallet from that list and use its recovery controls. Wallet secrets stay on this device until you export or back them up yourself. **Remind me later** hides the notice for three days and shows the yellow desktop button. Select that button to reopen the expanded banner.
 
 Delete removes the saved local wallet record after confirmation; disconnect first if it is the currently connected wallet. It does not erase the Ethereum address or move on-chain funds. There is no documented bot/password-recovery service; the bot cannot decrypt or recover a forgotten wallet password.
 ### Explore My IPFS
