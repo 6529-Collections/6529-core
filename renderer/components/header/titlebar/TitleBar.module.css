@@ -12,8 +12,9 @@
 
 .button {
   color: black;
-  height: 20px;
-  width: 20px;
+  flex: none;
+  height: var(--button-size, 20px);
+  width: var(--button-size, 20px);
   border: none;
   border-radius: 10px;
   position: relative;
@@ -170,17 +171,33 @@
 }
 
 .buttonWrapper {
+  --button-size: 20px;
+  --button-gap: 8px;
+  --toolbar-padding: 12px;
+  /* Five fixed controls, plus the retirement shortcut and scroll-to-top button. */
+  --max-toolbar-height: calc(7 * var(--button-size) + 6 * var(--button-gap) + 2 * var(--toolbar-padding));
   background-color: black;
   position: fixed;
   right: 0;
-  top: calc(160px + var(--classic-notice-height, 0px));
+  top: clamp(
+    var(--classic-titlebar-height, 20px),
+    calc(160px + var(--classic-notice-height, 0px)),
+    calc(100dvh - var(--max-toolbar-height))
+  );
   display: flex;
   flex-direction: column;
   z-index: 1000;
-  gap: 8px;
-  padding: 12px;
+  gap: var(--button-gap);
+  padding: var(--toolbar-padding);
   border-top-left-radius: 10px;
   border-bottom-left-radius: 10px;
+}
+
+@media (max-height: 232px) {
+  .buttonWrapper {
+    max-height: calc(100dvh - var(--classic-titlebar-height, 20px));
+    overflow-y: auto;
+  }
 }
 
 .refreshSpin {

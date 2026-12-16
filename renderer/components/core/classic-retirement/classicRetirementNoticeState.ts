@@ -2,7 +2,7 @@
 
 type Listener = () => void;
 
-const closed = { open: false, expanded: false, focusSummary: false };
+const closed = { open: false, dialogOpen: false, focusSummary: false };
 let notice = closed;
 const listeners = new Set<Listener>();
 export const CLASSIC_RETIREMENT_BUTTON_ID = "classic-retirement-notice-button";
@@ -24,16 +24,18 @@ export function subscribeClassicRetirementNotice(
 export const getClassicRetirementNotice = () => notice;
 export const getServerClassicRetirementNotice = () => closed;
 
-export function openClassicRetirementNotice(expanded = false): void {
-  if (!notice.open || expanded) {
-    setNotice({ open: true, expanded, focusSummary: expanded });
+export function showClassicRetirementBanner(focusSummary: boolean): void {
+  if (!notice.open) setNotice({ open: true, dialogOpen: false, focusSummary });
+}
+
+export function openClassicRetirementDialog(): void {
+  if (!notice.dialogOpen) {
+    setNotice({ open: true, dialogOpen: true, focusSummary: false });
   }
 }
 
-export function toggleClassicRetirementNoticeDetails(): void {
-  if (notice.open) {
-    setNotice({ ...notice, expanded: !notice.expanded, focusSummary: false });
-  }
+export function closeClassicRetirementDialog(): void {
+  if (notice.dialogOpen) setNotice({ ...notice, dialogOpen: false });
 }
 
 export function closeClassicRetirementNotice(): void {

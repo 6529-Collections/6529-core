@@ -36,7 +36,9 @@ Wallet details show the address and password-protected recovery controls. **Save
 
 ### Move a wallet from Classic to 6529 Desktop
 
-Select **View details** on the Classic banner for the 6529 Desktop download and **Export wallets** when you have wallets stored in Classic. Open a wallet from that list and use its recovery controls. Wallet secrets stay on this device until you export or back them up yourself. **Remind me later** hides the notice for three days and shows the yellow desktop button. Select that button to reopen the expanded banner.
+Select **View details** on the Classic banner to open the notice. Select **Get 6529 Desktop** to go to the download page. If you have wallets stored in Classic, select **Export wallets**, open a wallet from the list, and use its recovery controls. Wallet secrets stay on this device until you export or back them up yourself.
+
+Closing the notice leaves the banner visible. **Remind me later** hides it for three days and shows the yellow desktop button. Select that button to reopen the notice.
 
 Delete removes the saved local wallet record after confirmation; disconnect first if it is the currently connected wallet. It does not erase the Ethereum address or move on-chain funds. There is no documented bot/password-recovery service; the bot cannot decrypt or recover a forgotten wallet password.
 ### Explore My IPFS
@@ -135,6 +137,10 @@ Never provide it passwords, private keys, recovery phrases, or credential-bearin
 RPC URLs. Use the installed app's confirmation text before a recovery action.
 
 ## Localization fallback debt
+
+The Classic toolbar’s navigation, refresh menu, and App Info labels and
+tooltips currently display in English across locales. Classic maintainers can
+move these strings into the desktop title-bar message keys and translate them.
 
 | Field                     | Current exception                                                                                                                                                                                    |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

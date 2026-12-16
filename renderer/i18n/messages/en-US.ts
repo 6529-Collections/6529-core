@@ -3727,17 +3727,17 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.classicRetirement.lastUpdate":
     "This is the last planned update of 6529 Desktop Classic.",
   "desktop.classicRetirement.viewDetails": "View details",
-  "desktop.classicRetirement.hideDetails": "Hide details",
+  "desktop.classicRetirement.close": "Close",
   "desktop.classicRetirement.carriesTitle": "Carries over",
   "desktop.classicRetirement.carries":
     "Your identity, waves and drops. They are on 6529’s network, not in this app. Sign in to 6529 Desktop with the same wallet, using a phone wallet (WalletConnect) or a browser wallet such as MetaMask or Rabby.",
-  "desktop.classicRetirement.notCarriedTitle": "Stays on this computer",
+  "desktop.classicRetirement.staysLocalTitle": "Stays on this computer",
   "desktop.classicRetirement.notCarriedWallets":
     "Wallets created or imported in Classic. 6529 Desktop has no built-in wallet, so export each one and add it to a wallet app first.",
-  "desktop.classicRetirement.notCarriedIpfs":
+  "desktop.classicRetirement.localIpfsStaysLocal":
     "Your local IPFS files and pins stay on this computer. Classic must be running with local IPFS enabled to serve them.",
-  "desktop.classicRetirement.notCarriedLegacyData":
-    "To manage old indexing data, open About → Legacy Data in Classic.",
+  "desktop.classicRetirement.legacyDataLocation":
+    "To manage old indexing data, open {about} → {legacyData} in Classic.",
   "desktop.classicRetirement.getDesktop": "Get 6529 Desktop",
   "desktop.classicRetirement.exportWallets": "Export wallets",
   "desktop.classicRetirement.remindLater": "Remind me later",

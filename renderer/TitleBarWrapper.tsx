@@ -7,7 +7,7 @@ import TitleBar from "@/components/header/titlebar/TitleBar";
 import { CORE_TITLEBAR_HEIGHT_PX } from "@/components/header/titlebar/titlebar.constants";
 import DesktopNotificationsBridge from "@/components/notifications/DesktopNotificationsBridge";
 import { isElectron } from "@/helpers";
-import type { CSSProperties } from "react";
+import { useLayoutEffect, type CSSProperties } from "react";
 
 export default function TitleBarWrapper({
   children,
@@ -15,6 +15,18 @@ export default function TitleBarWrapper({
   children: React.ReactNode;
 }) {
   const { spaces } = useLayout();
+  const isDesktop = isElectron();
+  const scrollPadding = CORE_TITLEBAR_HEIGHT_PX + spaces.classicNoticeSpace;
+
+  useLayoutEffect(() => {
+    if (!isDesktop) return undefined;
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty("--classic-scroll-padding-top", `${scrollPadding}px`);
+    return () => {
+      rootStyle.removeProperty("--classic-scroll-padding-top");
+    };
+  }, [isDesktop, scrollPadding]);
+
   const layoutStyle = {
     "--classic-titlebar-height": `${CORE_TITLEBAR_HEIGHT_PX}px`,
     "--classic-notice-height": `${spaces.classicNoticeSpace}px`,
@@ -22,7 +34,7 @@ export default function TitleBarWrapper({
       "calc(var(--classic-titlebar-height) + var(--classic-notice-height))",
   } as CSSProperties;
 
-  return isElectron() ? (
+  return isDesktop ? (
     <div style={layoutStyle}>
       <TitleBar />
       <DesktopNotificationsBridge />

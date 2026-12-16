@@ -32,7 +32,7 @@ import {
   CLASSIC_RETIREMENT_BUTTON_ID,
   getClassicRetirementNotice,
   getServerClassicRetirementNotice,
-  openClassicRetirementNotice,
+  openClassicRetirementDialog,
   subscribeClassicRetirementNotice,
 } from "@/components/core/classic-retirement/classicRetirementNoticeState";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
@@ -481,7 +481,7 @@ export default function TitleBar() {
           <TooltipButton
             id={CLASSIC_RETIREMENT_BUTTON_ID}
             buttonStyles={`${styles["button"]} ${styles["retirement"]}`}
-            onClick={() => openClassicRetirementNotice(true)}
+            onClick={openClassicRetirementDialog}
             icon={faDesktop}
             content={t(locale, "desktop.classicRetirement.titlebarButtonLabel")}
           />
