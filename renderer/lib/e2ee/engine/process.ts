@@ -1,11 +1,17 @@
 import { preparePayload, loadMessage } from "./history";
 import type { ApiE2eeLogItem } from "../api-types";
 import { base64ToBytes } from "../bytes";
+import { parseCredentialIdentity } from "../grant";
 import { MlsError } from "../mls-adapter";
-import { decodePayload } from "../payload";
+import { decodePayload, isPollEvent } from "../payload";
 import type { WasmProposalSummary, WasmStagedSummary } from "../wasm-types";
 import { finalizeOwnCommit } from "./commit";
-import { ownDeviceKey, requireMls, type EngineContext } from "./context";
+import {
+  checkpoint,
+  ownDeviceKey,
+  requireMls,
+  type EngineContext,
+} from "./context";
 import { RetryableError } from "./errors";
 import {
   addNotices,
@@ -18,9 +24,13 @@ import {
   touchActivity,
 } from "./groups";
 import { applyPayload, placeholderMessage, undecryptableId } from "./messages";
-import { credentialWallets, deriveCommitNotices } from "./notices";
+import type { StoredOutboxItem } from "../records";
+import { pollAttemptKey, pollRosterHash } from "./poll-roster";
+import { deriveNamedCommitNotices } from "./notice-devices";
+import { credentialWallets } from "./notices";
 import { isStrictRemoval, mayBeIdle, type MemberRef } from "./required-changes";
 import type { GroupRuntime } from "./store";
+import { isTrustedMemberDevice } from "./trust";
 import { validateCommit, type AddedLeafRef } from "./validate";
 
 /** Contract 8.1: processing one log item in seq order. */
@@ -104,21 +114,57 @@ async function requiredRemovals(
   return out;
 }
 
-async function checkAddedLeaves(
-  ctx: EngineContext,
-  staged: WasmStagedSummary,
-  atMs: number
-): Promise<AddedLeafRef[]> {
-  const out: AddedLeafRef[] = [];
-  for (const leaf of staged.added) {
-    const check = await ctx.directory.checkLeaf(leaf, atMs);
-    out.push({
-      deviceKey: leaf.device_key.toLowerCase(),
-      profileId: check.profileId,
-      ok: check.ok,
-    });
+/** profile id -> wallets in the credentials of its current leaves. */
+function leafWallets(runtime: GroupRuntime): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const member of runtime.record.members) {
+    const wallet = parseCredentialIdentity(member.identity)?.wallet;
+    if (member.profileId === null || !wallet) {
+      continue;
+    }
+    const wallets = out.get(member.profileId) ?? new Set<string>();
+    wallets.add(wallet);
+    out.set(member.profileId, wallets);
   }
   return out;
+}
+
+/**
+ * Checks the added leaves (2.3) and notes which acceptable ones this device
+ * has not verified for their owner: a grant not verified here, or a wallet
+ * not trusted for that person here. Such adds are accepted as before (the
+ * rules every client applies are unchanged) and only marked for the notice.
+ */
+async function checkAddedLeaves(
+  ctx: EngineContext,
+  runtime: GroupRuntime,
+  staged: WasmStagedSummary,
+  atMs: number
+): Promise<{ added: AddedLeafRef[]; unverified: Set<string> }> {
+  const added: AddedLeafRef[] = [];
+  const unverified = new Set<string>();
+  const wallets = leafWallets(runtime);
+  for (const leaf of staged.added) {
+    const check = await ctx.directory.checkLeaf(leaf, atMs);
+    const deviceKey = leaf.device_key.toLowerCase();
+    added.push({ deviceKey, profileId: check.profileId, ok: check.ok });
+    if (!check.ok || check.profileId === null || !check.record) {
+      continue;
+    }
+    const trusted = isTrustedMemberDevice(
+      ctx,
+      {
+        profileId: check.profileId,
+        deviceKey,
+        wallet: check.record.grant.wallet,
+      },
+      wallets.get(check.profileId) ?? new Set()
+    );
+    if (!trusted || check.verification?.verified !== true) {
+      unverified.add(deviceKey);
+    }
+  }
+  return { added, unverified };
 }
 
 const sameKeys = (
@@ -179,6 +225,7 @@ async function handleStagedCommit(
   const record = runtime.record;
   const g = record.g;
   let added: AddedLeafRef[];
+  let unverifiedAdds: Set<string>;
   let removed: MemberRef[];
   let committer: MemberRef;
   let required: Set<string>;
@@ -188,7 +235,12 @@ async function handleStagedCommit(
       deviceKey: staged.sender.device_key.toLowerCase(),
       profileId: await profileOfLeaf(ctx, staged.sender.device_key),
     };
-    added = await checkAddedLeaves(ctx, staged, item.created_at);
+    ({ added, unverified: unverifiedAdds } = await checkAddedLeaves(
+      ctx,
+      runtime,
+      staged,
+      item.created_at
+    ));
     removed = await leafRefs(ctx, staged.removed);
     required = await requiredRemovals(
       ctx,
@@ -244,7 +296,7 @@ async function handleStagedCommit(
     await markGone(ctx, runtime, "removed");
     return;
   }
-  const notices = deriveCommitNotices({
+  const notices = await deriveNamedCommitNotices(ctx, {
     committerProfileId: committer.profileId,
     membersBefore,
     added,
@@ -256,6 +308,7 @@ async function handleStagedCommit(
       item.epoch === 0 &&
       committer.profileId === staged.metadata_before.created_by,
     addedWallets: credentialWallets(staged.added),
+    unverifiedAdds,
   });
   touchActivity(
     record,
@@ -369,13 +422,78 @@ async function processEntryItem(
   }
 }
 
+async function applyOwnPoll(
+  ctx: EngineContext,
+  runtime: GroupRuntime,
+  item: ApiE2eeLogItem,
+  entry: StoredOutboxItem,
+  attempt: string
+): Promise<void> {
+  const roster = entry.pollAttemptRosters?.[String(item.epoch)];
+  const payload =
+    entry.payload.t === "poll" && roster
+      ? { ...entry.payload, rosterHash: pollRosterHash(roster) }
+      : entry.payload;
+
+  await preparePayload(ctx, runtime, payload);
+  const applied = applyPayload(runtime, payload, {
+    g: runtime.record.g,
+    seq: item.seq,
+    serverTs: item.created_at,
+    senderProfileId: ctx.profileId,
+    senderDeviceKey: ownDeviceKey(ctx),
+    sigOk: true,
+    epoch: item.epoch,
+    body: null,
+    sig: null,
+    pending: false,
+    ownPollRoster: roster,
+  });
+  if (!applied && payload.t === "poll" && !runtime.messages.has(payload.id)) {
+    ctx.store.error = "E2EE_SEND_FAILED";
+  }
+
+  // If multiple submissions landed, only the earliest log entry applies.
+  const superseded = Object.keys(entry.pollAttempts ?? {}).filter(
+    (hash) => hash !== attempt
+  );
+  if (superseded.length > 0) {
+    runtime.record.sentPollAttempts = [
+      ...(runtime.record.sentPollAttempts ?? []),
+      ...superseded,
+    ].slice(-512);
+  }
+  runtime.outbox.delete(entry.id);
+  runtime.record.cursor = item.seq;
+  runtime.record.updatedAt = Math.max(
+    runtime.record.updatedAt,
+    item.created_at
+  );
+  await checkpoint(ctx, { groups: [runtime], deleteOutbox: [entry.id] });
+}
+
 async function markOutboxSent(
   ctx: EngineContext,
   runtime: GroupRuntime,
   item: ApiE2eeLogItem
 ): Promise<boolean> {
-  for (const entry of runtime.outbox.values()) {
-    if (entry.sealed?.data === item.data) {
+  const sentPollAttempts = runtime.record.sentPollAttempts;
+  const entries = [...runtime.outbox.values()];
+  const hasPollAttempts =
+    (sentPollAttempts?.length ?? 0) > 0 ||
+    entries.some((entry) => entry.pollAttempts !== undefined);
+  const attempt = hasPollAttempts ? pollAttemptKey(item.data) : "";
+  const superseded = sentPollAttempts?.indexOf(attempt) ?? -1;
+  if (sentPollAttempts && superseded >= 0) {
+    sentPollAttempts.splice(superseded, 1);
+    return true;
+  }
+  for (const entry of entries) {
+    if (entry.pollAttempts?.[attempt] === item.epoch) {
+      await applyOwnPoll(ctx, runtime, item, entry, attempt);
+      return true;
+    }
+    if (entry.sealed?.data === item.data && !isPollEvent(entry.payload)) {
       runtime.outbox.delete(entry.id);
       const message = await loadMessage(ctx, runtime, entry.id);
       if (message && entry.payload.t === "msg") {
@@ -437,7 +555,19 @@ async function processMessageItem(
     if (!(error instanceof MlsError)) {
       throw error;
     }
-    return placeholder();
+    // A self group's items are never chat messages (D175, P60).
+    return record.metadata.kind === "self" ? null : placeholder();
+  }
+  if (record.metadata.kind === "self") {
+    if (!decrypted.sig_ok) {
+      return null;
+    }
+    ctx.readSync?.receive(
+      runtime,
+      base64ToBytes(decrypted.body),
+      decrypted.sender.device_key.toLowerCase()
+    );
+    return null;
   }
   checkEpochFp(
     runtime,
@@ -450,11 +580,12 @@ async function processMessageItem(
   }
   const senderDeviceKey = decrypted.sender.device_key.toLowerCase();
   if (!(await preparePayload(ctx, runtime, payload))) return payload.id;
+  const senderProfileId = await profileOfLeaf(ctx, senderDeviceKey);
   applyPayload(runtime, payload, {
     g: record.g,
     seq: item.seq,
     serverTs: item.created_at,
-    senderProfileId: await profileOfLeaf(ctx, senderDeviceKey),
+    senderProfileId,
     senderDeviceKey,
     sigOk: decrypted.sig_ok,
     epoch: decrypted.epoch,
@@ -463,6 +594,15 @@ async function processMessageItem(
     pending: false,
   });
   record.updatedAt = Math.max(record.updatedAt, item.created_at);
+  // P60: replying from another device marks the chat read up to the reply.
+  if (
+    payload.t === "msg" &&
+    !payload.imp &&
+    senderProfileId === ctx.profileId &&
+    decrypted.sig_ok
+  ) {
+    ctx.readSync?.ownMessage(runtime, item.seq);
+  }
   return payload.id;
 }
 

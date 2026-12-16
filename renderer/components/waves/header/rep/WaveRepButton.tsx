@@ -2,6 +2,12 @@
 
 import MyStreamActionTooltip from "@/components/brain/my-stream/MyStreamActionTooltip";
 import Button from "@/components/utils/button/Button";
+import {
+  COMPACT_ACTION_BUTTON_SIZE_CLASS,
+  COMPACT_ACTION_ICON_CLASS,
+  COMPACT_ACTION_ICON_STROKE_WIDTH,
+  COMPACT_ACTION_TOUCH_TARGET_CLASS,
+} from "@/components/utils/button/compactActionButtonStyles";
 import type { ApiWave } from "@/generated/models/ApiWave";
 import useIsTouchDevice from "@/hooks/useIsTouchDevice";
 import { formatNumber } from "@/i18n/format";
@@ -9,10 +15,10 @@ import { DEFAULT_LOCALE } from "@/i18n/locales";
 import { t } from "@/i18n/messages";
 import { ScaleIcon } from "@heroicons/react/24/outline";
 import { useState } from "react";
+import clsx from "clsx";
 import WaveRepRatingModal from "./WaveRepRatingModal";
 
 const WAVE_REP_ACTION_LOCALE = DEFAULT_LOCALE;
-const WAVE_REP_BUTTON_BORDER_CLASSES = "!tw-border-iron-700";
 const formatCompactRep = (value: number): string =>
   formatNumber(WAVE_REP_ACTION_LOCALE, value, {
     notation: "compact",
@@ -24,9 +30,11 @@ type WaveRepButtonVariant = "default" | "compact";
 export default function WaveRepButton({
   wave,
   variant = "default",
+  iconOnly = false,
 }: {
   readonly wave: ApiWave;
   readonly variant?: WaveRepButtonVariant | undefined;
+  readonly iconOnly?: boolean;
 }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const isTouchDevice = useIsTouchDevice();
@@ -49,6 +57,7 @@ export default function WaveRepButton({
       <Button
         type="button"
         aria-label={label}
+        data-wave-typography="preserve"
         {...(showTooltip
           ? {
               "data-tooltip-id": tooltipId,
@@ -56,21 +65,23 @@ export default function WaveRepButton({
             }
           : {})}
         onClick={() => setIsModalOpen(true)}
-        variant="tertiary"
-        size={variant === "compact" ? null : "sm"}
-        className={
-          variant === "compact"
-            ? `${WAVE_REP_BUTTON_BORDER_CLASSES} tw-h-8 tw-rounded-md tw-px-2 tw-text-[11px] tw-leading-4`
-            : WAVE_REP_BUTTON_BORDER_CLASSES
-        }
+        variant={variant === "compact" ? "tertiaryOutline" : "tertiaryStrong"}
+        size={null}
+        className={clsx(
+          COMPACT_ACTION_TOUCH_TARGET_CLASS,
+          iconOnly
+            ? "tw-size-8 tw-p-0 tw-text-xs"
+            : COMPACT_ACTION_BUTTON_SIZE_CLASS
+        )}
       >
         <ScaleIcon
-          className={`${
-            variant === "compact" ? "tw-size-3.5" : "tw-size-4"
-          } tw-flex-shrink-0`}
+          className={COMPACT_ACTION_ICON_CLASS}
+          strokeWidth={COMPACT_ACTION_ICON_STROKE_WIDTH}
           aria-hidden="true"
         />
-        <span>{actionText}</span>
+        <span className={iconOnly ? "tw-sr-only" : undefined}>
+          {actionText}
+        </span>
       </Button>
       {showTooltip && (
         <MyStreamActionTooltip id={tooltipId} place="bottom-end" />

@@ -12,7 +12,14 @@ type Step = {
 const workflow = parse(
   readFileSync(".github/workflows/app-pr-ci.yml", "utf8")
 ) as {
-  jobs: Record<string, { steps: Step[]; permissions?: Record<string, string> }>;
+  jobs: Record<
+    string,
+    {
+      steps: Step[];
+      permissions?: Record<string, string>;
+      env?: Record<string, string>;
+    }
+  >;
 };
 const outputStep = workflow.jobs["plan"]!.steps.find(
   (step) => step.id === "plan_outputs"
@@ -56,6 +63,12 @@ function select(
   });
   return outputs;
 }
+const NATIVE_COMPETITION_SHARDS = [1, 2, 3, 4].map((shard) => ({
+  lane: "playwright-native-competition",
+  label: `Native competitions shard ${shard}/4`,
+  runner: "ubuntu-latest",
+  shard,
+}));
 it("schedules submission artwork separately without replacing competition coverage", () => {
   const outputs = select([], {
     playwright_submission_artwork: { required: true },
@@ -63,18 +76,7 @@ it("schedules submission artwork separately without replacing competition covera
   });
   expect(JSON.parse(outputs["core_playwright_matrix"]!)).toEqual({
     include: [
-      {
-        lane: "playwright-native-competition",
-        label: "Native competitions shard 1/2",
-        runner: "ubuntu-latest",
-        shard: 1,
-      },
-      {
-        lane: "playwright-native-competition",
-        label: "Native competitions shard 2/2",
-        runner: "ubuntu-latest",
-        shard: 2,
-      },
+      ...NATIVE_COMPETITION_SHARDS,
       {
         lane: "playwright-submission-artwork",
         label: "Submission artwork desktop and mobile",
@@ -115,6 +117,15 @@ it.each([
   const outputs = select([file]);
   expect(JSON.parse(outputs["core_playwright_matrix"]!)).toEqual({
     include: [
+      ...(file === "i18n/messages/en-US.ts"
+        ? [
+            {
+              lane: "playwright-subscription-status",
+              label: "Subscription status and funding",
+              runner: "ubuntu-latest",
+            },
+          ]
+        : []),
       {
         lane: "playwright-wave-creation",
         label: "Wave creation desktop and mobile",
@@ -148,6 +159,11 @@ it("selects every core browser lane when their shared workflow changes", () => {
       {
         lane: "playwright-bookmarks",
         label: "Private bookmarks desktop and mobile",
+        runner: "ubuntu-latest",
+      },
+      {
+        lane: "playwright-subscription-status",
+        label: "Subscription status and funding",
         runner: "ubuntu-latest",
       },
       {
@@ -185,34 +201,41 @@ it("runs the isolated Collect and market specs on both supported browser viewpor
   expect(job.permissions).toEqual({ contents: "read", issues: "read" });
 });
 
-it("partitions the full native competition pack across two uniquely identified jobs", () => {
+it("partitions the full native competition pack across four uniquely identified jobs", () => {
   const outputs = select([], {
     playwright_native_competition: { required: true },
   });
   expect(JSON.parse(outputs["core_playwright_matrix"]!)).toEqual({
-    include: [
-      {
-        lane: "playwright-native-competition",
-        label: "Native competitions shard 1/2",
-        runner: "ubuntu-latest",
-        shard: 1,
-      },
-      {
-        lane: "playwright-native-competition",
-        label: "Native competitions shard 2/2",
-        runner: "ubuntu-latest",
-        shard: 2,
-      },
-    ],
+    include: NATIVE_COMPETITION_SHARDS,
   });
   const job = workflow.jobs["core-playwright-checks"]!;
   const step = job.steps.find(
     (item) => item.name === "Run native competition browser regression pack"
   )!;
   expect(step.run).toBe(
-    './bin/6529 run test:e2e:native-competition-sandbox --shard="$NATIVE_COMPETITION_SHARD"'
+    './bin/6529 run test:e2e:native-competition-sandbox --shard="$NATIVE_COMPETITION_SHARD" --grep-invert="$NATIVE_SHARED_POST_CASE"'
   );
-  expect(step.env?.["NATIVE_COMPETITION_SHARD"]).toBe("${{ matrix.shard }}/2");
+  const sharedPost = job.steps.find(
+    (item) =>
+      item.name === "Run shared-post history with a fresh fixture server"
+  )!;
+  expect(job.env?.["NATIVE_SHARED_POST_CASE"]).toBe(
+    "shared post loads only its surroundings and fills the rest as the reader scrolls down"
+  );
+  expect(sharedPost.if).toBe(
+    "matrix.lane == 'playwright-native-competition' && matrix.shard == '4' && (success() || steps.native_competition.outcome == 'failure')"
+  );
+  expect(step.id).toBe("native_competition");
+  expect(sharedPost.run).toBe(
+    './bin/6529 run test:e2e:native-competition-sandbox --grep="$NATIVE_SHARED_POST_CASE"'
+  );
+  expect(job.steps.indexOf(sharedPost)).toBeGreaterThan(
+    job.steps.indexOf(step)
+  );
+  // The shard total must match the number of matrix jobs, or tests are lost.
+  expect(step.env?.["NATIVE_COMPETITION_SHARD"]).toBe(
+    `\${{ matrix.shard }}/${NATIVE_COMPETITION_SHARDS.length}`
+  );
   // Fresh CI checkouts never reuse Turbopack's dev filesystem cache; its
   // restore can panic and stop the dev server mid-pack.
   expect(step.env?.["NEXT_DEV_TURBOPACK_FS_CACHE"]).toBe("0");

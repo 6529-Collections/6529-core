@@ -39,9 +39,8 @@ This page covers:
 ## Common Scenarios
 
 - `Latest Drop` or `Next Drop` missing:
-  - Top slot starts with a loading placeholder while mint/status and
-    next-winner checks resolve.
-  - After load, it resolves to `Latest Drop`, `Next Drop`, or hidden.
+  - The selected drop usually appears on the initial page. If the homepage
+    cannot yet choose a drop, the slot stays hidden until it has enough data.
   - `Next Drop` shows only when the current mint is ended and a next winner
     exists.
   - If there is no current mint and no eligible next winner, the top slot stays
@@ -70,7 +69,7 @@ This page covers:
   - Larger layouts: fixed in the hero region.
   - Small/mobile/app layouts: shown in header actions.
 - `Mint` button missing in latest-drop countdown:
-  - Hidden when device is iOS and country is not `US`.
+  - Hidden in the iOS app.
 
 ## Edge Cases
 
@@ -90,7 +89,8 @@ This page covers:
 
 - Refresh `/` to rerun home queries.
 - Open `/network/health` directly if the heart shortcut is unavailable.
-- Open `/the-memes/mint` if latest-drop mint actions are unavailable.
+- On the web or Android, open `/the-memes/mint` if latest-drop mint actions are
+  unavailable. In the iOS app, that route opens The Memes collection.
 - Open `/the-memes/{id}` or `/the-memes/{id}/distribution` when latest-drop
   card links fail.
 - Open `/waves` when `Coming up` or `Most active waves`

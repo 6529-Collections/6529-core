@@ -4,6 +4,13 @@ import type { ApiE2eeDevice } from "../api-types";
 import type { E2eeUntrustedDevice } from "../types";
 import type { WasmCommitOps } from "../wasm-types";
 import { claimedDevices, claimKeyPackages, isUsableDevice } from "./claims";
+import { canonicalSelfGroup } from "./self-groups";
+import {
+  knownOlderClient,
+  saveSelfGroupClaims,
+  selfGroupPackages,
+  reserveSelfGroupClaim,
+} from "./self-group-claims";
 import { submitCommit, type CommitIntent, type CommitOutcome } from "./commit";
 import {
   isActive,
@@ -47,19 +54,22 @@ const isNetworkish = (error: unknown): boolean => {
   );
 };
 
+/**
+ * Member device statuses for this device's own proposals. A device the
+ * server does not find is left out and listed in `unknown`: "not found"
+ * alone is no reason to remove a leaf (it may be a lookup that is not up to
+ * date), so it is checked again on a later pass instead.
+ */
 async function deviceStatuses(
   ctx: EngineContext,
   runtime: GroupRuntime
-): Promise<Map<string, DeviceStatus>> {
+): Promise<{ statuses: Map<string, DeviceStatus>; unknown: Set<string> }> {
   const statuses = new Map<string, DeviceStatus>();
+  const unknown = new Set<string>();
   for (const member of runtime.record.members) {
     const device = await ctx.directory.getDevice(member.deviceKey);
     if (!device) {
-      statuses.set(member.deviceKey, {
-        revoked: false,
-        expiresAt: null,
-        badGrant: true,
-      });
+      unknown.add(member.deviceKey);
       continue;
     }
     const revoked =
@@ -71,7 +81,36 @@ async function deviceStatuses(
       badGrant: false,
     });
   }
-  return statuses;
+  return { statuses, unknown };
+}
+
+/**
+ * Leaves whose grant failed when this device joined, checked again now: a
+ * leaf whose device the server does not find, or that now passes, is not
+ * removed by this device (others may still remove it under the shared rules).
+ */
+async function confirmedBadGrants(
+  ctx: EngineContext,
+  runtime: GroupRuntime,
+  unknown: ReadonlySet<string>
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const key of runtime.record.badGrants) {
+    const member = runtime.record.members.find((m) => m.deviceKey === key);
+    if (!member || unknown.has(key)) {
+      continue;
+    }
+    // One at a time: a lookup that cannot complete throws (RetryableError)
+    // and ends the pass before any further lookups start.
+    const check = await ctx.directory.checkLeaf(
+      { device_key: key, identity: member.identity, leaf: member.leaf },
+      ctx.now()
+    );
+    if (!check.ok && check.reason !== "unknown-device") {
+      out.add(key);
+    }
+  }
+  return out;
 }
 
 const untrustedEntry = (
@@ -132,25 +171,32 @@ async function activeDevices(
   return out;
 }
 
+/** Required changes plus the leaves the server did not find this pass. */
+type GroupChanges = RequiredChanges & { unknownDevices: string[] };
+
 export async function groupChanges(
   ctx: EngineContext,
   runtime: GroupRuntime,
   options: { onlyOwnAdds: boolean }
-): Promise<RequiredChanges> {
+): Promise<GroupChanges> {
   const record = runtime.record;
-  return computeRequiredChanges({
+  const { statuses, unknown } = await deviceStatuses(ctx, runtime);
+  const changes = computeRequiredChanges({
     now: ctx.now(),
     ownDeviceKey: ownDeviceKey(ctx),
     ownProfileId: ctx.profileId,
+    ownIsAdmin: record.metadata.admins.includes(ctx.profileId),
+    joinedAt: record.joinedAt,
     members: record.members,
     leaving: new Set(record.leaving),
-    badGrants: new Set(record.badGrants),
-    deviceStatus: await deviceStatuses(ctx, runtime),
+    badGrants: await confirmedBadGrants(ctx, runtime, unknown),
+    deviceStatus: statuses,
     activity: record.activity,
     lastSelfUpdateAt: record.lastSelfUpdateAt,
     selfUpdateRequested: record.selfUpdateRequested,
     activeDevices: await activeDevices(ctx, runtime, options.onlyOwnAdds),
   });
+  return { ...changes, unknownDevices: [...unknown] };
 }
 
 export type Planner = (
@@ -172,12 +218,23 @@ export function requiredChangesPlanner(options: {
       onlyOwnAdds: !options.includeOtherAdds,
     });
     const removals = [...changes.strictRemovals, ...changes.idleRemovals];
+    const selfGroup = runtime.record.metadata.kind === "self";
+    // Siblings are added to the canonical self group only (the others are
+    // left once it holds everyone), and not while known to run an older
+    // client.
+    const addsHere =
+      !selfGroup || canonicalSelfGroup(ctx)?.record.g === runtime.record.g;
     const addTargets = new Map<string, string[]>();
     const adds = [
-      ...changes.ownAdds.map((deviceKey) => ({
-        profileId: ctx.profileId,
-        deviceKey,
-      })),
+      ...changes.ownAdds
+        .filter(
+          (deviceKey) =>
+            addsHere && (!selfGroup || !knownOlderClient(ctx, deviceKey))
+        )
+        .map((deviceKey) => ({
+          profileId: ctx.profileId,
+          deviceKey,
+        })),
       ...(options.includeOtherAdds ? changes.otherAdds : []),
     ].slice(0, MAX_LEAVES_PER_COMMIT);
     for (const add of adds) {
@@ -186,17 +243,30 @@ export function requiredChangesPlanner(options: {
         add.deviceKey,
       ]);
     }
-    const claimed =
-      addTargets.size > 0
-        ? await claimKeyPackages(
-            ctx,
-            [...addTargets].map(([profile_id, device_keys]) => ({
-              profile_id,
-              device_keys,
-            })),
-            runtime.record.g
-          )
-        : null;
+    // Self groups claim within their budget (self-group-claims.ts); with it
+    // spent, their adds wait for a later pass.
+    const mayClaim =
+      addTargets.size > 0 && (!selfGroup || (await reserveSelfGroupClaim(ctx)));
+    const claimed = mayClaim
+      ? await claimKeyPackages(
+          ctx,
+          [...addTargets].map(([profile_id, device_keys]) => ({
+            profile_id,
+            device_keys,
+          })),
+          runtime.record.g
+        ).catch((error: unknown) => {
+          // Past the claim limit a self group adds nobody this pass (and
+          // claims nothing more until the server's window ends).
+          if (
+            selfGroup &&
+            asE2eeApiError(error)?.code === "E2EE_RATE_LIMITED"
+          ) {
+            return null;
+          }
+          throw error;
+        })
+      : null;
     const ops: WasmCommitOps = {};
     if (removals.length > 0) {
       ops.remove_device_keys = removals;
@@ -204,7 +274,13 @@ export function requiredChangesPlanner(options: {
       ops.include_pending_proposals = runtime.record.leaving.length > 0;
     }
     // The claimed record must still be trusted, not just the listed one.
-    const packages = await onlyTrustedPackages(ctx, claimed?.packages ?? []);
+    const trusted = await onlyTrustedPackages(ctx, claimed?.packages ?? []);
+    const packages = selfGroup
+      ? await selfGroupPackages(ctx, trusted, runtime.record.g)
+      : trusted;
+    if (selfGroup && mayClaim) {
+      await saveSelfGroupClaims(ctx);
+    }
     if (packages.length > 0) {
       ops.add_key_packages = packages.map((item) => item.keyPackage);
     }
@@ -390,7 +466,12 @@ export async function repairRoster(
     return;
   }
   const changes = await groupChanges(ctx, runtime, { onlyOwnAdds: true });
-  const excluded = new Set(changes.strictRemovals);
+  // A leaf the server does not know is left out of the signed roster, as
+  // before; it stays a leaf until a removal with a reason.
+  const excluded = new Set([
+    ...changes.strictRemovals,
+    ...changes.unknownDevices,
+  ]);
   const leaves = record.members
     .map((member) => member.deviceKey)
     .filter((key) => !excluded.has(key));

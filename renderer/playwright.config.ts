@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import * as dotenv from "dotenv";
+import { CHROMIUM_SANDBOX } from "./tests/support/chromiumSandbox";
 
 dotenv.config(); // Loads variables from .env
 dotenv.config({ path: ".env.test" }); // Overrides or adds variables from .env
@@ -24,7 +25,16 @@ const isRemoteReadonlyBaseURL = (() => {
 const skipWebServer =
   process.env["PLAYWRIGHT_SKIP_WEB_SERVER"] === "1" ||
   process.env["PLAYWRIGHT_SKIP_WEB_SERVER"] === "true";
-const webServerUrl = process.env["PLAYWRIGHT_WEB_SERVER_URL"] || baseURL;
+const configuredWebServerUrl =
+  process.env["PLAYWRIGHT_WEB_SERVER_URL"] || baseURL;
+// Composer sandbox readiness only needs the version endpoint to respond.
+const webServerUrl =
+  process.env["PLAYWRIGHT_COMPOSER_SANDBOX"] === "1" &&
+  /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/?$/u.test(
+    configuredWebServerUrl
+  )
+    ? new URL("/api/version", configuredWebServerUrl).href
+    : configuredWebServerUrl;
 const webServerTimeout = Number(
   process.env["PLAYWRIGHT_WEB_SERVER_TIMEOUT_MS"] || 120000
 );
@@ -61,6 +71,7 @@ const config = defineConfig({
   use: {
     baseURL,
     trace: isRemoteReadonlyBaseURL ? "off" : "on-first-retry",
+    launchOptions: { chromiumSandbox: CHROMIUM_SANDBOX },
   },
   projects: [
     {
@@ -103,6 +114,7 @@ const config = defineConfig({
           command: webServerCommand,
           env: {
             PORT: webServerPort,
+            PLAYWRIGHT_HOME_DROP_CLIENT_FIXTURES: "1",
             // Log the cause when the dev server worker dies mid-run instead of
             // leaving only refused connections (see scripts/dev-with-fallback.cjs).
             DEV_SERVER_PORT_WATCHDOG: "1",

@@ -1,3 +1,11 @@
+jest.mock("@/contexts/EmojiContext", () => ({
+  useEmoji: () => ({
+    findCustomEmoji: () => null,
+    findNativeEmoji: () => null,
+    loadEmojiData: jest.fn(() => Promise.resolve()),
+  }),
+}));
+
 import HeaderSearchModal from "@/components/header/header-search/HeaderSearchModal";
 import type {
   HeaderSearchModalItemType,
@@ -637,10 +645,9 @@ describe("HeaderSearchModal", () => {
 
   it.each([
     "6529 Apps",
-    "6529 Desktop",
+    "6529 Desktop Classic",
     "6529 Mobile",
     "apps",
-    "desktop",
     "mobile",
   ])("finds the 6529 Apps page for %s", async (query) => {
     setup({
@@ -662,6 +669,57 @@ describe("HeaderSearchModal", () => {
       await screen.findByRole("link", { name: "6529 Apps" })
     ).toHaveAttribute("href", "/about/6529-apps");
   });
+
+  it.each(["6529 Desktop", "desktop", "/desktop", "desktop download"])(
+    "finds the new Desktop download page for %s",
+    async (query) => {
+      setup({ selectedCategory: "PAGES", useActualSidebarSections: true });
+
+      fireEvent.change(getSearchInput(), { target: { value: query } });
+
+      expect(
+        await screen.findByRole("link", { name: "6529 Desktop" })
+      ).toHaveAttribute("href", "/desktop");
+    }
+  );
+
+  it("keeps Validator out of newcomer search navigation", () => {
+    autoFlushDebounce = false;
+    setup({ selectedCategory: "PAGES" });
+    fireEvent.change(getSearchInput(), { target: { value: "validator" } });
+    expect(screen.getByText('Searching for "validator"')).toBeInTheDocument();
+    act(() => pendingDebounce?.());
+    expect(
+      screen.getByText('No matches in Pages for "validator"')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Validator" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "6529 Validator" })).toBeNull();
+  });
+
+  it.each(["validator", "6529 Validator", "/validator"])(
+    "finds the member Validator page for %s",
+    async (query) => {
+      useAuthMock.mockReturnValue({
+        connectedProfile: profile,
+        isAuthenticated: true,
+      });
+      setup({
+        selectedCategory: "PAGES",
+        queryImpl: () => ({
+          isFetching: false,
+          data: [],
+          error: undefined,
+          refetch: jest.fn(() => Promise.resolve()),
+        }),
+      });
+
+      fireEvent.change(getSearchInput(), { target: { value: query } });
+
+      expect(
+        await screen.findByRole("link", { name: "Validator" })
+      ).toHaveAttribute("href", "/validator");
+    }
+  );
 
   it("finds the Network Wave Score page by formula aliases", () => {
     setup();

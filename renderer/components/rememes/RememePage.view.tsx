@@ -1,10 +1,11 @@
 import Address from "@/components/address/Address";
+import UnderlineTab from "@/components/common/UnderlineTab";
 import ProfileAvatar, {
   ProfileBadgeSize,
 } from "@/components/common/profile/ProfileAvatar";
 import { getSafeExternalUrl } from "@/components/the-memes/MemePageAdditionalDetails";
 import { OPENSEA_STORE_FRONT_CONTRACT } from "@/constants/constants";
-import type { Rememe } from "@/entities/INFT";
+import type { Rememe } from "@/services/api/rememes";
 import { areEqualAddresses, formatAddress } from "@/helpers/Helpers";
 import { useIdentity } from "@/hooks/useIdentity";
 import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
@@ -27,7 +28,7 @@ export function getRememeTitle(rememe: Rememe) {
 }
 
 export function getRememeCollectionName(rememe: Rememe) {
-  const collectionName = rememe.contract_opensea_data.collectionName;
+  const collectionName = rememe.contract_opensea_data?.collectionName;
   return typeof collectionName === "string" && collectionName.length > 0
     ? collectionName
     : formatAddress(rememe.contract);
@@ -50,7 +51,7 @@ export function getRememeMetadataRecord(
 
 export function getRememeTokenLabel(rememe: Rememe) {
   if (areEqualAddresses(rememe.contract, OPENSEA_STORE_FRONT_CONTRACT)) {
-    return rememe.contract_opensea_data.collectionName;
+    return rememe.contract_opensea_data?.collectionName;
   }
 
   return `${getRememeCollectionName(rememe)} #${rememe.id}`;
@@ -205,17 +206,14 @@ export function RememeTabButton({
   readonly onClick: () => void;
 }) {
   return (
-    <button
+    <UnderlineTab
       type="button"
-      className={`tw-m-0 tw-flex tw-items-center tw-whitespace-nowrap tw-border-x-0 tw-border-b-2 tw-border-t-0 tw-border-solid tw-bg-transparent tw-px-1 tw-py-4 tw-text-base tw-font-semibold tw-leading-4 tw-no-underline tw-transition-colors tw-duration-150 tw-ease-out focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400 motion-reduce:tw-transition-none md:tw-font-medium ${
-        isActive
-          ? "tw-pointer-events-none tw-border-primary-400 tw-text-iron-100"
-          : "tw-cursor-pointer tw-border-transparent tw-text-iron-500 hover:tw-border-gray-300 hover:tw-text-iron-100"
-      }`}
+      active={isActive}
+      className={`tw-m-0 tw-flex tw-items-center tw-px-1 tw-py-4 tw-leading-4 ${isActive ? "tw-pointer-events-none" : "tw-cursor-pointer"}`}
       onClick={onClick}
       aria-pressed={isActive}
     >
       {title}
-    </button>
+    </UnderlineTab>
   );
 }

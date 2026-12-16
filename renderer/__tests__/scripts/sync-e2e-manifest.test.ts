@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import YAML from "yaml";
 
 type Pack = {
   scriptKey: string;
@@ -67,6 +68,20 @@ describe("E2E pack manifest", () => {
     expect(checkedInE2eScripts).toEqual(rendered);
   });
 
+  it("waits for the subscription status sandbox server through /api/version", () => {
+    expect(
+      packs.find(
+        (pack) => pack.scriptKey === "test:e2e:subscription-status-sandbox"
+      )
+    ).toMatchObject({
+      triggers: ["pr-ci", "manual"],
+      env: {
+        PLAYWRIGHT_BASE_URL: "http://localhost:3327",
+        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3327/api/version",
+      },
+    });
+  });
+
   it("runs wave creation on both web shells in its isolated PR sandbox lane", () => {
     expect(
       packs.find((pack) => pack.scriptKey === "test:e2e:wave-creation-sandbox")
@@ -78,6 +93,7 @@ describe("E2E pack manifest", () => {
       projects: ["web-desktop-chromium", "web-mobile-chromium"],
       env: {
         PLAYWRIGHT_BASE_URL: "http://localhost:3298",
+        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3298/api/version",
         NEXT_DEV_DIST_DIR: ".next-playwright-wave-creation",
       },
     });
@@ -101,7 +117,10 @@ describe("E2E pack manifest", () => {
       safety: "sandbox",
       environments: ["local"],
       triggers: ["pr-ci", "manual"],
-      specs: ["tests/social/wave-link-preview-sandbox.spec.ts"],
+      specs: [
+        "tests/social/wave-link-preview-sandbox.spec.ts",
+        "tests/social/curation-wave-preview-sandbox.spec.ts",
+      ],
       projects: ["web-desktop-chromium", "web-mobile-chromium"],
     });
   });
@@ -130,6 +149,7 @@ describe("E2E pack manifest", () => {
       projects: ["web-desktop-chromium", "web-mobile-chromium"],
       env: {
         PLAYWRIGHT_BASE_URL: "http://localhost:3297",
+        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3297/api/version",
       },
     });
     const workflow = fs.readFileSync(
@@ -163,7 +183,7 @@ describe("E2E pack manifest", () => {
         PLAYWRIGHT_E2EE_SANDBOX: "1",
         USE_DEV_AUTH: "true",
         PLAYWRIGHT_BASE_URL: "http://localhost:3299",
-        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3299",
+        PLAYWRIGHT_WEB_SERVER_URL: "http://localhost:3299/api/version",
         PLAYWRIGHT_COMPOSER_SANDBOX_API_PORT: "4299",
         NEXT_DEV_DIST_DIR: ".next-playwright-e2ee",
         PLAYWRIGHT_WEB_SERVER_COMMAND:
@@ -200,9 +220,32 @@ describe("E2E pack manifest", () => {
     expect(workflow).toContain(
       "if: matrix.lane == 'playwright-submission-artwork'"
     );
-    expect(workflow).toContain(
-      "run: ./bin/6529 run test:e2e:submission-artwork-sandbox"
-    );
+    const config = YAML.parse(workflow) as {
+      jobs: Record<string, { steps?: { if?: string; run?: string }[] }>;
+    };
+    const mediaSteps = Object.values(config.jobs)
+      .flatMap((job) => job.steps ?? [])
+      .filter(
+        (step) => step.if === "matrix.lane == 'playwright-submission-artwork'"
+      );
+    expect(mediaSteps.map((step) => step.run?.trim())).toEqual([
+      "./bin/6529 run test:e2e:submission-artwork-sandbox",
+      "./bin/6529 run test:e2e:image-viewer-layout-sandbox",
+    ]);
+    expect(
+      packs.find(
+        (pack) => pack.scriptKey === "test:e2e:image-viewer-layout-sandbox"
+      )
+    ).toMatchObject({
+      safety: "sandbox",
+      specs: ["tests/media/image-viewer-layout-sandbox.spec.ts"],
+      projects: [
+        "web-desktop-chromium",
+        "web-mobile-chromium",
+        "web-desktop-webkit",
+      ],
+      triggers: ["pr-ci", "manual"],
+    });
   });
 
   it("keeps artwork documentation mutations in the local desktop and mobile sandbox", () => {

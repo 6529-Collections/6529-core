@@ -1,0 +1,472 @@
+import {
+  acquisitionDescription,
+  acquisitionJsonLd,
+  datedStep,
+  formatEthFromWei,
+  groupedSteps,
+  hasFunding,
+  orderedSteps,
+  paymentsOf,
+  shortArtistList,
+  sortNewestFirst,
+  selectedWorksNote,
+  sourceLabel,
+  stepGroupCount,
+  thumbnailWorks,
+  unpaidWorks,
+  yearOf,
+} from "@/app/museum/network/acquisitions/_components/acquisitionData";
+import { DESCRIPTION_MAX } from "@/app/museum/network/artists/_components/artistData";
+import type {
+  CatalogueAcquisition,
+  CatalogueWork,
+  Funding,
+  PathStep,
+} from "@/lib/museum/catalogue/types";
+
+const locale = "en-US";
+
+function acquisition(
+  title: string,
+  overrides: Partial<CatalogueAcquisition> = {}
+): CatalogueAcquisition {
+  const slug = title.toLowerCase().replaceAll(/\s+/gu, "-");
+  return {
+    slug,
+    href: `/museum/network/acquisitions/${slug}`,
+    title,
+    accessionNumber: null,
+    status: null,
+    path: null,
+    source: null,
+    decisions: [],
+    steps: [],
+    funding: null,
+    works: [],
+    artists: [],
+    texts: [],
+    records: [],
+    date: null,
+    ...overrides,
+  } as unknown as CatalogueAcquisition;
+}
+
+function work(
+  id: string,
+  overrides: Partial<CatalogueWork> = {}
+): CatalogueWork {
+  return {
+    id,
+    href: `/museum/network/works/${id}`,
+    title: `Work ${id}`,
+    artists: [],
+    date: null,
+    image: null,
+    liveView: null,
+    playable: null,
+    ...overrides,
+  } as unknown as CatalogueWork;
+}
+
+function step(
+  name: PathStep["step"],
+  date: string | null = null,
+  overrides: Partial<PathStep> = {}
+): PathStep {
+  return {
+    step: name,
+    date,
+    evidence: null,
+    transactionHash: null,
+    work: null,
+    amountWei: null,
+    ...overrides,
+  };
+}
+
+const HALF_ETH = "500000000000000000";
+
+describe("the ledger of how the works came", () => {
+  const selected = (id: string) =>
+    step("authorized", "2026-07-09T12:00:00Z", {
+      evidence: {
+        label: "Keys and Gates",
+        href: `/museum/network/decisions/${id}`,
+      },
+      work: { label: `Work ${id}`, href: `/museum/network/works/${id}` },
+    });
+  /** A payment for a work; `at` is null for one the record gives no date. */
+  const paid = (id: string, at: PathStep["date"]) =>
+    step("paid", at, {
+      work: { label: `Work ${id}`, href: `/museum/network/works/${id}` },
+      amountWei: HALF_ETH,
+    });
+  const steps = [
+    step("voted", "2026-05-06T16:00:00Z"),
+    selected("a"),
+    selected("b"),
+    selected("c"),
+    paid("a", "2026-09-16T23:54:47Z"),
+    paid("b", "2026-09-16T23:59:23Z"),
+  ];
+
+  it("groups the steps of one kind on one day", () => {
+    const groups = groupedSteps(steps);
+    expect(groups.map((group) => [group.step, group.steps.length])).toEqual([
+      ["voted", 1],
+      ["authorized", 3],
+      ["paid", 2],
+    ]);
+    expect(
+      groupedSteps([
+        paid("a", "2026-09-16T10:00:00Z"),
+        paid("b", "2026-09-17T10:00:00Z"),
+      ])
+    ).toHaveLength(2);
+  });
+
+  it("counts the payments, their total and the amount of each", () => {
+    expect(paymentsOf(steps)).toEqual({
+      count: 2,
+      totalWei: "1000000000000000000",
+      eachWei: HALF_ETH,
+    });
+    expect(
+      paymentsOf([paid("a", null), step("paid", null, { amountWei: "1" })])
+        .eachWei
+    ).toBeNull();
+    expect(paymentsOf([])).toEqual({ count: 0, totalWei: null, eachWei: null });
+  });
+
+  it("names the selected works of an open call that no payment names", () => {
+    const works = ["a", "b", "c"].map((id) => work(id));
+    expect(
+      unpaidWorks(acquisition("Call", { path: "openCall", steps, works })).map(
+        (item) => item.id
+      )
+    ).toEqual(["c"]);
+    // No payment recorded at all, or not an open call: nothing to single out.
+    expect(
+      unpaidWorks(
+        acquisition("Call", {
+          path: "openCall",
+          steps: steps.slice(0, 4),
+          works,
+        })
+      )
+    ).toEqual([]);
+    expect(
+      unpaidWorks(acquisition("Gift", { path: "gift", steps, works }))
+    ).toEqual([]);
+  });
+
+  it("follows the payment records: a newly recorded payment clears its work", () => {
+    const works = ["a", "b", "c"].map((id) => work(id));
+    const settled = [...steps, paid("c", "2026-12-10T10:00:00Z")];
+    expect(
+      unpaidWorks(
+        acquisition("Call", { path: "openCall", steps: settled, works })
+      )
+    ).toEqual([]);
+    expect(paymentsOf(settled)).toEqual({
+      count: 3,
+      totalWei: "1500000000000000000",
+      eachWei: HALF_ETH,
+    });
+  });
+
+  it("counts a group of steps, never a single one", () => {
+    const [voted, selections, payments] = groupedSteps(steps);
+    expect(stepGroupCount(locale, voted!)).toBeNull();
+    expect(stepGroupCount(locale, selections!)).toBe("3 works selected");
+    expect(stepGroupCount(locale, payments!)).toBe("2 payments of 0.5 ETH");
+    // One payment keeps the single-row form: its amount, not "1 payments".
+    const [one] = groupedSteps([paid("a", "2026-09-16T23:54:47Z")]);
+    expect(one?.steps).toHaveLength(1);
+    expect(stepGroupCount(locale, one!)).toBe("0.5 ETH");
+    // One selection, or one payment with no recorded amount: no count at all.
+    expect(
+      stepGroupCount(locale, { step: "authorized", steps: [selected("a")] })
+    ).toBeNull();
+    expect(
+      stepGroupCount(locale, { step: "paid", steps: [step("paid", null)] })
+    ).toBeNull();
+    // Payments of different amounts are counted, not priced.
+    expect(
+      stepGroupCount(locale, {
+        step: "paid",
+        steps: [paid("a", null), step("paid", null, { amountWei: "1" })],
+      })
+    ).toBe("2 payments");
+  });
+
+  it("dates an acquisition by its accession, else its last step", () => {
+    expect(datedStep(steps)).toBe("paid");
+    expect(datedStep([...steps, step("accessioned", "2026-01-01")])).toBe(
+      "accessioned"
+    );
+    expect(datedStep([])).toBeNull();
+  });
+
+  it("shortens a long list of artists to its first names", () => {
+    expect(shortArtistList(locale, ["A", "B", "C", "D"])).toBe(
+      "A, B, C, and D"
+    );
+    expect(shortArtistList(locale, ["A", "B", "C", "D", "E", "F"])).toBe(
+      "A, B, C, and 3 more"
+    );
+  });
+});
+
+describe("sortNewestFirst", () => {
+  it("puts the newest first, undated last, and breaks ties by accession number", () => {
+    const sorted = sortNewestFirst(locale, [
+      acquisition("Old", { date: "2025-01-10" }),
+      acquisition("Undated"),
+      acquisition("Same day one", {
+        date: "2026-03-01",
+        accessionNumber: "6529NM.2026.001",
+      }),
+      acquisition("Same day two", {
+        date: "2026-03-01",
+        accessionNumber: "6529NM.2026.002",
+      }),
+      acquisition("Newest", { date: "2026-11-28T12:00:00Z" }),
+    ]);
+    expect(sorted.map((item) => item.title)).toEqual([
+      "Newest",
+      "Same day two",
+      "Same day one",
+      "Old",
+      "Undated",
+    ]);
+  });
+});
+
+describe("orderedSteps", () => {
+  it("orders steps as a work travels them and keeps only those recorded", () => {
+    const steps = orderedSteps([
+      step("accessioned", "2026-04-01"),
+      step("proposed", "2026-01-01"),
+      step("authorized", "2026-02-01"),
+      step("received", "2026-03-01"),
+    ]);
+    expect(steps.map((item) => item.step)).toEqual([
+      "proposed",
+      "authorized",
+      "received",
+      "accessioned",
+    ]);
+  });
+});
+
+describe("formatEthFromWei", () => {
+  it("formats whole and fractional amounts", () => {
+    expect(formatEthFromWei(locale, "1000000000000000000")).toBe("1");
+    expect(formatEthFromWei(locale, "1250000000000000000")).toBe("1.25");
+    expect(formatEthFromWei(locale, "12345000000000000000000")).toBe("12,345");
+    expect(formatEthFromWei(locale, "0")).toBe("0");
+  });
+
+  it("rounds to four places, half up", () => {
+    expect(formatEthFromWei(locale, "1234567000000000000")).toBe("1.2346");
+    expect(formatEthFromWei(locale, "999999000000000000")).toBe("1");
+  });
+
+  it("shows a tiny amount in full rather than as zero", () => {
+    expect(formatEthFromWei(locale, "1000")).toBe("0.000000000000001");
+  });
+
+  it("returns null for anything that is not whole wei", () => {
+    expect(formatEthFromWei(locale, null)).toBeNull();
+    expect(formatEthFromWei(locale, "1.5")).toBeNull();
+    expect(formatEthFromWei(locale, "-1")).toBeNull();
+    expect(formatEthFromWei(locale, "")).toBeNull();
+  });
+});
+
+describe("hasFunding", () => {
+  const empty: Funding = {
+    contributors: null,
+    totalWei: null,
+    priceWei: null,
+    funders: [],
+    memeCard: null,
+  };
+
+  it("is false for no record or an empty one", () => {
+    expect(hasFunding(null)).toBe(false);
+    expect(hasFunding(empty)).toBe(false);
+  });
+
+  it("is true when any fact is recorded", () => {
+    expect(hasFunding({ ...empty, contributors: 12 })).toBe(true);
+    expect(
+      hasFunding({ ...empty, funders: [{ label: "A", href: "/a" }] })
+    ).toBe(true);
+  });
+});
+
+describe("small helpers", () => {
+  it("reads the year from a date", () => {
+    expect(yearOf("2026-03-04")).toBe("2026");
+    expect(yearOf("2026-03-04T10:00:00Z")).toBe("2026");
+    expect(yearOf(null)).toBeNull();
+    expect(yearOf("March")).toBeNull();
+  });
+
+  it("names the source by the path", () => {
+    expect(sourceLabel(locale, "gift")).toBe("Donor");
+    expect(sourceLabel(locale, "communityPurchase")).toBe("Seller");
+    expect(sourceLabel(locale, null)).toBe("Source");
+  });
+
+  it("keeps a generative work without a still when it has a live frame", () => {
+    const works = [
+      work("still", {
+        image: { key: "k" } as unknown as CatalogueWork["image"],
+      }),
+      work("live", { liveView: "https://generator.artblocks.io/0x1/1" }),
+      // An Art Blocks token whose source is its generator page.
+      work("played", {
+        playable: {
+          kind: "html",
+          src: "https://generator.artblocks.io/0x1/2",
+          mediaType: "text/html",
+        },
+      }),
+      // A work read from the Museum's retained copies plays on its page only.
+      work("retained", {
+        playable: {
+          kind: "html",
+          src: "https://gateway.pinata.cloud/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/index.html",
+          mediaType: "text/html",
+        },
+      }),
+      work("none"),
+    ];
+    expect(thumbnailWorks(works).map((item) => item.id)).toEqual([
+      "still",
+      "live",
+      "played",
+    ]);
+  });
+
+  it("keeps up to four works that have an image", () => {
+    const image = { key: "k" } as unknown as CatalogueWork["image"];
+    const works = ["1", "2", "3", "4", "5", "6"].map((id) =>
+      work(id, { image: id === "2" ? null : image })
+    );
+    expect(thumbnailWorks(works).map((item) => item.id)).toEqual([
+      "1",
+      "3",
+      "4",
+      "5",
+    ]);
+  });
+});
+
+describe("acquisitionDescription", () => {
+  it("states the path, works, artists, year and accession number", () => {
+    const description = acquisitionDescription(
+      locale,
+      acquisition("The System in Seven States", {
+        path: "gift",
+        accessionNumber: "6529NM.2026.001",
+        date: "2026-03-04",
+        works: [work("1"), work("2"), work("3")],
+        artists: [{ label: "Casey Reas", href: "/a" }],
+      })
+    );
+    expect(description).toBe(
+      "The System in Seven States: a gift of 3 works by Casey Reas to the 6529 Network Museum in 2026. Accession number 6529NM.2026.001."
+    );
+  });
+
+  it("uses the singular for one work", () => {
+    const description = acquisitionDescription(
+      locale,
+      acquisition("A Gift", {
+        path: "communityPurchase",
+        works: [work("1")],
+        artists: [{ label: "Anna Ridler", href: "/a" }],
+      })
+    );
+    expect(description).toContain(
+      "A Gift: a community purchase of one work by Anna Ridler for the 6529 Network Museum."
+    );
+  });
+
+  it("shortens a long list of artists to stay within 160 characters", () => {
+    const artists = [
+      "Alpha Artist",
+      "Beta Artist",
+      "Gamma Artist",
+      "Delta Artist",
+      "Epsilon Artist",
+      "Zeta Artist",
+    ].map((label) => ({ label, href: `/${label}` }));
+    const description = acquisitionDescription(
+      locale,
+      acquisition("The Assembly", {
+        path: "openCall",
+        accessionNumber: "6529NM.2026.005",
+        date: "2026-11-01",
+        works: [work("1"), work("2")],
+        artists,
+      })
+    );
+    expect(description.length).toBeLessThanOrEqual(DESCRIPTION_MAX);
+    expect(description).toContain("and others");
+  });
+});
+
+describe("acquisitionJsonLd", () => {
+  it("is a Collection with its identifier and works", () => {
+    const data = acquisitionJsonLd(
+      acquisition("The System in Seven States", {
+        accessionNumber: "6529NM.2026.001",
+        works: [work("1")],
+      })
+    );
+    expect(data).toMatchObject({
+      "@type": "Collection",
+      name: "The System in Seven States",
+      identifier: "6529NM.2026.001",
+    });
+    expect(data["hasPart"]).toHaveLength(1);
+  });
+
+  it("leaves out what the records do not establish", () => {
+    const data = acquisitionJsonLd(acquisition("Untitled"));
+    expect(data).not.toHaveProperty("identifier");
+    expect(data).not.toHaveProperty("hasPart");
+  });
+});
+
+describe("selectedWorksNote", () => {
+  it("counts only works whose records state they were selected, as facts", () => {
+    const selected = (id: string) =>
+      work(id, { status: null, selectedUnminted: true });
+    const submitted = work("s", { status: null, selectedUnminted: false });
+    const selections = acquisition("Keys and Gates", {
+      status: null,
+      path: "openCall",
+      works: [selected("1"), selected("2"), submitted],
+    });
+    expect(selectedWorksNote(locale, selections)).toBe(
+      "2 works selected, not yet minted or accessioned"
+    );
+    expect(
+      selectedWorksNote(locale, { ...selections, works: [selected("1")] })
+    ).toBe("1 work selected, not yet minted or accessioned");
+    // A submission no record calls selected is never counted as one.
+    expect(
+      selectedWorksNote(locale, { ...selections, works: [submitted] })
+    ).toBeNull();
+    expect(
+      selectedWorksNote(locale, { ...selections, status: "coming" })
+    ).toBeNull();
+    expect(selectedWorksNote(locale, { ...selections, works: [] })).toBeNull();
+  });
+});

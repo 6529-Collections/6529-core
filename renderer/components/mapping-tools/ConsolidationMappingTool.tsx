@@ -1,7 +1,7 @@
 "use client";
 
 import { apiUrl } from "@/services/api/api-endpoints";
-import type { Consolidation } from "@/entities/IDelegation";
+import type { ApiConsolidation } from "@/generated/models/ApiConsolidation";
 import { areEqualAddresses } from "@/helpers/Helpers";
 import { fetchAllPages } from "@/services/6529api";
 import { useEffect, useState } from "react";
@@ -11,6 +11,7 @@ import {
   MappingToolSubmitButton,
   MappingToolUpload,
 } from "./MappingToolControls";
+import { buildCsv } from "@/helpers/csv-export.helpers";
 import { parseCsvFile } from "./mappingToolCsv";
 import { downloadCsvFile } from "./mappingToolDownload";
 import styles from "./MappingTool.module.css";
@@ -36,7 +37,7 @@ function parseConsolidationRow(row: Record<string, string>): ConsolidationData {
 export default function ConsolidationMappingTool() {
   const [file, setFile] = useState<File | undefined>();
   const [processing, setProcessing] = useState(false);
-  const [consolidations, setConsolidations] = useState<Consolidation[]>([]);
+  const [consolidations, setConsolidations] = useState<ApiConsolidation[]>([]);
 
   const [csvData, setCsvData] = useState<ConsolidationData[]>([]);
   const [error, setError] = useState<MappingToolErrorKind | null>(null);
@@ -49,7 +50,7 @@ export default function ConsolidationMappingTool() {
     setError(null);
     setProcessing(true);
 
-    fetchAllPages<Consolidation>(apiUrl("/api/consolidations"))
+    fetchAllPages<ApiConsolidation>(apiUrl("/api/consolidations"))
       .then((loadedConsolidations) => {
         setConsolidations(loadedConsolidations);
         if (file) {
@@ -90,12 +91,17 @@ export default function ConsolidationMappingTool() {
   }
 
   function downloadConsolidatedCsv(data: ConsolidationData[]) {
-    const csvHeader = "address,token_id,balance,contract,name";
-    const csvRows = data.map((d) => {
-      return `${d.address},${d.token_id},${d.balance},${d.contract},${d.name}`;
-    });
     downloadCsvFile(
-      `${csvHeader}\n${csvRows.join("\n")}`,
+      buildCsv([
+        ["address", "token_id", "balance", "contract", "name"],
+        ...data.map((d) => [
+          d.address,
+          d.token_id,
+          d.balance,
+          d.contract,
+          d.name,
+        ]),
+      ]),
       "consolidation_output.csv"
     );
   }
@@ -120,7 +126,7 @@ export default function ConsolidationMappingTool() {
           ) {
             out.push({
               ...consolidationData,
-              address: addressConsolidations.primary,
+              address: addressConsolidations.primary ?? "",
               balance: sum,
             });
           }

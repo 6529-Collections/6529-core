@@ -279,6 +279,75 @@ async function expectDesktopCollectorLayout(page: Page, section: Locator) {
 }
 
 export function defineCollectorsLeaderboardTests() {
+  test("Collectors identity filter keeps focus and dismisses from the keyboard or backdrop", async ({
+    page,
+    hasTouch,
+  }) => {
+    await installCollectorsFixture(page);
+    await page.goto("/the-memes/1?focus=collectors");
+    await waitForRouteReady(page);
+
+    // The filter trigger can be server-rendered before its click handler is ready.
+    await expect(
+      page.getByRole("link", { name: /collector-with-/ }).first()
+    ).toBeVisible();
+    const trigger = page.getByRole("button", {
+      name: "Filter by identity",
+      exact: true,
+    });
+    const dialog = page.getByRole("dialog", {
+      name: "Filter by identity",
+      exact: true,
+    });
+    const input = dialog.getByRole("textbox", {
+      name: "Handle, ENS name, or wallet address",
+    });
+
+    await trigger.click();
+    await expect(input).toBeFocused();
+    await expectNoHorizontalOverflow(page);
+
+    await input.fill("collector-fixture");
+    await input.press("Enter");
+    const remove = dialog.getByRole("button", {
+      name: "Remove collector-fixture from filters",
+    });
+    if (!hasTouch) {
+      await input.press("Tab");
+      await expect(remove).toBeFocused();
+      await expect(
+        page.getByRole("tooltip").filter({ hasText: "Clear" })
+      ).toBeVisible();
+    }
+
+    await input.fill("COLLECTOR-FIXTURE");
+    await input.press("Enter");
+    await expect(input).toHaveAccessibleDescription(
+      "That identity is already included."
+    );
+    if (hasTouch) {
+      await remove.tap();
+    } else {
+      await remove.press("Enter");
+    }
+    await expect(remove).toHaveCount(0);
+    await expect(input).not.toHaveAttribute("aria-describedby");
+
+    await input.fill("unfinished.eth");
+    await input.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    await trigger.click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("unfinished.eth");
+    if (hasTouch) {
+      await page.touchscreen.tap(4, 4);
+    } else {
+      await page.mouse.click(4, 4);
+    }
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("Meme Lab collectors retain mobile controls and toggle the desktop header", async ({
     page,
   }) => {
@@ -341,9 +410,10 @@ export function defineCollectorsLeaderboardTests() {
     const csvButton = section.getByRole("button", {
       name: "Download collectors leaderboard as CSV",
     });
+    const csvTooltipText = "Download CSV";
     const csvTooltip = page
       .getByRole("tooltip")
-      .filter({ hasText: "Download CSV" });
+      .filter({ hasText: csvTooltipText });
     const initialWidth = page.viewportSize()?.width ?? 1280;
 
     if (initialWidth >= 768) {
@@ -383,11 +453,16 @@ export function defineCollectorsLeaderboardTests() {
     await expect(csvTooltip).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(csvTooltip).toBeHidden();
-    // Finish the hover interaction before exercising keyboard focus. The tooltip
-    // becomes invisible before its dismissal transition removes it from the DOM.
+    // The closing tooltip is hidden from the role query before it unmounts.
     await page.mouse.move(0, 0);
-    await expect(csvTooltip).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("tooltip", { includeHidden: true })
+        .filter({ hasText: csvTooltipText })
+    ).toHaveCount(0);
+    await expect(csvButton).not.toBeFocused();
     await csvButton.focus();
+    await expect(csvButton).toBeFocused();
     await expect(csvTooltip).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(csvTooltip).toBeHidden();
@@ -435,6 +510,15 @@ export function defineCollectorsLeaderboardTests() {
     await farSort.click();
     await expect(farSort).toHaveAttribute("aria-pressed", "true");
     await expect(farSort).toBeInViewport({ ratio: 1 });
+    await Promise.all(
+      ["Sort ascending", "Sort descending"].map((name) => {
+        const direction = page.getByRole("button", { name, exact: true });
+        return Promise.all([
+          expect(direction).toHaveCSS("height", "28px"),
+          expect(direction).toHaveCSS("width", "28px"),
+        ]);
+      })
+    );
     await expect(
       page.getByRole("button", { name: "Sort descending", exact: true })
     ).toHaveAttribute("aria-pressed", "true");

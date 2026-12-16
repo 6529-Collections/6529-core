@@ -14,6 +14,7 @@ type WaveMessagesResult = ReturnType<
 >["waveMessages"];
 
 interface WaveDropsMessageListSectionProps {
+  readonly topFade?: "mask" | "overlay" | undefined;
   readonly waveMessages: WaveMessagesResult;
   readonly dropId: string | null;
   readonly scrollContainerRef: RefObject<HTMLDivElement | null>;
@@ -50,6 +51,7 @@ interface WaveDropsMessageListSectionProps {
   readonly onScrollToUnread?: ((serialNo: number) => void) | undefined;
   readonly onDismissUnread: () => void;
   readonly suspendLightDropHydration?: boolean | undefined;
+  readonly suspendHistoryAutoLoad?: boolean | undefined;
   readonly virtualScrollRootMargin?: string | undefined;
   readonly winningThreshold?: number | null | undefined;
   readonly winningThresholdMinDurationMs?: number | null | undefined;
@@ -60,6 +62,7 @@ interface WaveDropsMessageListSectionProps {
 export const WaveDropsMessageListSection: React.FC<
   WaveDropsMessageListSectionProps
 > = ({
+  topFade = "mask",
   waveMessages,
   dropId,
   scrollContainerRef,
@@ -88,6 +91,7 @@ export const WaveDropsMessageListSection: React.FC<
   onScrollToUnread,
   onDismissUnread,
   suspendLightDropHydration = false,
+  suspendHistoryAutoLoad,
   virtualScrollRootMargin,
   winningThreshold,
   winningThresholdMinDurationMs,
@@ -105,6 +109,7 @@ export const WaveDropsMessageListSection: React.FC<
     <>
       <WaveDropsReverseContainer
         ref={containerRef}
+        topFade={topFade}
         isFetchingNextPage={!!waveMessages?.isLoadingNextPage}
         hasNextPage={hasNextPage}
         onTopIntersection={onTopIntersection}
@@ -132,6 +137,7 @@ export const WaveDropsMessageListSection: React.FC<
             boostedDropsDisplayPreference={boostedDropsDisplayPreference}
             onBoostedDropClick={onBoostedDropClick}
             suspendLightDropHydration={suspendLightDropHydration}
+            suspendHistoryAutoLoad={suspendHistoryAutoLoad}
             virtualScrollRootMargin={virtualScrollRootMargin}
             winningThreshold={winningThreshold}
             winningThresholdMinDurationMs={winningThresholdMinDurationMs}

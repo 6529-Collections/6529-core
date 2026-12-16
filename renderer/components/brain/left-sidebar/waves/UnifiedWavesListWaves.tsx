@@ -1,4 +1,6 @@
 "use client";
+import "@/i18n/namespaces/wave-sidebar";
+import { usePhoneNavigationScreen } from "@/contexts/PhoneNavigationScreenContext";
 import { SidebarAnnouncementSkeleton } from "@/components/brain/left-sidebar/waves/SidebarDiscoverySkeletons";
 import { SidebarDiscovery } from "@/components/brain/left-sidebar/waves/SidebarDiscovery";
 import {
@@ -15,9 +17,10 @@ import React, {
   useRef,
 } from "react";
 import BrainLeftSidebarWave from "./BrainLeftSidebarWave";
+import { PHONE_MESSAGE_ROW_HEIGHT } from "./sidebarWaveRowLayout";
 import { SidebarWaveTreeRowTransition } from "./SidebarWaveTreeRowTransition";
+import { usePinnedSidebarList } from "./SidebarPinnedWaves";
 import { SidebarWaveRowsSection } from "./SidebarWaveRowsSection";
-import { SidebarSubwavesToggle } from "./SidebarSubwavesToggle";
 import {
   buildHighlyRatedWavePreviewItems,
   getHighlyRatedPreviewWaves,
@@ -64,8 +67,6 @@ const EMPTY_WAVES_PLACEHOLDER_HEIGHT = "48px" as const;
 const WAVE_ROW_HEIGHT = 62 as const; // Height of each wave row in pixels
 const SUBWAVE_ROW_HEIGHT = 48 as const;
 const COLLAPSING_SUBWAVE_ROW_HEIGHT = 1 as const;
-const SUBWAVE_TOGGLE_ROW_HEIGHT = 38 as const;
-const COLLAPSED_SUBWAVE_TOGGLE_ROW_HEIGHT = 42 as const;
 const VIRTUALIZATION_OVERSCAN = 5 as const; // Number of extra items to render outside viewport
 const SIDEBAR_LOCALE = DEFAULT_LOCALE;
 
@@ -138,6 +139,7 @@ interface UnifiedWavesListWavesProps {
   readonly scrollContainerRef: React.RefObject<HTMLElement | null>;
   /** Whether the waves are direct messages (affects navigation route) */
   readonly isDirectMessage?: boolean | undefined;
+  readonly phoneRows?: boolean | undefined;
 }
 
 /**
@@ -165,6 +167,7 @@ const UnifiedWavesListWaves = forwardRef<
       hidePin,
       hideHeaders,
       isDirectMessage = false,
+      phoneRows = false,
     },
     ref
   ) => {
@@ -173,7 +176,11 @@ const UnifiedWavesListWaves = forwardRef<
     const [following] = useShowFollowingWaves();
     const { connectedProfile, activeProfileProxy } = useAuth();
     const seizeSettings = useSeizeSettingsOptional();
-    const { activeWave, waves: streamWaves } = useMyStream();
+    const { activeWave: streamActiveWave, waves: streamWaves } = useMyStream();
+    const retainedScreen = usePhoneNavigationScreen();
+    const activeWave = retainedScreen
+      ? { ...streamActiveWave, id: null, parentWaveId: null }
+      : streamActiveWave;
     const isJoinedFilterActive =
       following && !!connectedProfile?.handle && !activeProfileProxy;
     const {
@@ -193,13 +200,14 @@ const UnifiedWavesListWaves = forwardRef<
       activeWaveId,
       activeParentWaveId
     );
-    const { topLevelWaves, getRows, toggleParent } = useSidebarWaveTree({
-      waves,
-      activeWaveId: activeWave.id,
-      activeParentWaveId: effectiveActiveParentWaveId,
-      loadingSubwaveParentIds: streamWaves.loadingSubwaveParentIds,
-      onParentExpand: streamWaves.loadSubwavesForParent,
-    });
+    const { topLevelWaves, getRows, expandParent, toggleParent } =
+      useSidebarWaveTree({
+        waves,
+        activeWaveId: activeWave.id,
+        activeParentWaveId: effectiveActiveParentWaveId,
+        loadingSubwaveParentIds: streamWaves.loadingSubwaveParentIds,
+        onParentExpand: streamWaves.loadSubwavesForParent,
+      });
     useLoadActiveSidebarParentSubwaves({
       activeParentWaveId: effectiveActiveParentWaveId,
       waves,
@@ -228,11 +236,14 @@ const UnifiedWavesListWaves = forwardRef<
     );
     const navigation = useSidebarWaveNavigation({
       waves: collectionWaves,
+      pinnedWaveOrder: streamWaves.pinnedWaveOrder,
       scrollContainerRef,
       enabled: !isDirectMessage,
       activeContainerId: effectiveActiveParentWaveId ?? activeWaveId,
       activeWaveId,
     });
+    const isPinnedCollection =
+      navigation.collection === "pinned" && !isDirectMessage;
     const collectionLoading =
       isLoading ||
       (navigation.collection === "pinned" &&
@@ -246,7 +257,9 @@ const UnifiedWavesListWaves = forwardRef<
         getRows(
           prioritizeActiveWaveContainer(
             navigation.visibleWaves,
-            isDirectMessage ? null : effectiveActiveParentWaveId
+            isDirectMessage || isPinnedCollection
+              ? null
+              : effectiveActiveParentWaveId
           )
         ),
       [
@@ -254,6 +267,7 @@ const UnifiedWavesListWaves = forwardRef<
         effectiveActiveParentWaveId,
         getRows,
         isDirectMessage,
+        isPinnedCollection,
       ]
     );
     const animatedAnnouncementRows =
@@ -336,12 +350,14 @@ const UnifiedWavesListWaves = forwardRef<
           handleHover: handleHighlyRatedPreviewHover,
           hasTouchScreen,
           isDirectMessage,
+          onOpen: expandParent,
           setActiveWave,
           waves: highlyRatedPreviewWaves,
         }),
       [
         activeWaveId,
         activeParentWaveId,
+        expandParent,
         getHighlyRatedPreviewHref,
         handleHighlyRatedPreviewHover,
         hasTouchScreen,
@@ -352,30 +368,26 @@ const UnifiedWavesListWaves = forwardRef<
     );
     const getSidebarRowHeight = useCallback(
       (row: AnimatedSidebarWaveTreeRow) => {
-        if (row.rowType === "subwaves-toggle") {
-          return row.isExpanded
-            ? SUBWAVE_TOGGLE_ROW_HEIGHT
-            : COLLAPSED_SUBWAVE_TOGGLE_ROW_HEIGHT;
-        }
-
         if (row.depth === 1 && row.animationState === "exiting") {
           return COLLAPSING_SUBWAVE_ROW_HEIGHT;
         }
 
-        return row.depth === 1 ? SUBWAVE_ROW_HEIGHT : WAVE_ROW_HEIGHT;
+        if (row.depth === 1) return SUBWAVE_ROW_HEIGHT;
+        return phoneRows ? PHONE_MESSAGE_ROW_HEIGHT : WAVE_ROW_HEIGHT;
       },
-      []
+      [phoneRows]
     );
 
     const virtual = useVirtualizedWaves<AnimatedSidebarWaveTreeRow>({
-      items: virtualizedRows,
+      isActive: retainedScreen?.active ?? true,
+      items: isPinnedCollection ? [] : virtualizedRows,
       key: virtualizedKey,
       scrollContainerRef,
       listContainerRef,
       rowHeight: getSidebarRowHeight,
       overscan: VIRTUALIZATION_OVERSCAN,
     });
-    const revealStaticRows = useMemo(
+    const announcementRevealRows = useMemo(
       () => [animatedAnnouncementRows],
       [animatedAnnouncementRows]
     );
@@ -393,8 +405,9 @@ const UnifiedWavesListWaves = forwardRef<
       filterKey: isDirectMessage ? navigation.scrollKey : navigation.viewKey,
       scrollContainerRef,
       scrollToVirtualIndex: virtual.scrollToIndex,
-      staticRows: revealStaticRows,
-      virtualRows: virtualizedRows,
+      staticRows: announcementRevealRows,
+      virtualRows: isPinnedCollection ? [] : virtualizedRows,
+      fixedRows: isPinnedCollection ? virtualizedRows : [],
     });
 
     const renderWaveRow = (
@@ -405,21 +418,6 @@ const UnifiedWavesListWaves = forwardRef<
     ) => {
       const showConnectedSubwaves = parentsWithVisibleSubwaves.has(row.wave.id);
 
-      if (row.rowType === "subwaves-toggle") {
-        return (
-          <SidebarSubwavesToggle
-            isExpanded={row.isExpanded}
-            isLoading={row.isLoadingSubwaves}
-            knownSubwavesCount={row.knownSubwavesCount}
-            layoutVariant="app"
-            onClick={() => toggleParent(row.wave.id)}
-            parentWaveName={row.wave.name}
-            showConnector={showConnectedSubwaves}
-            unreadDropsCount={row.unreadSubwaveDropsCount}
-          />
-        );
-      }
-
       return (
         <BrainLeftSidebarWave
           scoreDetailsDisabled={navigation.searchOpen}
@@ -428,15 +426,33 @@ const UnifiedWavesListWaves = forwardRef<
           onHover={onHover}
           showPin={showPin && row.depth === 0}
           isDirectMessage={isDirectMessage}
+          phoneMessageRow={phoneRows}
           depth={row.depth}
           canExpand={row.canExpand}
           hasUnreadSubwaves={row.hasUnreadSubwaves && !row.isExpanded}
+          subwavesExpanded={row.isExpanded}
+          subwavesLoading={row.isLoadingSubwaves}
+          unreadSubwaveDropsCount={row.unreadSubwaveDropsCount}
           isLastSubwave={row.isLastSubwave}
           showSubwaveConnector={row.depth === 0 && showConnectedSubwaves}
+          onExpandSubwaves={row.canExpand ? expandParent : undefined}
           onPrefetchSubwaves={streamWaves.prefetchSubwavesForParent}
+          onToggleSubwaves={row.canExpand ? toggleParent : undefined}
         />
       );
     };
+
+    const pinnedList = usePinnedSidebarList(
+      isPinnedCollection,
+      navigation.scrollKey,
+      {
+        listRef: listContainerRef,
+        rows: virtualizedRows,
+        getRowHeight: getSidebarRowHeight,
+        renderRow: (row) =>
+          renderWaveRow(row, !hidePin, virtualizedParentsWithVisibleSubwaves),
+      }
+    );
 
     useImperativeHandle(ref, () => ({
       containerRef: virtual.containerRef,
@@ -445,7 +461,7 @@ const UnifiedWavesListWaves = forwardRef<
 
     return (
       <div className="tw-flex tw-flex-col">
-        {!hideHeaders && !isDirectMessage && (
+        {!hideHeaders && !isDirectMessage && !isApp && (
           <div className="tw-flex tw-items-center tw-justify-between tw-px-4">
             <h2 className="tw-m-0 tw-text-xl tw-font-semibold tw-tracking-tight tw-text-iron-50">
               {t(locale, "navigation.primary.waves")}
@@ -530,18 +546,15 @@ const UnifiedWavesListWaves = forwardRef<
           <SidebarWaveSearchResults navigation={navigation} />
         ) : (
           <>
-            {virtualizedRows.length > 0 ? (
+            {pinnedList}
+            {!pinnedList && virtualizedRows.length > 0 && (
               <section
                 ref={listContainerRef}
                 style={{
                   height: virtual.totalHeight,
                   ...listContainerStyle,
                 }}
-                aria-label={
-                  navigation.collection === "pinned" && !isDirectMessage
-                    ? t(locale, "waves.sidebar.pinned")
-                    : virtualizedAriaLabel
-                }
+                aria-label={virtualizedAriaLabel}
               >
                 {virtual.virtualItems.map((v: VirtualItem) => {
                   if (v.index === virtualizedRows.length) {
@@ -593,7 +606,8 @@ const UnifiedWavesListWaves = forwardRef<
                   );
                 })}
               </section>
-            ) : (
+            )}
+            {!pinnedList && virtualizedRows.length === 0 && (
               <div ref={listContainerRef} style={emptyPlaceholderStyle}>
                 {!isDirectMessage && !collectionLoading && (
                   <output className="tw-block tw-px-4 tw-py-3 tw-text-sm tw-text-iron-400">

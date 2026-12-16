@@ -17,7 +17,10 @@ import {
   type DeviceSetupScope,
 } from "@/components/device-signing/deviceSetup";
 import { isE2eeEnabled } from "@/config/e2eeEnv";
-import { isEncryptedMessagesPathname } from "@/helpers/navigation.helpers";
+import {
+  getEncryptedMessagesRoute,
+  isEncryptedMessagesPathname,
+} from "@/helpers/navigation.helpers";
 import type { E2eeBackupManager } from "@/lib/e2ee/backup";
 import type { E2eeEngine } from "@/lib/e2ee/types";
 import { requestPersistentStorage } from "@/lib/storage/persistent-storage";
@@ -31,15 +34,19 @@ import {
   loadE2eeEngineModules,
 } from "./e2eeEngineLoader";
 import type { E2eeEngineSnapshot, E2eeEngineStore } from "./e2eeEngineStore";
+import { E2EE_REVOCATION_UNVERIFIED } from "./e2eeErrors";
 import { type E2eeEngineRun, startE2eeEngineRun } from "./e2eeEngineRun";
 import {
   hasE2eeEnrollmentMarker,
   setE2eeEnrollmentMarker,
 } from "./e2eeLocalState";
 import E2eeDesktopNotices from "./E2eeDesktopNotices";
+import { useE2eeEngineRequested } from "./e2eeEngineRequest";
 import { E2eeSignOutPromptHost } from "./signout/E2eeSignOutPromptHost";
 import { useE2eeEngineDeps } from "./useE2eeEngineDeps";
 import { useLoginE2eePrefetch } from "./useLoginE2eePrefetch";
+import { useE2eeReadSyncFlush } from "./useE2eeReadSyncFlush";
+import { useE2eeRecoverySync } from "./useE2eeRecoverySync";
 
 interface E2eeProviderProps {
   readonly children: ReactNode;
@@ -84,7 +91,9 @@ const updateEnrollmentMarker = (
   if (snapshot.status === "ready") {
     enrolled = true;
   } else if (snapshot.status === "needs-enrollment") {
-    enrolled = false;
+    // A device stopped on an unconfirmed revocation still holds its data,
+    // so sign-out keeps offering to remove it.
+    enrolled = snapshot.error === E2EE_REVOCATION_UNVERIFIED;
   }
   if (enrolled === null || hasE2eeEnrollmentMarker(profileId) === enrolled) {
     return;
@@ -175,19 +184,25 @@ function E2eeProviderEnabled({
   });
   const hasMarker = useEnrollmentMarker(profileId);
   const [setupSession, setSetupSession] = useState<string | null>(null);
+  const requestEngine = useCallback(
+    () => setSetupSession(sessionKey),
+    [sessionKey]
+  );
   useEffect(() => {
     const start = (event: Event) => {
       const scope = (event as CustomEvent<DeviceSetupScope | null>).detail;
       if (scope === "both" || scope === "dms") {
-        setSetupSession(sessionKey);
+        requestEngine();
       }
     };
     window.addEventListener(DEVICE_SETUP_EVENT, start);
     return () => window.removeEventListener(DEVICE_SETUP_EVENT, start);
-  }, [sessionKey]);
+  }, [requestEngine]);
+  const engineRequested = useE2eeEngineRequested();
   const wantsEngine =
     isEncryptedMessagesPathname(pathname) ||
     hasMarker ||
+    engineRequested ||
     (sessionKey !== null && sessionKey === setupSession);
 
   // Each profile/wallet session gets a new generation, so an engine from an
@@ -329,16 +344,21 @@ function E2eeProviderEnabled({
           : null,
       restart,
       takeOverHere,
+      requestEngine,
     };
   }, [
     activeKey,
     isProxy,
     loadState,
     profileId,
+    requestEngine,
     restart,
     sessionKey,
     takeOverHere,
   ]);
+
+  useE2eeReadSyncFlush(value.engine);
+  useE2eeRecoverySync(value.engine, pathname === getEncryptedMessagesRoute());
 
   return (
     <E2eeContext.Provider value={value}>

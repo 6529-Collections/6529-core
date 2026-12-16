@@ -85,6 +85,9 @@ DMs; the `in:` picker can include conversations you can read.
   - Open `Messages` for message text and author/Wave filters.
   - Message matches appear only in `Messages`; `All` previews the other categories.
   - Global results show the Wave name and open the matching message.
+  - Known custom emoji shortcodes render as compact images, and native emoji
+    shortcodes render as emoji. Unknown shortcodes and shortcodes inside code
+    remain text. Matching surrounding text stays highlighted.
 - Profile results:
   - Exact, prefix, and substring profile-handle matches appear in that order,
     before results that match only by ENS.
@@ -101,6 +104,10 @@ DMs; the `in:` picker can include conversations you can read.
     (`/about/6529-apps`), plus
     permission-gated operational routes such as `Drop Forge`, `Craft Claims`,
     or `Launch Claims`, subject to the current route catalog.
+  - Signed-in members with a profile can find `Validator` (`/validator`) with
+    `validator`, `6529 Validator`, or `/validator`. Newcomers see `Join 6529`
+    instead, matching the primary navigation. Neither entry appears while the
+    wallet or profile is still loading.
 - Category persistence:
   - Selected category is remembered between openings.
   - `Clear` in site search resets category to `All`. In `Messages`, clearing text
@@ -167,9 +174,10 @@ DMs; the `in:` picker can include conversations you can read.
 - `⌘K` is available from mounted search triggers.
 - `⌘K` and `Ctrl+K` open the search appropriate to the mounted trigger's
   context.
-- `Pages` results come from navigation entries, not full-page text content.
-- `6529 Apps` has explicit aliases for `6529 Mobile`, `6529 Desktop`, `apps`,
-  `mobile`, `desktop`, and supported platform terms.
+- `Pages` searches a catalog of navigation and search-only entries.
+- `6529 Desktop`, `desktop`, and `/desktop` find the new Desktop download
+  page. `6529 Apps` has aliases for `6529 Mobile`, `6529 Desktop Classic`,
+  `apps`, `mobile`, and supported platform terms.
 - Page results change with runtime route visibility (for example wallet/device/region-gated entries).
 
 ## Related Pages

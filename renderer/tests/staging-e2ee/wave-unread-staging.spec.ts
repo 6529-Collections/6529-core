@@ -1,6 +1,8 @@
+import { createChatWave } from "../support/staging-e2ee/chat-wave";
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "../testHelpers";
+import { e2eeMessage } from "../support/e2ee/e2eeCopy";
 import { newRunId } from "../support/staging-e2ee/fixtures";
 import {
   attachSessionEvidence,
@@ -43,75 +45,6 @@ const OPT_IN_PROBLEM = stagingJourneyOptInProblem(
   process.env["PLAYWRIGHT_BASE_URL"]
 );
 
-/** A public chat wave anyone can view and chat in, as the create form sends. */
-function chatWaveRequest(name: string, description: string) {
-  const now = Date.now();
-  return {
-    name,
-    description_drop: {
-      title: null,
-      parts: [{ content: description, quoted_drop: null, media: [] }],
-      referenced_nfts: [],
-      mentioned_users: [],
-      metadata: [],
-      signature: null,
-    },
-    picture: null,
-    voting: {
-      scope: { group_id: null },
-      credit_type: "TDH_PLUS_XTDH",
-      credit_scope: "WAVE",
-      credit_category: null,
-      creditor_id: null,
-      signature_required: false,
-      period: { min: now, max: null },
-      forbid_negative_votes: false,
-    },
-    visibility: { scope: { group_id: null } },
-    participation: {
-      scope: { group_id: null },
-      no_of_applications_allowed_per_participant: null,
-      required_media: [],
-      required_metadata: [],
-      signature_required: false,
-      period: { min: now, max: null },
-      terms: null,
-    },
-    chat: { scope: { group_id: null }, enabled: true, links_disabled: false },
-    wave: {
-      admin_drop_deletion_enabled: true,
-      type: "CHAT",
-      winning_threshold: null,
-      winning_threshold_min_duration_ms: null,
-      max_winners: null,
-      max_votes_per_identity_to_drop: null,
-      time_lock_ms: null,
-      admin_group: { group_id: null },
-      decisions_strategy: null,
-    },
-    outcomes: [],
-  };
-}
-
-async function createChatWave(
-  session: StagingE2eeSession,
-  name: string
-): Promise<string> {
-  const result = await stagingApiRequest(
-    session,
-    "POST",
-    "waves",
-    chatWaveRequest(name, `Throwaway QA wave for the unread journey (${name}).`)
-  );
-  const id = (result.json as { id?: unknown } | null)?.id;
-  const error = stagingApiError(result.json);
-  expect(
-    result.ok && typeof id === "string",
-    `${session.label}: staging refused to create a chat wave for a new profile (HTTP ${result.status}${error ? `: ${error.slice(0, 300)}` : ""})`
-  ).toBe(true);
-  return typeof id === "string" ? id : "";
-}
-
 async function followWave(session: StagingE2eeSession, waveId: string) {
   const result = await stagingApiRequest(
     session,
@@ -148,17 +81,36 @@ async function visibleToastText(page: Page): Promise<string> {
  * Posts `text` from the wave composer. A new profile may first be asked to
  * enable Signed Posts; the scripted wallet signs that as a user would.
  */
-async function post(session: StagingE2eeSession, text: string) {
+async function post(
+  session: StagingE2eeSession,
+  text: string,
+  mentionHandle?: string
+) {
   const { page } = session;
   const input = chatComposer(page);
   await expect(
     input,
     `${session.label}: the wave composer did not appear for a new profile`
   ).toBeVisible({ timeout: UI_TIMEOUT_MS });
-  await input.fill(text);
+  await input.fill(mentionHandle ? `${text} @${mentionHandle}` : text);
+  if (mentionHandle) {
+    await page
+      .getByRole("button", {
+        name: new RegExp(`^${mentionHandle}(?: |$)`, "u"),
+      })
+      .click({ timeout: UI_TIMEOUT_MS });
+  }
   await input.press("Enter");
-  const message = page.getByText(text, { exact: true }).last();
-  const signedPosts = page.getByRole("dialog", { name: "Enable Signed Posts" });
+  const message = mentionHandle
+    ? page
+        .getByRole("main")
+        .locator("[data-drop-serial-no]")
+        .filter({ hasText: text })
+        .last()
+    : page.getByText(text, { exact: true }).last();
+  const signedPosts = page.getByRole("dialog", {
+    name: e2eeMessage("e2ee.deviceStatus.enableProof"),
+  });
   await expect(message.or(signedPosts).first()).toBeVisible({
     timeout: UI_TIMEOUT_MS,
   });
@@ -364,5 +316,46 @@ test.describe("Live wave unread state between real users on staging @large", () 
     await b.page.reload({ waitUntil: "domcontentloaded" });
     await expect(row.link).toBeVisible({ timeout: UI_TIMEOUT_MS });
     await expect(row.anyBadge).toHaveCount(0);
+  });
+
+  test("a real mention notification opens the staging message in view", async () => {
+    const { a, b, watched, other, runId } = requireWorld();
+    const text = `unreadqa ${runId} mention`;
+    await gotoStaging(b.page, `/waves/${other.id}`);
+    await gotoStaging(a.page, `/waves/${watched.id}`);
+    await post(a, text, b.user.handle);
+    await post(a, `unreadqa ${runId} after mention`);
+
+    const bell = b.page.getByRole("link", {
+      name: "Notifications",
+      exact: true,
+    });
+    await expect(bell).toBeVisible({ timeout: UI_TIMEOUT_MS });
+    await bell.focus();
+    await bell.press("ArrowDown");
+    const inbox = b.page.getByRole("region", {
+      name: "Notifications",
+      exact: true,
+    });
+    const mention = inbox
+      .getByRole("link")
+      .filter({ hasText: `${a.user.handle} mentioned you` });
+    await expect(mention).toHaveAttribute(
+      "href",
+      new RegExp(`/waves/${watched.id}\\?serialNo=\\d+$`, "u"),
+      { timeout: SYNC_TIMEOUT_MS }
+    );
+    const href = await mention.getAttribute("href");
+    const serialNo = new URL(href!, b.page.url()).searchParams.get("serialNo");
+    await mention.click();
+    await expect(inbox).toBeHidden();
+    await expect(
+      b.page
+        .getByRole("main")
+        .locator(
+          `[data-wave-drops-scroll-container] [data-drop-serial-no="${serialNo}"]`
+        )
+        .filter({ hasText: text })
+    ).toBeInViewport({ timeout: UI_TIMEOUT_MS });
   });
 });

@@ -16,6 +16,7 @@ import { useMediaActions } from "./useMediaActions";
 import { assignRef } from "./SeizeVideoPlayer.config";
 import { useChatVideoPlayback } from "./ChatVideoPlayback";
 import { useRememberedVideoPlayback } from "./VideoPlaybackMemory";
+import { getMediaPlaybackUrl } from "./mediaPlaybackUrl";
 
 interface Props {
   readonly src: string;
@@ -40,12 +41,13 @@ function getVideoPresentation(fillContainer: boolean, isInertPreview: boolean) {
 }
 
 const MediaDisplayVideo: React.FC<Props> = ({
-  src,
+  src: storedSrc,
   mimeType,
   showControls = false,
   isInertPreview = false,
   fillContainer = false,
 }) => {
+  const src = getMediaPlaybackUrl(storedSrc);
   const { isApp } = useDeviceInfo();
   const isMobileEnvironment = useMobileBatterySavings();
   const [wrapperRef, inView] = useInView<HTMLDivElement>({
@@ -64,7 +66,7 @@ const MediaDisplayVideo: React.FC<Props> = ({
   const shouldAutoPlay =
     inView && !isApp && !chat.isChat && !savedPlayback?.userControlled;
   const shouldLoadVideo = inView && (!chat.isChat || chat.requested);
-  const { downloadMedia, isDownloading, openLabel, openMedia } =
+  const { downloadMedia, shareMedia, isDownloading, openLabel, openMedia } =
     useMediaActions({
       url: src,
       fallbackFileName: "video",
@@ -154,7 +156,12 @@ const MediaDisplayVideo: React.FC<Props> = ({
     : undefined;
   const preload = chat.isChat && !chat.requested ? "none" : undefined;
   const actionProps = showControls
-    ? { onDownload: downloadMedia, onOpen: openMedia, openLabel }
+    ? {
+        onDownload: downloadMedia,
+        onShare: shareMedia,
+        onOpen: openMedia,
+        openLabel,
+      }
     : {};
   const presentation = getVideoPresentation(fillContainer, isInertPreview);
 

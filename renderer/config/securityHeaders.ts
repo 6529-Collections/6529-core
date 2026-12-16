@@ -1,7 +1,19 @@
 import { ARWEAVE_GATEWAY_CSP_SOURCES } from "../lib/media/arweave-gateways";
-import { getMediaResolverSource } from "../lib/media/decentralized-media";
+import {
+  USER_CONTENT_CSP_SOURCES,
+  getMediaResolverSource,
+} from "../lib/media/decentralized-media";
 import { IPFS_GATEWAY_CSP_SOURCES } from "../lib/media/ipfs-gateways";
+import { PRODUCTION_ASSET_PREFIX } from "./assetPrefix";
 import { SENTRY_INGEST_HOSTNAME_PATTERN } from "./sentryIngest";
+
+/**
+ * The only scripts the asset CDN serves to this app are the build's
+ * `_next/static` files under the shared production prefix. The trailing slash
+ * makes the source a path prefix, so other paths on the CDN host (archived
+ * WordPress uploads, release metadata) cannot run as script.
+ */
+const PRODUCTION_SCRIPT_ASSET_SOURCE = `${PRODUCTION_ASSET_PREFIX}/_next/static/`;
 
 function isLocalhostHostname(hostname: string): boolean {
   return (
@@ -114,8 +126,30 @@ interface SecurityHeaderOptions {
    */
   readonly allowWasmUnsafeEval?: boolean | undefined;
   readonly webSocketEndpoint?: string | undefined;
+  /**
+   * The 6529 Network gateway this build reads and writes through
+   * (NEXT_PUBLIC_CHAIN_GATEWAY_URL). Its origin is listed the way the API
+   * endpoint's is: an https one always (`https:` already covers it), a
+   * plain-http one only on a local address under local tooling.
+   */
+  readonly chainGatewayEndpoint?: string | undefined;
+  /**
+   * This build's user-upload CDN (NEXT_PUBLIC_CLOUDFRONT_DOMAIN). Staging
+   * serves uploads from its own host; prod uses the prod CloudFront CDN, which
+   * the static lists already allow.
+   */
+  readonly userMediaEndpoint?: string | undefined;
   readonly sentryDsn?: string | undefined;
+  /**
+   * The bundle 6529 Desktop builds for its own local server: allow the Tauri
+   * host's IPC channel (`http://ipc.localhost`, `ipc://localhost`), which
+   * the desktop bridge uses. Never set for 6529.io.
+   */
+  readonly allowDesktopIpc?: boolean | undefined;
 }
+
+/** The Tauri IPC origins, on Windows (WebView2) and macOS/Linux. */
+const DESKTOP_IPC_CSP_SOURCES = ["http://ipc.localhost", "ipc://localhost"];
 
 export function createSecurityHeaders(
   apiEndpoint: string | undefined = "",
@@ -132,22 +166,37 @@ export function createSecurityHeaders(
     options.webSocketEndpoint,
     options.allowInsecureLocalhostConnectSrc
   );
+  const configuredChainGatewaySource = getConfiguredConnectSource(
+    options.chainGatewayEndpoint,
+    options.allowInsecureLocalhostConnectSrc
+  );
   const localGatewaySources = [
     "http://127.0.0.1:*",
     "http://localhost:*",
     "https://127.0.0.1:*",
     "https://localhost:*",
   ];
+  const configuredUserMediaSource = getConfiguredConnectSource(
+    options.userMediaEndpoint
+  );
   const cspReportEndpoint = getSentrySecurityReportEndpoint(options.sentryDsn);
   const ipfsGatewaySources = IPFS_GATEWAY_CSP_SOURCES.join(" ");
   const mediaResolverSource = getMediaResolverSource(mediaResolverEndpoint);
   const configuredIpfsGatewaySource =
     getConfiguredIpfsGatewaySource(ipfsGatewayEndpoint);
+  // User-provided media may be served from the separate content domain (its
+  // path host and one host per CID). Both domains stay allowed whichever one
+  // the resolver endpoint selects, so switching or reverting it needs no
+  // policy change.
+  const userContentSources = USER_CONTENT_CSP_SOURCES.filter(
+    (source) => source !== mediaResolverSource
+  );
   const connectSrc = [
     "'self'",
     "blob:",
     configuredApiSource,
     configuredWebSocketSource,
+    configuredChainGatewaySource,
     // Wallet/RPC providers, presigned uploads, analytics, and user media probes
     // can resolve to many origins; keep this broad but HTTPS/WSS-only.
     "https:",
@@ -161,12 +210,14 @@ export function createSecurityHeaders(
     "https://*.google-analytics.com",
     "https://cloudflare-eth.com/",
     mediaResolverSource,
+    ...userContentSources,
     ...arweaveGatewaySources,
     ipfsGatewaySources,
     configuredIpfsGatewaySource,
     "https://rpc.walletconnect.com/v1/",
     "https://sts.us-east-1.amazonaws.com",
     "https://sts.us-west-2.amazonaws.com",
+    ...(options.allowDesktopIpc ? DESKTOP_IPC_CSP_SOURCES : []),
   ];
   const imgSrc = [
     "'self'",
@@ -187,10 +238,12 @@ export function createSecurityHeaders(
     "https://6529-artwork-documentation-987989283142-eu-west-1.s3.eu-west-1.amazonaws.com",
     "https://6529-artwork-documentation-987989283142-us-east-1.s3.us-east-1.amazonaws.com",
     "https://*.cloudfront.net",
+    configuredUserMediaSource,
     "https://videos.files.wordpress.com",
     // OpenSea NFT previews use the original video while processing is pending.
     "https://i2c.seadn.io",
     mediaResolverSource,
+    ...userContentSources,
     ...arweaveGatewaySources,
     ipfsGatewaySources,
     "https://*.twimg.com",
@@ -201,6 +254,7 @@ export function createSecurityHeaders(
     "'self'",
     ...localGatewaySources,
     mediaResolverSource,
+    ...userContentSources,
     ipfsGatewaySources,
     configuredIpfsGatewaySource,
     "https://media.generator.seize.io",
@@ -213,6 +267,7 @@ export function createSecurityHeaders(
     "https://verify.walletconnect.org",
     "https://secure.walletconnect.com",
     "https://d3lqz0a4bldqgf.cloudfront.net",
+    configuredUserMediaSource,
     // Link-preview video embeds use youtube-nocookie.com; www.youtube.com is the
     // only other host the client-side embed allowlist accepts.
     "https://www.youtube-nocookie.com",
@@ -229,7 +284,7 @@ export function createSecurityHeaders(
       // Next.js bootstrap scripts, the consent-gated GA snippet, and imported
       // legacy WordPress pages still rely on inline script execution.
       "'unsafe-inline'",
-      "https://dnclu2fna0b2b.cloudfront.net",
+      PRODUCTION_SCRIPT_ASSET_SOURCE,
       "https://www.google-analytics.com",
       "https://www.googletagmanager.com",
       "https://dataplane.rum.us-east-1.amazonaws.com",
@@ -295,6 +350,14 @@ export function createSecurityHeaders(
           },
         ]
       : []),
+    // Cross-origin pages that open or are opened by this site get no window
+    // reference to it. Popups this site opens itself keep `window.opener`,
+    // which the Base Account (Coinbase) wallet popup needs to answer; its SDK
+    // only rejects `same-origin`.
+    {
+      key: "Cross-Origin-Opener-Policy",
+      value: "same-origin-allow-popups",
+    },
     // Legacy equivalent of frame-ancestors 'self' for browsers without CSP2.
     { key: "X-Frame-Options", value: "SAMEORIGIN" },
     { key: "X-Content-Type-Options", value: "nosniff" },

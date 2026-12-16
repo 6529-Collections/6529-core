@@ -5,10 +5,12 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faCheck } from "@fortawesome/free-solid-svg-icons";
 import { CompactMenu } from "@/components/compact-menu";
 import CompactMenuMobileBottomSheet from "@/components/compact-menu/CompactMenuMobileBottomSheet";
+import { COMPACT_ACTION_BUTTON_CLASS } from "@/components/utils/button/compactActionButtonStyles";
 import {
-  COMPACT_ACTION_BUTTON_CLASS,
-  COMPACT_ACTION_CONTENT_CLASS,
-} from "@/components/utils/button/compactActionButtonStyles";
+  getDropdownTriggerClasses,
+  DROPDOWN_CHEVRON_CLASSES,
+  DROPDOWN_CHECKMARK_CLASSES,
+} from "@/components/utils/select/dropdown/dropdownTriggerStyles";
 import { ApiCompetitionMyVotesSort } from "@/generated/models/ApiCompetitionMyVotesSort";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import useCapacitor from "@/hooks/useCapacitor";
@@ -45,20 +47,22 @@ export function CompetitionMyVotesSort({
   const isMobile = isCapacitor || isMobileViewport;
   const title = t(locale, "waves.myVotes.sort");
   const ariaLabel = `${title}: ${labels[sort]}`;
-  const triggerClassName = `${COMPACT_ACTION_BUTTON_CLASS} tw-max-w-full ${isMobile ? "tw-min-h-11" : "tw-h-8"}`;
+  const triggerClassName = `${COMPACT_ACTION_BUTTON_CLASS} tw-max-w-full ${isMobile ? "tw-min-h-11" : ""}`;
   const trigger = (
     <span
-      className={`${COMPACT_ACTION_CONTENT_CLASS} tw-min-w-0 tw-max-w-full`}
+      className={`${getDropdownTriggerClasses({ variant: "compact", border: "solid" })} tw-inline-flex tw-min-w-0 tw-max-w-full tw-items-center tw-gap-2 tw-whitespace-nowrap group-focus-visible:tw-outline group-focus-visible:tw-outline-2 group-focus-visible:tw-outline-offset-2 group-focus-visible:tw-outline-primary-400 desktop-hover:group-hover:tw-bg-iron-800`}
     >
-      <span className="tw-truncate">{labels[sort]}</span>
+      <span className="tw-truncate tw-text-meta">{labels[sort]}</span>
       <ChevronDownIcon
         aria-hidden="true"
-        className="tw-h-3.5 tw-w-3.5 tw-shrink-0"
+        className={DROPDOWN_CHEVRON_CLASSES}
       />
     </span>
   );
   const items = Object.values(ApiCompetitionMyVotesSort).map((value) => ({
     id: value,
+    className: isMobile ? "first:tw-mt-3" : undefined,
+    active: value === sort,
     label: (
       <span className="tw-flex tw-items-center tw-justify-between tw-gap-x-2">
         <span>{labels[value]}</span>
@@ -66,7 +70,7 @@ export function CompetitionMyVotesSort({
           <FontAwesomeIcon
             icon={faCheck}
             aria-hidden="true"
-            className="tw-h-3.5 tw-w-3.5 tw-flex-shrink-0 tw-text-primary-300"
+            className={`tw-h-3.5 tw-w-3.5 tw-flex-shrink-0 ${DROPDOWN_CHECKMARK_CLASSES}`}
           />
         )}
       </span>

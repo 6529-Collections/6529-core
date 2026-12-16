@@ -4,6 +4,7 @@
 
 Wave chat keeps you on the newest drops while you stay at bottom.
 If you scroll up, it keeps your place and stops forced jumps.
+The message list fades gently at its top edge beneath the header.
 
 On Apple mobile only, new drops from other people can stay pending until you
 return to bottom. Your own outgoing drops remain in the chat while sending and
@@ -37,8 +38,8 @@ An image drop keeps its place in the conversation when image processing finishes
    - Pending drops: button reveals pending drops and returns to latest.
    - No pending drops: button returns to latest when you are away from bottom.
 9. If unread control is also visible, unread and bottom controls render as a stacked pair.
-10. Long drops start with a shortened preview. Expanding or collapsing one
-    keeps the toggle at the same visual position while you read older history.
+10. Long drops start with a shortened preview. `Show more` keeps the visible
+    text in place and reveals the rest below it, including at the latest drop.
 
 ## Common Scenarios
 
@@ -52,7 +53,7 @@ An image drop keeps its place in the conversation when image processing finishes
 - Temporary outgoing drops can trigger short auto-scroll when users are pinned.
 - When older-page loading toggles on/off, scroll controls stay attached to the
   same thread container, so jump-to-latest/unread controls do not reset.
-- Expanding a long drop while pinned at latest keeps the thread at latest.
+- Use `Show less` at the end of the expanded text to return to the preview.
 - A long drop remembers whether it is expanded while virtual scrolling
   temporarily replaces the card with a same-height placeholder.
 
@@ -69,8 +70,8 @@ An image drop keeps its place in the conversation when image processing finishes
 
 - Returning to a wave refreshes its latest messages together, while keeping the existing conversation and unsent draft.
 - If you were at bottom, the thread follows the latest messages. If you were reading older drops, it keeps your place; use the bottom control to return to latest.
-- After a long absence, missed history between the cached conversation and the latest page is marked by `Load missed messages`. It loads a page when you approach that boundary, or when you select the button. You can read current messages without waiting for the entire missing history.
-- If a missed-history request fails, use `Could not load missed messages. Try again`. Already loaded messages remain available.
+- After a long absence, missed history between the cached conversation and the latest page is marked by `Load more messages`. It loads a page when you approach that boundary, or when you select the button. You can read current messages without waiting for the entire missing history. The same boundary appears after a jump to an old message; see [Wave Chat Serial Jump Navigation](feature-serial-jump-navigation.md).
+- If a missed-history request fails, use `Could not load messages. Try again`. Already loaded messages remain available.
 
 ## Failure and Recovery
 

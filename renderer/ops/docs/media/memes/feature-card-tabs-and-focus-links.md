@@ -13,9 +13,10 @@
   below the description. Existing `focus=the-art` links open Overview.
 - `Listings & offers`, immediately after Overview, shows the market summary and
   price levels directly. Switching tabs retains the market selection and review.
-- If a numeric `{id}` does not resolve to a published card, the route shows
-  the shared next-mint fallback panel plus subscription awareness for that
-  upcoming card.
+- Any positive whole-number card ID opens a card page and a distribution page.
+  Unpublished cards show the upcoming panel with a projected mint date when the
+  calendar can calculate one. Both unpublished pages stay out of search indexing.
+  Invalid IDs return HTTP 404.
 
 ## Location in the Site
 
@@ -100,9 +101,9 @@
 - Load error state: if both the server seed and client fallback request fail,
   the route replaces the loading skeleton with an inline `Try again` action.
 - Resolved card state: tab row and tab content render.
-- Unresolved numeric id state: route shows the shared next-mint fallback panel
-  and subscription awareness widget for that numeric id.
-- Non-integer id state: route shows the `MEME` not-found screen.
+- Unpublished card state: the upcoming panel shows calendar details and
+  subscription information when available. The next Meme can show a Main Stage
+  winner when its Meme number matches.
 
 ## Common Scenarios
 

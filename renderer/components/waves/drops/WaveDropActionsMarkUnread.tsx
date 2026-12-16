@@ -1,6 +1,9 @@
 "use client";
 
+import IconButton from "@/components/utils/button/IconButton";
+
 import { useAuth } from "@/components/auth/Auth";
+import { canReplyFromSession } from "@/helpers/waves/drop-reply-eligibility";
 import MailUnreadIcon from "@/components/common/icons/MailUnreadIcon";
 import { Spinner } from "@/components/dotLoader/DotLoader";
 import { QueryKey } from "@/components/react-query-wrapper/ReactQueryWrapper";
@@ -29,7 +32,9 @@ export default function WaveDropActionsMarkUnread({
   onMarkUnread,
 }: WaveDropActionsMarkUnreadProps) {
   const queryClient = useQueryClient();
-  const { setToast, connectedProfile, activeProfileProxy } = useAuth();
+  const auth = useAuth();
+  const { setToast, connectedProfile, activeProfileProxy } = auth;
+  const hasProfileSession = canReplyFromSession(auth);
   const [loading, setLoading] = useState(false);
   const unreadDividerContext = useUnreadDividerOptional();
   const dmUnreadActions = useOptionalDmUnreadActions();
@@ -41,7 +46,7 @@ export default function WaveDropActionsMarkUnread({
     !activeProfileProxy;
 
   const handleMarkUnread = useCallback(async () => {
-    if (loading) return;
+    if (!hasProfileSession || loading) return;
 
     setLoading(true);
     try {
@@ -110,6 +115,7 @@ export default function WaveDropActionsMarkUnread({
     drop.id,
     drop.wave.id,
     loading,
+    hasProfileSession,
     queryClient,
     setToast,
     unreadDividerContext,
@@ -119,7 +125,7 @@ export default function WaveDropActionsMarkUnread({
     onMarkUnread,
   ]);
 
-  if (isAuthor || !connectedProfile) {
+  if (isAuthor || !hasProfileSession) {
     return null;
   }
 
@@ -170,13 +176,14 @@ export default function WaveDropActionsMarkUnread({
       disabled={loading}
       style={{ backgroundColor: "#1F2937", color: "white", padding: "4px 8px" }}
     >
-      <button
+      <IconButton
         onClick={(e) => {
           e.stopPropagation();
           handleMarkUnread();
         }}
         disabled={loading}
-        className="tw-group tw-flex tw-h-full tw-cursor-pointer tw-items-center tw-gap-x-1.5 tw-rounded-full tw-border-0 tw-bg-transparent tw-px-2 tw-text-xs tw-font-medium tw-leading-5 tw-text-iron-500 tw-transition tw-duration-300 tw-ease-out desktop-hover:hover:tw-text-iron-50"
+        type="submit"
+        layout="drop-inline"
         aria-label="Mark as unread"
       >
         {loading ? (
@@ -184,7 +191,7 @@ export default function WaveDropActionsMarkUnread({
         ) : (
           <MailUnreadIcon className="tw-h-5 tw-w-5 tw-flex-shrink-0 tw-transition tw-duration-300 tw-ease-out" />
         )}
-      </button>
+      </IconButton>
     </DropActionTooltip>
   );
 }

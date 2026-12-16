@@ -9,14 +9,23 @@ import {
 import { installReadonlyMutationGuard } from "./support/readonlyMutationGuard";
 import { installSurfaceSimulation } from "./support/surfaceSimulation";
 import { attachMuseumMediaDiagnostics } from "./support/museumMediaDiagnostics";
+import {
+  compileDevRoutes,
+  DEV_ROUTE_WARMUP_TIMEOUT_MS,
+} from "./support/devRouteWarmup";
 
 const STAGING_HOSTNAME = "staging.6529.io";
 const STAGING_ACCESS_COOKIE_NAME = "x-6529-auth";
 const STAGING_ACCESS_CODE =
   process.env["PLAYWRIGHT_STAGING_ACCESS_CODE"] ?? process.env["STAGING_AUTH"];
-const ACCESS_INPUT_SELECTOR =
-  'input[aria-label="Team access code"], input[placeholder="Team Login"]';
 type PageGoto = (...args: Parameters<Page["goto"]>) => ReturnType<Page["goto"]>;
+
+function getAccessCodeInput(page: Page) {
+  return page
+    .getByLabel(/^(Team Login|Team access code)$/)
+    .or(page.getByPlaceholder("Team Login", { exact: true }))
+    .first();
+}
 
 /** Unlocks the staging access gate on navigation; for extra pages too. */
 export async function installStagingAccessUnlock(page: Page) {
@@ -74,19 +83,11 @@ async function submitStagingAccess(page: Page, goto: PageGoto) {
     );
   }
 
-  const accessInput = page.locator(ACCESS_INPUT_SELECTOR).first();
+  const accessInput = getAccessCodeInput(page);
 
   await accessInput.waitFor({ state: "visible", timeout: 5000 });
   await accessInput.fill(STAGING_ACCESS_CODE);
-  const loginDialog = page
-    .waitForEvent("dialog", { timeout: 10000 })
-    .then(async (dialog) => {
-      await dialog.accept();
-    })
-    .catch(() => undefined);
-
   await accessInput.press("Enter");
-  await loginDialog;
   await page
     .waitForURL((url) => !isAccessPath(url), { timeout: 10000 })
     .catch(() => undefined);
@@ -129,9 +130,7 @@ async function isAccessGateVisible(page: Page) {
     return true;
   }
 
-  return page
-    .locator(ACCESS_INPUT_SELECTOR)
-    .first()
+  return getAccessCodeInput(page)
     .isVisible({ timeout: 500 })
     .catch(() => false);
 }
@@ -148,7 +147,21 @@ function shouldUnlockStaging(baseURL?: string) {
   }
 }
 
-const test = base.extend({
+type DevRouteFixtures = {
+  /** Routes a local dev server compiles before the test starts. */
+  devRoutes: readonly string[];
+  compiledDevRoutes: void;
+};
+
+const test = base.extend<DevRouteFixtures>({
+  devRoutes: [[], { option: true }],
+  compiledDevRoutes: [
+    async ({ playwright, baseURL, devRoutes }, use, testInfo) => {
+      await compileDevRoutes(playwright.request, baseURL, devRoutes, testInfo);
+      await use();
+    },
+    { auto: true, timeout: DEV_ROUTE_WARMUP_TIMEOUT_MS },
+  ],
   context: async ({ context, baseURL }, runTest, testInfo) => {
     await seedStagingAccessCookie(context, baseURL);
     await installSurfaceSimulation(context, testInfo.project.name, baseURL);

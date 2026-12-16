@@ -51,6 +51,8 @@ Badge state decides which section opens first.
 
 ## Common Scenarios
 
+- The modal can show `Loading artist activity...` before the selected section
+  appears.
 - `Active Submissions` loading state shows `Loading submissions...`.
 - `Active Submissions` cards show artwork preview, optional title, position,
   current score, submission date, and mini vote control.
@@ -59,12 +61,18 @@ Badge state decides which section opens first.
   touch screens.
 - In the native app, the focused vote field stays visible as the keyboard opens,
   and the close button remains above the submission panel.
+- App previews use the same gray, dimmed backdrop as the desktop browser.
+- Native previews use the shared compact close button as a white X above the
+  panel, with a transparent background and no border. Web previews keep the
+  shared compact, muted close button in the header.
 - The active card's top row shows the media-format indicator and optional
   `Additional Action` badge on the left, with the leaderboard-style position
   badge on the right. The title appears below this row. Hover or focus the
   media indicator to see its format.
 - The category tabs fill the available width below 640px. They stay above the
   scrolling cards with a small clear edge beneath them.
+- When switching sections, the loading placeholder keeps the previous section's
+  height. Once results arrive, the modal fits the new content.
 - Both sections use one column on small screens, two on medium screens, and
   three on large screens.
 - Cards marked `Additional Action` indicate that the artist promised something

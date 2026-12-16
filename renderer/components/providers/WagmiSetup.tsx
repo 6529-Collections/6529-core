@@ -2,7 +2,7 @@
 
 import { Capacitor } from "@capacitor/core";
 import { connect as connectWagmi } from "@wagmi/core";
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { mainnet, sepolia } from "viem/chains";
 import DeferredWagmiProvider from "./DeferredWagmiProvider";
 import { useAppWallets } from "@/components/app-wallets/AppWalletsContext";
@@ -31,10 +31,12 @@ import {
 } from "@/components/providers/walletChunkRecovery";
 import type { AppToastInput } from "@/components/utils/toast/AppToast";
 import { publicEnv } from "@/config/env";
+import { DesktopProfileRecoveryContext } from "@/contexts/DesktopProfileRecoveryContext";
 import { getSeedWallets } from "@/electron";
 import { isElectron } from "@/helpers";
 import { useAppWalletPasswordModal } from "@/hooks/useAppWalletPasswordModal";
 import type { ISeedWallet } from "@/shared/types";
+import { useAppWalletSigningConfirmation } from "@/hooks/useAppWalletSigningConfirmation";
 import { AppKitValidationError } from "@/errors/appkit-initialization";
 import type {
   AppKitAdapterConfig,
@@ -534,11 +536,14 @@ export default function WagmiSetup({
 }: {
   readonly children: React.ReactNode;
 }) {
+  const recoveringDesktopProfiles = useContext(DesktopProfileRecoveryContext);
   const enableTestnet = publicEnv.DROP_FORGE_TESTNET === true;
 
   const { setToast } = useAuth();
   const { appWallets, migrateAppWallet } = useAppWallets();
   const appWalletPasswordModal = useAppWalletPasswordModal(migrateAppWallet);
+  // Every app-wallet signature or transaction waits for this dialog.
+  const appWalletSigningConfirmation = useAppWalletSigningConfirmation();
 
   const fastPathSnapshot = useSyncExternalStore(
     subscribeToWagmiAppKitFastPathStore,
@@ -768,7 +773,11 @@ export default function WagmiSetup({
   // after readiness settles, so that bootstrap cannot downgrade a restored
   // wallet from connected to authorized-only.
   useEffect(() => {
-    if (currentAdapter === null || !fastPathSnapshot.isCreated) {
+    if (
+      recoveringDesktopProfiles ||
+      currentAdapter === null ||
+      !fastPathSnapshot.isCreated
+    ) {
       return;
     }
 
@@ -784,7 +793,12 @@ export default function WagmiSetup({
       cancelled = true;
       clearTimeout(timeoutHandle);
     };
-  }, [currentAdapter, fastPathSnapshot.isCreated, fastPathSnapshot.status]);
+  }, [
+    currentAdapter,
+    fastPathSnapshot.isCreated,
+    fastPathSnapshot.status,
+    recoveringDesktopProfiles,
+  ]);
 
   useEffect(() => {
     const updateSeedWalletConnectors = async () => {
@@ -829,10 +843,11 @@ export default function WagmiSetup({
       {/* The temporary config must not compete for Wagmi's reconnect lock. */}
       <DeferredWagmiProvider
         config={currentAdapter?.wagmiConfig ?? publicWagmiConfig}
-        reconnectOnMount={currentAdapter !== null}
+        reconnectOnMount={!recoveringDesktopProfiles && currentAdapter !== null}
       >
         {children}
         {appWalletPasswordModal.modal}
+        {appWalletSigningConfirmation}
       </DeferredWagmiProvider>
     </AppKitBootstrapContext.Provider>
   );

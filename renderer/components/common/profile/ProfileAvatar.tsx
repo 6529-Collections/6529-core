@@ -11,48 +11,62 @@ export enum ProfileBadgeSize {
   LARGE = "LARGE",
 }
 
+export type ProfileAvatarSize = ProfileBadgeSize | "extra-large";
+
 interface ProfileAvatarProps {
   readonly pfpUrl: string | null | undefined;
-  readonly size?: ProfileBadgeSize | undefined;
+  readonly size?: ProfileAvatarSize | undefined;
+  readonly shape?: "rounded" | "circle" | undefined;
   readonly alt?: string | undefined;
   readonly fallbackContent?: ReactNode | undefined;
+  /** Nullish values keep the existing default image. */
+  readonly imageContent?: ReactNode | undefined;
 }
 
-const AVATAR_SIZE_CLASSES: Record<ProfileBadgeSize, string> = {
+const AVATAR_SIZE_CLASSES: Record<ProfileAvatarSize, string> = {
   [ProfileBadgeSize.COMPACT]: "tw-h-8 tw-w-8",
   [ProfileBadgeSize.SMALL]: "tw-h-7 tw-w-7",
   [ProfileBadgeSize.MEDIUM]: "tw-h-10 tw-w-10",
   [ProfileBadgeSize.LARGE]: "tw-h-12 tw-w-12",
+  "extra-large": "tw-size-16",
 };
 
 export default function ProfileAvatar({
   pfpUrl,
   size = ProfileBadgeSize.MEDIUM,
+  shape = "rounded",
   alt = "Profile picture",
   fallbackContent = null,
+  imageContent,
 }: ProfileAvatarProps) {
+  const roundedRadius =
+    size === "extra-large" ? "tw-rounded-xl" : "tw-rounded-lg";
+  const radiusClass = shape === "circle" ? "tw-rounded-full" : roundedRadius;
   const { activeSrc, isPlaceholder, handleError } = useGatewayImageLoadState(
     pfpUrl ?? null,
     false
   );
+  const defaultImage = activeSrc && !isPlaceholder ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={getScaledResolvedImageUri(activeSrc, ImageScale.W_AUTO_H_50)}
+      onError={handleError}
+      alt={alt}
+      className="tw-h-full tw-w-full tw-bg-transparent tw-object-cover"
+    />
+  ) : fallbackContent;
   return (
     <div
-      className={`${AVATAR_SIZE_CLASSES[size]} tw-relative tw-flex-shrink-0 tw-rounded-lg tw-bg-iron-900`}
+      className={`${AVATAR_SIZE_CLASSES[size]} ${radiusClass} tw-relative tw-flex-shrink-0 tw-bg-iron-900`}
     >
-      <div className="tw-h-full tw-w-full tw-rounded-lg">
-        <div className="tw-h-full tw-w-full tw-max-w-full tw-overflow-hidden tw-rounded-lg tw-bg-iron-900 tw-ring-1 tw-ring-white/10">
-          <div className="tw-flex tw-h-full tw-items-center tw-justify-center tw-overflow-hidden tw-rounded-lg tw-text-center">
-            {activeSrc && !isPlaceholder ? (
-              // Profile avatars can come from arbitrary remote hosts, so this stays unoptimized.
-              <img
-                src={getScaledResolvedImageUri(activeSrc, ImageScale.W_AUTO_H_50)}
-                onError={handleError}
-                alt={alt}
-                className="tw-h-full tw-w-full tw-bg-transparent tw-object-cover"
-              />
-            ) : (
-              fallbackContent
-            )}
+      <div className={`${radiusClass} tw-h-full tw-w-full`}>
+        <div
+          className={`${radiusClass} tw-h-full tw-w-full tw-max-w-full tw-overflow-hidden tw-bg-iron-900 tw-ring-1 tw-ring-white/10`}
+        >
+          <div
+            className={`${radiusClass} tw-flex tw-h-full tw-items-center tw-justify-center tw-overflow-hidden tw-text-center`}
+          >
+            {pfpUrl ? (imageContent ?? defaultImage) : fallbackContent}
           </div>
         </div>
       </div>

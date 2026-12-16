@@ -35,7 +35,8 @@ profile menu. Mobile web and native apps open page sharing from the app header.
   `Connect Device`. The account menu distinguishes wallet connection from
   device connection with a full-width divider inside the connection-actions
   section and stronger section boundaries around the pair.
-- Native app: select the page-share icon in the app header on supported routes.
+- Native app: on the Waves list, select `More` then `Share page`. On other
+  supported routes, select the page-share icon in the app header.
   When a wave is active, use its arrow-style share action inside the `More`
   menu instead of a separate page-share icon.
 
@@ -99,26 +100,36 @@ the `More` menu.
 
 1. Open the desktop-web account menu, then **Connect Device**.
 2. Confirm the avatar, handle and full wallet address. Under **Which app are you
-   connecting?**, select **6529 Mobile** or **6529 Desktop**.
+   connecting?**, select **Mobile**, **Desktop**, or **Desktop Classic**.
 3. Choose **Connect only**, or **Connect with Post Signing & DM Encryption**.
-   Secure setup asks for a wallet signature before preparing its link. On Desktop,
-   the secure option shows **Coming soon**. **Connect only** signs in the receiving
-   app with a short-lived, one-time code.
-4. Mobile shows a full-width QR. Desktop shows the 6529 logo and **Open in 6529
-   Desktop** launch control, rather than a QR. The heading reads **Connect as
+   The modal title names the selected app.
+   Secure Classic setup shows the v0.4.1 minimum under the secure action, during
+   wallet signing, and below **Open in 6529 Desktop Classic**. **Connect only** signs in
+   the receiving app with a short-lived, one-time code.
+4. Mobile shows a full-width QR. Both desktop targets show the selected app's
+   icon and a launch control naming it. The heading reads **Connect as
    {handle}**, with **with Post Signing & DM Encryption** for secure setup.
 5. Copy with the icon inside the link field. The adjacent refresh icon generates
    a new Connect-only code directly. For secure setup, refresh clears the displayed
-   link and returns to the wallet-signing state for a new signature.
+   link and returns to the wallet-signing state for a new signature. A secure
+   setup link is not shown as text or as a tooltip; the field reads
+   **Connection ready**, and the Mobile QR code or Desktop launch control and the
+   copy icon still carry the link.
 6. **Back** returns to the app and connection choices. The same row reminds you:
    **Use only on a device you own. This code works once.**
 
-The muted **Download apps** link beside the title opens the Apps page. Copy and
+The **Download apps** link beside the title opens the Apps page. The
+**6529 Desktop** test-release card links to its download page, and the
+**6529 Desktop Classic** card provides the Classic installers. Copy and
 refresh are disabled during preparation; a failed preparation can be retried.
 The modal transitions smoothly between screen heights and scrolls on short
 screens without clipping the QR, controls or focus rings.
 
-The receiving app confirms the incoming account. Secure links also list
+The receiving app confirms the incoming account, showing its full wallet
+address. Every connection link names that address; a link without a valid one
+shows **Missing required parameters** and cannot be accepted, and the app
+accepts the connection only when the redeemed sign-in is for that same
+address. Secure links also list
 **Signed Posts** and **Encrypted DMs**, with **Accept and enable both** instead
 of **Accept connection**. One secure link both signs in and enrolls the app;
 registration does not occur merely because a QR was generated. Working receiver
@@ -128,7 +139,10 @@ link to Home. The source session remains connected. See
 [Encrypted messages setup](../encrypted-messages.md#setup-through-connection-sharing)
 for history, backup and capability limits.
 
-No page-copy, social, or current-page Share actions appear in this dialog.
+Staging and 6529.io both open **Accept connection** in **6529 Desktop** using
+`core6529://`. The installed app uses the production API, so accepting a
+staging-issued link fails. Start **Connect Device** on 6529.io to sign in.
+The operating system selects the registered handler for the link.
 
 ## Common Scenarios
 
@@ -157,13 +171,19 @@ No page-copy, social, or current-page Share actions appear in this dialog.
 - The desktop sidebar Share row and account-menu `Connect Device` action are
   hidden in Capacitor/native and mobile-device web contexts; supported mobile
   contexts share directly from the header instead.
-- Desktop is hidden as a connection target when already running in Electron.
+- Both desktop choices are hidden when already in a desktop app.
 - Connection links open `Accept Connection Sharing`. Mobile connection links
-  are accepted only in 6529 Mobile, and Desktop connection links only in 6529
-  Desktop. Opened anywhere else, the page shows a message and a home link
+  are accepted in 6529 Mobile, and desktop connection links in 6529 Desktop or
+  6529 Desktop Classic. Opened in a browser, the page shows a message and a home link
   instead of `Accept connection`. The page removes the link's one-time
   credential from the address bar as soon as it loads, so reloading it does not
-  reopen the connection; open the original link or QR code again instead.
+  reopen the connection; open the original link or QR code again instead. The
+  one-time code may travel in the query or in the URL fragment
+  (`#connection_share_code=`); the fragment wins when both are present.
+- `mobile6529://navigate/<path>` app links follow the same excluded routes as
+  universal links (for example `/accept-connection-sharing`, `/app-wallets`,
+  `/auth`, `/api`): the app ignores such a link and stays where it is.
+  Connection links use `mobile6529://share-connection` instead.
 - Connection preparation can show sign-in, authentication-upgrade, loading,
   or unavailable states without revealing page-sharing controls. These notice
   states retain the final connection area's footprint. The unframed loading

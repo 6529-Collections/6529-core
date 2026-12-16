@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Image from "next/image";
-import type { ApiGroupFull } from "@/generated/models/ApiGroupFull";
+import type { ApiGroupDetails } from "@/generated/models/ApiGroupDetails";
 import type { CreateDropConfig } from "@/entities/IDrop";
 import type { CreateWaveConfig } from "@/types/waves.types";
 import type { WaveRuleRow } from "@/helpers/waves/wave-rules.shared";
@@ -30,7 +30,7 @@ export default function CreateWaveReview({
   readonly config: CreateWaveConfig;
   readonly isCompetition?: boolean;
   readonly chatRestricted?: boolean | undefined;
-  readonly groupsCache: Readonly<Record<string, ApiGroupFull>>;
+  readonly groupsCache: Readonly<Record<string, ApiGroupDetails>>;
   readonly description: CreateDropConfig | null;
   readonly parentWaveName?: string | null | undefined;
 }) {
@@ -57,13 +57,17 @@ export default function CreateWaveReview({
   };
   const renderRuleValue = (row: WaveRuleRow) => {
     const groupId = groupIdsByRuleId[row.id];
-    if (row.id === "admin" && !groupId && connectedProfile?.primary_wallet) {
+    if (
+      row.id === "admin" &&
+      !groupId &&
+      row.value !== undefined &&
+      connectedProfile?.primary_wallet
+    ) {
       return (
         <CreateWaveRulesGroupMembers
           target={{
             kind: "draft",
             group: getOnlyMeGroupDescription(connectedProfile.primary_wallet),
-            name: row.value,
             summary: row.value,
           }}
           roleLabel={row.label}

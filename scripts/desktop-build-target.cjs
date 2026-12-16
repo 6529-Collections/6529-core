@@ -4,6 +4,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const dotenv = require("dotenv");
+const classicDesktop = require("../config/classic-desktop.json");
 const { resolvePnpmCommand } = require("./helpers/pnpm-command.cjs");
 const { getDesktopFeatureFlags } = require("./helpers/desktop-feature-flags.cjs");
 
@@ -14,10 +15,12 @@ const LIVE_WS_ENDPOINT = "wss://ws.6529.io";
 const TEST_BASE_ENDPOINT = "https://staging.6529.io";
 const TEST_API_ENDPOINT = "https://api.staging.6529.io";
 const TEST_WS_ENDPOINT = "wss://ws.staging.6529.io";
-const CORE_SCHEMES = {
-  local: "localcore6529",
-  staging: "stagingcore6529",
-  production: "core6529",
+const CORE_SCHEMES = classicDesktop.schemes;
+
+const PACKAGE_PLATFORMS = {
+  "--mac": "darwin",
+  "--win": "win32",
+  "--linux": "linux",
 };
 
 const COMMANDS = {
@@ -223,11 +226,16 @@ function getBuildEnvironment(commandConfig, backendTarget) {
           STAGING_API_KEY: "",
         };
 
+  const platformFlag = commandConfig.electronBuilder?.find((argument) =>
+    Object.hasOwn(PACKAGE_PLATFORMS, argument),
+  );
+
   return {
     ...process.env,
     ...commandConfig.env,
     ...endpointEnv,
     ...getDesktopFeatureFlags(backendTarget),
+    DESKTOP_BUILD_PLATFORM: PACKAGE_PLATFORMS[platformFlag] ?? process.platform,
     APP_ENVIRONMENT: commandConfig.appEnvironment,
     BACKEND_TARGET: backendTarget,
     CORE_SCHEME: getCoreScheme(commandConfig.appEnvironment),
@@ -289,9 +297,13 @@ function main() {
     run(command, args, env);
   }
   run(commandConfig.build[0], commandConfig.build[1], env);
+  const deferLinux = commandName === "dist-linux-production" && env.CLASSIC_DEFER_UPDATE_FEED === "true";
+  const builderArgs = deferLinux
+    ? commandConfig.electronBuilder.map((arg) => arg === "always" ? "never" : arg)
+    : commandConfig.electronBuilder;
   run(
     "pnpm",
-    ["exec", "electron-builder", ...commandConfig.electronBuilder],
+    ["exec", "electron-builder", ...builderArgs],
     env,
   );
   if (commandConfig.publishMacConfig) {

@@ -2,69 +2,273 @@
 
 ## Overview
 
-The 6529 Network Museum is the public art museum of the 6529 Network. Its
-homepage at `/museum/network` presents the institution as a public museum for a
-network state, then moves directly into accessioned art, collection pathways,
-programs, scholarship, and the public record. The complete institutional
-proposition is available at `/museum/network/about`.
+The 6529 Network Museum at `/museum/network` collects art chosen by the 6529
+Network. Every Museum page is computed from the verified records of the
+6529 Provenance registry, an on-chain record of the Museum's works, artists,
+acquisitions, decisions and texts. Today the registry is a test deployment on
+the Sepolia test network. The site reads it at request time and keeps what it
+read for up to ten minutes, so a new registry release appears without a deploy.
 
-Public pages are assembled from one verified edition of the
-[`6529networkmuseum`](https://github.com/6529-Collections/6529networkmuseum)
-repository. Each page identifies its source release and offers a route for
-proposing corrections or additions.
+The Museum menu has **Collection**, **Artists**, **Acquisitions**,
+**Decisions**, **Essays** and **About**, plus search: a search box in the
+header on wide screens, and a **Search** link at the end of the menu below
+1024 px.
 
-On a normal visit, Museum content opens from a complete verified edition that
-is already available with the site. The site checks for a newer edition in the
-background. A stale-but-valid edition is identified as stale; an edition beyond
-the last-valid limit is not shown, and the route reports publication
-unavailability while it attempts to refresh.
+| Page                                 | Address                                |
+| ------------------------------------ | -------------------------------------- |
+| Home                                 | `/museum/network`                      |
+| Collection (all works, with filters) | `/museum/network/collection`           |
+| Work                                 | `/museum/network/works/[work-id]`      |
+| Artists, A to Z                      | `/museum/network/artists`              |
+| Artist                               | `/museum/network/artists/[slug]`       |
+| Organization                         | `/museum/network/organizations/[slug]` |
+| Series                               | `/museum/network/series/[slug]`        |
+| Acquisitions                         | `/museum/network/acquisitions`         |
+| Acquisition                          | `/museum/network/acquisitions/[slug]`  |
+| Decisions, newest first              | `/museum/network/decisions`            |
+| Decision                             | `/museum/network/decisions/[id]`       |
+| Policy (once a decision adopts it)   | `/museum/network/policies/[slug]`      |
+| Essays                               | `/museum/network/essays`               |
+| Essay                                | `/museum/network/essays/[slug]`        |
+| About                                | `/museum/network/about`                |
+| About text (founding note, standard) | `/museum/network/about/[slug]`         |
+| Standards                            | `/museum/network/about/standards`      |
+| Search                               | `/museum/network/search`               |
 
-The institutional-practice study, _A field of practice_, examines how twenty-seven
-museums and digital-art organizations publish collections, conserve technical
-works, build research infrastructure, and acknowledge the limits of their
-records.
+**About** opens on the idea of the Museum, the museum of the network, in seven
+short sections. The invitation to take part follows as a pull quote. Below it,
+in smaller type, comes the practical layer: the Collection today, how works
+come in, taking part, using the images, checking the records, how the Museum
+works, and corrections. The Collection today gives live counts from the
+registry, each linked to its page, and, while any work is coming, a sentence on
+what Coming means. The counts and "How the Museum works" need the registry, and
+are left out when it cannot be read.
+
+The page's words come from the About statement in the records,
+`docs/the-museum-of-the-network.md`, found by that path or by its slug,
+`the-museum-of-the-network`. The page reads its title, opening and sections
+from the Markdown. The quote that ends the idea becomes the pull quote, and
+the sections after the `---` rule form the practical layer.
+The live parts go where the draft in the site's messages has them. The signers
+follow the words of "Held for the network, forever", and the counts come first
+in the practical layer. "How the Museum works" carries the links to the
+Museum's texts. A line of links follows each of "Take part", "Using the images"
+and "Check it yourself", found by the heading's slug, and leaves out a link the
+section's own words already give. A line with no link left is not shown.
+Between the pull quote and the rule, a line names the statement, links to its
+own page and gives its date when the record has one.
+The statement needs a title, the rule,
+"Held for the network, forever" above the rule and "How the Museum works"
+below it, with no words between the rule and the next heading. Otherwise, or
+when the registry cannot be read or has not filed the statement under About,
+the page shows that draft.
+
+Under "Held for the network, forever", the page shows the signers of the Safe
+that the Museum's records name, and how many must agree. The server reads them
+from Ethereum at the latest block, through 6529's own RPC, `rpc1.6529.io`, and
+the visitor's browser fetches its answer from
+`/museum/network/about/signers.json`. For each signer the server reads the
+primary ENS name, where there is one, and the identity on the 6529 chain through
+`gateway.6529.io`: handle, display name and picture. A signer whose identity
+cannot be read shows its ENS name and address only. When no identity can be
+read, a line under the list says so. The server also looks back through the
+128,000 blocks up to the block it read, about 18 days, in windows of 2,000
+blocks. A line gives the date, block and transaction of the newest event that
+set the signers or the threshold. When no such event falls in that span, or the
+look-back fails, the line comes from the Museum's custody record. That record
+is a PRV_OBSERVATION of kind `chain_state` with local ID
+`6529NM-SAFE-SIGNERS-<yyyymmdd>`. Its `body.result.safe.address` names the
+Safe, in any letter case, and `body.result.last_change` gives the block, time
+and transaction. A reading without `body.result.safe.address` names the Safe by
+the address in `body.target`, a CAIP-10 account. Each new reading gets a new local
+ID. Of the readings not withdrawn or superseded, the one whose local ID carries
+the latest date counts. A change after that reading stays unseen while the
+look-back fails. One that falls before the look-back's span stays unseen until
+a later reading records it. Meanwhile the line gives the reading's older
+change. Without such a record, the line is left out.
+
+Each server process keeps its last good answer in memory and runs one read at
+a time. It starts a read only when a request comes and ten minutes have passed
+since the last read started, whether that read succeeded or failed. A request
+that comes while a read is running or due waits for it, so an answer from the
+latest read is never served more than ten minutes after that read started. A
+read fails only when the latest block, the signers or the threshold cannot be
+read; ENS names, identities and the look-back do not make it fail. An answer
+from the latest read is sent with `Cache-Control: public` and an `s-maxage` of
+the seconds left until it is ten minutes old. Its `max-age` is at most 60
+seconds within that, so CloudFront and the browser do not keep it longer
+either. After a failed read the process serves its last good answer, marked
+`"stale": true` and sent with `Cache-Control: no-store`, until a later read
+succeeds. When no read in the process has succeeded, it answers 503 at once
+while no read is running or due, and the box shows "The signers could not be
+read from Ethereum." and **Try again**. The box shows the same when the
+browser's fetch fails or takes more than 20 seconds, when the registry cannot be
+read, and when the records name no single custody account on Ethereum mainnet.
+
+"How the Museum works" gives one line each to the founding note, the policies,
+the statements and the standards, each followed by its links; the standards
+are listed on a page of their own. The About statement is the page itself, so
+it is not linked there.
+
+The Standards page lists its texts A to Z in three groups, each under its
+heading. **Adopted standards** holds the texts whose
+`ext.6529networkmuseum.document_class` is `adopted_standard`, **Written by the
+Museum** those with `museum_standard` or no class the site knows, and
+**Reports** those with `report`, under a line on what a report measures. A group
+with no text is left out. While no text is an adopted standard or a report, the
+page lists every text as one list with no headings.
+
+A page shows only what the records establish. A policy text gets a page only
+when a decision of the Network adopts it. The Museum's founding note and statements are listed on About and its
+standards and reports on the Standards page, each text with its own page, once
+the registry files them there. A work's status is
+**In the Collection**, **Coming** or **Proposed**; a decision's outcome is
+**Adopted**, **Not adopted** or **Open**. A decision page gives what was
+decided in the decision record's own words; a work with no published image
+says so in the image's place. Every page
+ends with **Record**, the registry record behind it: subject ID, version,
+digest, content ID and transaction. The footer states how many records the page
+was computed from and at which block.
+
+When the registry records a Network vote voter by voter (an `api_status`
+observation `<decision>.TALLY-NN` about the decision), the decision page adds
+**How the 6529 Network voted** after **Voting**. It gives when the proposal was
+posted and when the Wave decided, the number of voters and the TDH for and
+against. A table then lists the votes, largest first. Each row gives the voter's
+6529.io profile, the vote (for, against or withdrawn), the TDH the Wave counted,
+the TDH cast where it differs, and the time of the last vote in UTC. The table
+shows 25 votes, and the rest open under **Show N more votes**. When the Wave had
+not decided at the read, the section says so, gives the date of the read, and
+says that each figure is the vote at the read. The
+decision's outcome, voter count and date still come from its Wave status
+observation (`<decision>.API-01`).
+
+Work, artist, organization, series, acquisition and decision pages carry
+**In museum standards** directly above **Record**. It lists the authorities and
+classifications the records give: an artist's Getty ULAN and Wikidata IDs, Getty
+AAT terms with Getty's English labels (a work's object type, medium and
+technique, an artist's role, a set's lot or series class; a term without a known
+label shows its AAT number), and a work's date in words with its EDTF value.
+Below, the subject's record in each standard: Linked Art (CIDOC CRM, JSON-LD)
+for every subject, and for a work LIDO XML, plus a IIIF Presentation 3 manifest
+and PREMIS when its records name image files. Each standard has a one-line
+explanation and a summary; its full document opens in a disclosure, written in
+the browser from the verified records, with **Copy** and **Download**. A work's
+manifest is also served at `/museum/network/works/[workId]/manifest.json` (any
+origin may read it), and **Open in a IIIF viewer** opens it in the Theseus
+viewer. A part the records give nothing for is left out.
+
+The home page opens with a slideshow of works in the Collection whose image is
+a still of the work. A still of any shape is shown whole and centred in a fixed
+3:2 frame, and the rest of the frame is black. The still's largest size must be
+at least 1600 px wide and 1067 px tall. Works shown as video, as an HTML page or
+running live are left out. The order of works is drawn for each visit, and the
+show starts on the first. Each work comes from an acquisition drawn at random,
+every acquisition with works left equally likely, and is then drawn at random
+within it. The draw skips the acquisition of the last work drawn while another
+has works left. The next work fades in after about eight seconds, once its image has
+passed the same SHA-256 check as every Museum image; only the next image is
+fetched ahead. The caption changes with the image. Three icon buttons,
+**Previous**, **Pause** (**Play** while the show is stopped) and **Next**, sit
+under the frame with **Full screen**. The show pauses while the pointer is over
+it and stops when keyboard focus enters it. When the visitor's system asks for
+reduced motion, the show starts stopped and the works change without the fade;
+**Previous** and **Next** still move it, and **Play** starts it. In a browser
+under automation, where `navigator.webdriver` is true, the show also starts
+stopped, so its timer does not change the work until a browser check presses
+**Play**. The frame and the caption keep one size, so nothing below them moves.
+
+The home page explains how the registry becomes the Museum; **Verify** checks
+each record's contents against the digest stored on chain, in the visitor's
+browser. When some records fail, Verify says how many and lists up to ten with
+the reason for each.
+
+The site reads records from the registry only while the contract at its
+address runs the registry code the Museum names, declares the registry
+interface and has the Museum's owner. When a read fails one of these checks,
+the server reads once more. When the second read fails one too, the server
+drops its last snapshot and the pages show the Museum as unavailable. Verify
+reads the registry once, from the visitor's browser, and when the contract
+fails one of these checks, Verify names the check and checks no record. No
+record counts as verified unless the registry holds exactly one live
+`PRV_REGISTRY` record, the registry declaration. That record must verify, have
+kind and local ID `declaration`, and name this registry, its own namespace,
+the profile version it is written in and subject derivation `v1`. Verify says
+whether the declaration is missing, appears more than once or fails that
+check. `lib/museum/onchain/constants.ts` alone sets the network, the registry
+and its explorer. The footer gives the hash of the block the pages were drawn
+from and links that block on the explorer. A reader can compare that hash with
+the one the explorer or any other node gives for the block. When the registry
+is frozen, the footer says so and links the successor when the registry names
+one. Still images are checked against the file index of the latest sealed
+release before they are shown. A work's
+**Record** says when its video or HTML work plays without that check, and marks
+a release that is still open. An organization page lists the works its records
+link, or else, under a heading that says so, the works whose copyright or
+credit line names it.
+
+**Essays** has three sections, linked from under the page title. **Essays on
+the Collection** lists essays on works in the Collection or coming to it, and
+stories of how works were given to the Museum or bought for it. A text kept on
+an acquisition or series page links to its place there. Each entry says its
+kind: "Acquisition story" for a `gift-and-acquisition.md`,
+`community-funded-acquisition.md` or `acquisition-narrative.md` text, listed
+without a leading "Acquisition narrative:" in its title, and "Essay" for any
+other. It also names the page it is part of when its title does not already
+name that page, apart from "a", "an", "the" and "of". **Guides** holds the rights guides and
+_The Collection in Museum Standards_. **Research** comes last: _A field of
+practice_ and the other research texts, today _Adjacent practice_, then a
+closed disclosure, "Show the 27 studies", that holds only the studies of other
+institutions, titled "Study: <institution>". A text's section is the one its
+record names (`essay_section`). Without one, the path decides. The
+Collection's essay paths go to **Essays on the Collection**, the rights guides
+to **Guides**, and other texts under `institutional-practice/` to
+**Research**; every other text goes to **Guides**. A text kept on an
+acquisition or series page is listed only when it belongs to **Essays on the
+Collection**. Each entry shows the record's one-line summary, or else the first
+sentence of the text's first prose paragraph, cut at 200 characters. No entry
+shows a date.
+
+The Museum's sitemap is `/museum/network/sitemap.xml`, built from the registry
+at request time; the site-wide sitemap leaves the Museum out and `robots.txt`
+points to it.
 
 ## Features
 
-- [Public Museum proposition](feature-public-museum-proposition.md): the
-  homepage hierarchy, Network ownership and TDH governance, present operating
-  boundaries, on-chain direction, permanence objective, and public-record
-  links.
-- [Inside the System](feature-inside-the-system.md): project-level generative
-  system studies, possibility-space maps, causal stages, and the positions of
-  works held by the Museum.
-- [Keys and Gates winners](feature-keys-and-gates.md): the sixteen works
-  selected by TDH, their current unminted state, and their text-only public
-  records pending mint and accession evidence.
-- [Institutional practice](feature-institutional-practice.md): the comparative
-  essay, twenty-seven profiles, an adjacent-practice study, the Museum's public
-  scholarship and editorial standard, and the primary-source register.
+- [A field of practice](feature-institutional-practice.md): the comparative
+  study of museums and digital-art organizations, now an essay.
+- [Retired Museum addresses](#retired-addresses): what happens to the
+  addresses of the earlier GitHub-backed Museum and the on-chain preview.
 
 ## Flows
 
-- The [public Museum guide](feature-public-museum-proposition.md#user-journey)
-  follows the route from the homepage proposition and featured artwork to the
-  complete institutional page and public record.
-- The [Inside the System guide](feature-inside-the-system.md#user-journey)
-  follows the route from a project or object to its analytical map, causal
-  sequence, held-work positions, and research limits.
-- The [Keys and Gates guide](feature-keys-and-gates.md#user-journey) follows a
-  winner from the program page to its text-only artwork record.
-- The [institutional-practice guide](feature-institutional-practice.md#user-journey)
-  follows the route from the study index to a profile, its citations, the
-  source register, and the public contribution links.
+- From the home page, every work, artist, acquisition, decision and essay is
+  reachable in two clicks: through the menu to an index, then to the item.
+- A work page links to its artist, series, acquisition and decision; an
+  acquisition page links back to its works and the decisions that authorized
+  it.
 
 ## Troubleshooting
 
-- The [Keys and Gates recovery guidance](feature-keys-and-gates.md#failure-and-recovery)
-  explains unavailable winner records and source publication failures.
-- The [failure and recovery section](feature-institutional-practice.md#failure-and-recovery)
-  explains source refreshes, unavailable publications, and external source
-  failures.
-- A Museum address that the current edition does not contain, such as an
-  unknown work, artist, acquisition, object, or collection, shows the Museum
-  not-found page and answers with HTTP status 404, so links and search results
-  can tell it apart from a real page.
+- When the registry cannot be read, Museum pages say so and offer
+  **Try again**; nothing from an older source is shown in its place.
+- An address the registry does not contain, such as an unknown work or artist,
+  shows the Museum not-found page and answers with HTTP status 404.
+- An address of the retired Museum that the new Museum does not use also
+  answers 404 (see below).
+
+## Retired addresses
+
+The GitHub-backed Museum and the `/museum/network-onchain` preview were retired
+on 29 November 2026. Their addresses are not redirected: an address the new
+Museum does not use, such as `/museum/network-onchain/**`,
+`/museum/network/projects/**`, `/objects/**`, `/accessions/**`, `/gifts/**`,
+`/programs/**`, `/acquisition-programs/**`, `/collections/**`,
+`/governance/**`, `/about/governance/**`, `/research/**`, `/stories/**`,
+`/methodology/**`, `/rights/**`, `/organizations` or `/works`, shows the normal
+not-found page with HTTP status 404. Addresses the new Museum kept, such as
+`/museum/network`, `/collection`, `/artists`, `/about` and `/search`, work as
+before. Use the menu or **Search** to find an item's new page.
 
 ## Stubs
 

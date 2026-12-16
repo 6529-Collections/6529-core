@@ -4,6 +4,8 @@ import { ReactQueryWrapperContext } from "@/components/react-query-wrapper/React
 import { commonApiPostWithoutBodyAndResponse } from "@/services/api/common-api";
 import { WaveSubmissionExperience } from "@/helpers/waves/wave-submission-experience.helpers";
 import { EditingDropProvider } from "@/contexts/EditingDropContext";
+import { useUnreadDivider } from "@/contexts/wave/UnreadDividerContext";
+import { WaveChatReadContext } from "@/contexts/wave/WaveChatReadContext";
 import { WsMessageType, type WsDropDeleteMessage } from "@/helpers/Types";
 import { REPLY_TARGET_UNAVAILABLE_TOAST_ID } from "@/components/waves/create-drop-content/reply-target-unavailable";
 import {
@@ -20,7 +22,6 @@ const replaceMock = jest
   .mockImplementation(() => {});
 const mockRouterReplace = jest.fn();
 const searchParamsMock = { get: jest.fn(), toString: jest.fn() };
-const mockSetUnreadDividerSerialNo = jest.fn();
 const mockRemoveWaveDeliveredNotifications = jest
   .fn()
   .mockResolvedValue(undefined);
@@ -110,6 +111,7 @@ jest.mock("@/hooks/waves/useApprovalWaveStatus", () => ({
 
 jest.mock("@/components/brain/my-stream/layout/LayoutContext", () => ({
   useLayout: () => ({ waveViewStyle: { height: "1px" } }),
+  useLayoutViewportLock: jest.fn(),
 }));
 
 const capturedPropsHolder = { current: {} as any };
@@ -119,15 +121,33 @@ const capturedCreatorPropsHolder = {
 };
 const PREFILL_URL =
   "https://opensea.io/item/ethereum/0x1234567890abcdef1234567890abcdef12345678/123";
+let mockLegacyDmClosed = false;
+jest.mock("@/components/e2ee/legacy/useLegacyDmClosed", () => ({
+  useLegacyDmClosed: (enabled = true) => enabled && mockLegacyDmClosed,
+}));
+jest.mock("@/components/e2ee/legacy/LegacyDmBanner", () => ({
+  LegacyDmComposerGate: ({
+    showBanner,
+    children,
+  }: {
+    showBanner?: boolean;
+    children: React.ReactNode;
+  }) => (
+    <div data-testid="legacy-dm-gate" data-show-banner={String(showBanner)}>
+      {children}
+    </div>
+  ),
+}));
 jest.mock("@/components/waves/drops/wave-drops-all", () => ({
   __esModule: true,
   default: (props: any) => {
     capturedPropsHolder.current = props;
     return <div data-testid="drops" />;
   },
-  WaveDropsAllWithoutProvider: (props: any) => {
+  WaveDropsAllWithoutProvider: function MockWaveDrops(props: any) {
+    const { unreadDividerSerialNo } = useUnreadDivider();
     capturedPropsHolder.current = props;
-    return <div data-testid="drops" />;
+    return <div data-testid="drops" data-divider={unreadDividerSerialNo} />;
   },
 }));
 
@@ -182,13 +202,6 @@ let mockIsApp = false;
 jest.mock("@/hooks/useDeviceInfo", () => ({
   __esModule: true,
   default: () => ({ isApp: mockIsApp }),
-}));
-
-jest.mock("@/contexts/wave/UnreadDividerContext", () => ({
-  UnreadDividerProvider: ({ children }: any) => <>{children}</>,
-  useUnreadDivider: () => ({
-    setUnreadDividerSerialNo: mockSetUnreadDividerSerialNo,
-  }),
 }));
 
 jest.mock("@/contexts/wave/MyStreamContext", () => ({
@@ -266,9 +279,9 @@ describe("MyStreamWaveChat", () => {
     mockIsCurationWave = false;
     mockIsQuorumWave = false;
     mockIsApp = false;
+    mockLegacyDmClosed = false;
     mockDmUnreadConversation = null;
     mockOnDropClick.mockClear();
-    mockSetUnreadDividerSerialNo.mockClear();
     mockRemoveWaveDeliveredNotifications.mockClear();
     mockRemoveAllDeliveredNotifications.mockClear();
     invalidateNotificationsMock.mockClear();
@@ -300,6 +313,108 @@ describe("MyStreamWaveChat", () => {
     return render(wrapWithProvider(component));
   };
 
+  it("captures a late unread position before registering the chat for reads", () => {
+    const registerRead = jest.fn();
+    const unreadWave = {
+      ...wave,
+      metrics: {
+        ...wave.metrics,
+        your_unread_drops_count: 135,
+        first_unread_drop_serial_no: 400,
+      },
+    };
+    const chat = (firstUnreadSerialNo: number | undefined) =>
+      wrapWithProvider(
+        <WaveChatReadContext.Provider value={registerRead}>
+          <MyStreamWaveChat
+            wave={unreadWave}
+            firstUnreadSerialNo={firstUnreadSerialNo}
+            unreadMetadataPending={firstUnreadSerialNo === undefined}
+            viewMode="chat"
+            onDropClick={mockOnDropClick}
+          />
+        </WaveChatReadContext.Provider>
+      );
+
+    const { rerender } = render(chat(undefined));
+    expect(screen.getByTestId("drops")).not.toHaveAttribute("data-divider");
+    expect(capturedPropsHolder.current.markReadEnabled).toBe(false);
+    expect(registerRead).not.toHaveBeenCalled();
+
+    rerender(chat(501));
+
+    expect(screen.getByTestId("drops")).toHaveAttribute("data-divider", "501");
+    expect(capturedPropsHolder.current.markReadEnabled).toBe(true);
+    expect(registerRead).toHaveBeenCalledWith(wave.id);
+  });
+
+  it.each<[string, string | null]>([
+    ["501", "501"],
+    ["501x", null],
+    ["9007199254740992", null],
+  ])(
+    "validates divider-only navigation for %s without a serial jump",
+    (divider, expected) => {
+      const params = new URLSearchParams({ divider });
+      searchParamsMock.get.mockImplementation((key: string) => params.get(key));
+      searchParamsMock.toString.mockReturnValue(params.toString());
+
+      renderWithProvider(
+        <MyStreamWaveChat
+          wave={wave}
+          firstUnreadSerialNo={null}
+          viewMode="chat"
+          onDropClick={mockOnDropClick}
+        />
+      );
+
+      expect(screen.getByTestId("drops").getAttribute("data-divider")).toBe(
+        expected
+      );
+      expect(mockFetchAroundSerialNo).not.toHaveBeenCalled();
+    }
+  );
+
+  it("acknowledges Wave reads when settled metadata has a count but no position", () => {
+    const unreadWave = {
+      ...wave,
+      metrics: { ...wave.metrics, your_unread_drops_count: 135 },
+    };
+
+    renderWithProvider(
+      <MyStreamWaveChat
+        wave={unreadWave}
+        firstUnreadSerialNo={undefined}
+        viewMode="chat"
+        onDropClick={mockOnDropClick}
+      />
+    );
+
+    expect(screen.getByTestId("drops")).not.toHaveAttribute("data-divider");
+    expect(capturedPropsHolder.current.markReadEnabled).toBe(true);
+  });
+
+  it.each(["-5", "501x", "9007199254740992"])(
+    "ignores invalid serial targets such as %s",
+    (serialNo) => {
+      const params = new URLSearchParams({ serialNo });
+      searchParamsMock.get.mockImplementation((key: string) => params.get(key));
+      searchParamsMock.toString.mockReturnValue(params.toString());
+
+      renderWithProvider(
+        <MyStreamWaveChat
+          wave={wave}
+          firstUnreadSerialNo={null}
+          viewMode="chat"
+          onDropClick={mockOnDropClick}
+        />
+      );
+
+      expect(capturedPropsHolder.current.initialDrop).toBeNull();
+      expect(mockFetchAroundSerialNo).not.toHaveBeenCalled();
+    }
+  );
+
   it("uses the canonical DM unread count in the open chat", () => {
     mockDmUnreadConversation = { unread_count: 6 };
     const dmWave = {
@@ -317,6 +432,101 @@ describe("MyStreamWaveChat", () => {
     );
 
     expect(capturedPropsHolder.current.unreadCount).toBe(6);
+  });
+
+  it("shows only the closed notice for a closed unencrypted DM, with no drops", () => {
+    mockLegacyDmClosed = true;
+    const dmWave = {
+      ...wave,
+      chat: { scope: { group: { is_direct_message: true } } },
+    } as any;
+
+    renderWithProvider(
+      <MyStreamWaveChat
+        wave={dmWave}
+        firstUnreadSerialNo={null}
+        viewMode="chat"
+        onDropClick={mockOnDropClick}
+        showLegacyDmBanner={false}
+      />
+    );
+
+    // Not even the opening description drop is rendered.
+    expect(screen.queryByTestId("drops")).toBeNull();
+    // The notice shows even where the caller hides the banner (Quick Chat).
+    expect(screen.getByTestId("legacy-dm-gate")).toHaveAttribute(
+      "data-show-banner",
+      "true"
+    );
+  });
+
+  it("never opens a closed unencrypted DM's gallery or fetches its history", () => {
+    mockLegacyDmClosed = true;
+    searchParamsMock.get.mockImplementation((key: string) =>
+      key === "serialNo" ? "5" : null
+    );
+    searchParamsMock.toString.mockReturnValue("serialNo=5");
+    const dmWave = {
+      ...wave,
+      chat: { scope: { group: { is_direct_message: true } } },
+    } as any;
+
+    renderWithProvider(
+      <MyStreamWaveChat
+        wave={dmWave}
+        firstUnreadSerialNo={null}
+        viewMode="gallery"
+        onDropClick={mockOnDropClick}
+      />
+    );
+
+    expect(screen.queryByTestId("gallery")).toBeNull();
+    expect(screen.queryByTestId("drops")).toBeNull();
+    expect(screen.getByTestId("legacy-dm-gate")).toBeInTheDocument();
+    expect(mockFetchAroundSerialNo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [true, 0],
+    [false, 1],
+  ])(
+    "offers a file drop only while the DM is open (closed: %s)",
+    (closed, overlays) => {
+      mockLegacyDmClosed = closed;
+      const dmWave = {
+        ...wave,
+        chat: { scope: { group: { is_direct_message: true } } },
+      } as any;
+
+      renderWithProvider(
+        <MyStreamWaveChat
+          wave={dmWave}
+          firstUnreadSerialNo={null}
+          viewMode="chat"
+          onDropClick={mockOnDropClick}
+        />
+      );
+      fireEvent.dragEnter(screen.getByLabelText("Wave chat file upload area"), {
+        dataTransfer: { types: ["Files"], files: [] },
+      });
+
+      expect(screen.queryAllByText("Drop files here")).toHaveLength(overlays);
+    }
+  );
+
+  it("keeps an ordinary wave's drops when unencrypted DMs are closed", () => {
+    mockLegacyDmClosed = true;
+
+    renderWithProvider(
+      <MyStreamWaveChat
+        wave={wave}
+        firstUnreadSerialNo={null}
+        viewMode="chat"
+        onDropClick={mockOnDropClick}
+      />
+    );
+
+    expect(screen.getByTestId("drops")).toBeInTheDocument();
   });
 
   it("does not fall back to the wave API unread count before DM snapshot hydration", () => {
@@ -413,6 +623,7 @@ describe("MyStreamWaveChat", () => {
       .spyOn(globalThis.history, "state", "get")
       .mockReturnValueOnce({
         waveTabSelection: { waveId: "10", value: "CHAT" },
+        waveChatUnreadDivider: { waveId: "10", viewerKey: "test", serialNo: 3 },
         __NA: true,
         __PRIVATE_NEXTJS_INTERNALS_TREE: "previous-tree",
       })
@@ -440,6 +651,11 @@ describe("MyStreamWaveChat", () => {
       expect(replaceMock).toHaveBeenLastCalledWith(
         {
           waveTabSelection: { waveId: "10", value: "CHAT" },
+          waveChatUnreadDivider: {
+            waveId: "10",
+            viewerKey: "test",
+            serialNo: 3,
+          },
           __NA: true,
           __PRIVATE_NEXTJS_INTERNALS_TREE: "updated-tree",
         },
@@ -1061,6 +1277,29 @@ describe("MyStreamWaveChat", () => {
     });
   });
 
+  it("keeps a serial-only link until the profile finishes loading", () => {
+    const params = new URLSearchParams("serialNo=501");
+    searchParamsMock.get.mockImplementation((key: string) => params.get(key));
+    searchParamsMock.toString.mockReturnValue(params.toString());
+    const auth = { connectedProfile: { handle: "tester" } };
+    mockUseAuth.mockReturnValue({ ...auth, fetchingProfile: true });
+
+    const chat = () => (
+      <MyStreamWaveChat
+        wave={wave}
+        firstUnreadSerialNo={null}
+        viewMode="chat"
+        onDropClick={mockOnDropClick}
+      />
+    );
+    const view = renderWithProvider(chat());
+    expect(replaceMock).not.toHaveBeenCalled();
+
+    mockUseAuth.mockReturnValue({ ...auth, fetchingProfile: false });
+    view.rerender(wrapWithProvider(chat()));
+    expect(replaceMock).toHaveBeenCalledWith(null, "", "/waves/10");
+  });
+
   it("hydrates the serial target when opening a wave from a route param", async () => {
     searchParamsMock.get.mockImplementation((key: string) =>
       key === "serialNo" ? "6679" : null
@@ -1127,7 +1366,6 @@ describe("MyStreamWaveChat", () => {
       await Promise.resolve();
     });
 
-    expect(mockSetUnreadDividerSerialNo).toHaveBeenCalledWith(null);
     expect(mockRemoveWaveDeliveredNotifications).not.toHaveBeenCalled();
     expect(commonApiPostWithoutBodyAndResponse).not.toHaveBeenCalled();
     expect(invalidateNotificationsMock).not.toHaveBeenCalled();

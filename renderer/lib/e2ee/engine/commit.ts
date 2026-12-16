@@ -21,7 +21,8 @@ import {
   memberRefs,
   touchActivity,
 } from "./groups";
-import { credentialWallets, deriveCommitNotices } from "./notices";
+import { deriveNamedCommitNotices } from "./notice-devices";
+import { credentialWallets } from "./notices";
 import type { GroupRuntime } from "./store";
 
 /** Own commits: persist before submit, merge on 200, discard on 409 (8.7). */
@@ -115,7 +116,7 @@ export async function finalizeOwnCommit(
   const membersBefore = memberRefs(record);
   const added = await leafRefs(ctx, input.pending.added);
   const removed = await leafRefs(ctx, input.pending.removed);
-  const notices = deriveCommitNotices({
+  const notices = await deriveNamedCommitNotices(ctx, {
     committerProfileId: ctx.profileId,
     membersBefore,
     added,
@@ -140,6 +141,10 @@ export async function finalizeOwnCommit(
   record.rosterCheckNeeded = true;
   await applySummary(ctx, runtime, input.summary);
   addNotices(ctx, runtime, notices, input.seq, input.serverTs);
+  // The adder sends the new devices its read state (D175, P60 §5).
+  if (record.metadata.kind === "self" && added.length > 0) {
+    ctx.readSync?.devicesAdded(record.g);
+  }
 }
 
 const isUnknownOutcome = (status: number): boolean =>

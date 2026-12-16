@@ -1,11 +1,12 @@
-# Desktop Core corpus maintenance
+# Desktop Classic corpus maintenance
 
 The frontend publishes `desktop.*` records through the existing help index.
 The backend recognizes the `desktop-core` tag for local support. `facts` retain
 source-backed detail, while `brief_answer` provides a concise default and fallback
 (maximum 900 characters). Keep warnings beside any destructive action even in the
-short answer. Separate definitions, onboarding, initial triage, and later recovery
-stages. Use symptom language such as “my node does not match 6529.io”.
+short answer. Current Classic onboarding covers Wallets, About, My IPFS, and the
+standalone Validator. **About > Legacy Data** is for users who retained an old
+index after upgrading. The local Ethereum index and TDH calculator are retired.
 
 `answer_links` contains up to three named public 6529.io destinations, validated
 against static application routes. The backend appends these once in a final `More info` footer;
@@ -14,24 +15,25 @@ keep links out of prose facts. The official installer destination is
 instructions, not public `/core` links. Omit answer links for a recovery step when
 no relevant public destination exists. Provenance `source_refs` are not reply links.
 
-`desktop-dialogue` records use their short answer directly for normal turns, so
-model rephrasing cannot erase acknowledged progress. Normal answers give a few
-sentences or the next diagnostic question. Detailed
-walkthroughs require an explicit request. Recalculation and reconciliation follow-ups
-acknowledge reported progress; they must not imply an unreported action succeeded.
+`desktop-dialogue` records use their short answer directly for normal turns.
+Normal answers give a few sentences or the next diagnostic question. Detailed
+walkthroughs require an explicit request. For older builds that still have
+ETH Transactions and TDH Calculation, acknowledge reported recalculation and
+reconciliation progress. Give updated builds the current Classic guidance.
 
-## Evidence baseline
+## Historical worker evidence
 
 Verified against `6529-Collections/6529-core` main at `5d8a06e5ea66835f09ec89db40d4db714759462b`.
 Each record includes immutable GitHub `source_refs` for the relevant controls and
 worker behavior, plus a user-facing guide in `ops/docs/desktop/`.
 These references are provenance; the bot consumes facts, not source files.
 
-## Verified runtime values
+## Historical runtime values
 
 Rechecked on 2026-09-15 against Desktop main at
 `09fac1226109ad3eebdc61619076fdc2c83a9515`. The following definitions are
-unchanged from the pinned evidence baseline:
+unchanged from the pinned evidence baseline. These values apply to builds that
+still have the local indexing workers.
 
 | Corpus fact                            | Desktop source definition                                                                                                                                                                                                                                                                                                                                                |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -41,33 +43,31 @@ unchanged from the pinned evidence baseline:
 The frontend validator checks corpus structure, routes, and publication parity;
 it does not fetch another repository or detect future Desktop behavior changes.
 Pinned references preserve the evidence used to author an answer, rather than
-proving it remains current for every future Desktop release. The maintenance
-contract below remains required whenever those native definitions change.
+proving it remains current for every future Desktop release.
 
 ## Maintenance contract
 
-When Core changes RPC setup, worker schedules/actions, TDH recovery, wallet
-handling, IPFS, or menu labels, update the relevant records and guides from
-Core source in the same release set. Recheck action effects, busy states, and
-restart behavior; distinguish local data from on-chain state and current
-behavior from future consensus phases. Refresh the pinned references after
-verification. Do not claim arbitrary installed versions expose every control.
+When Classic changes workflow or menu labels, update the relevant records and
+guides from Core source in the same release set. Recheck action effects, busy
+states, and restart behavior. Refresh the pinned references for changed
+behavior. Scope archived RPC, worker, and TDH recovery procedures to the
+versions that expose those controls.
 
 Run both `help-index:sync` and `agent-files:sync`, then the agent-file sync tests.
-Exercise representative onboarding, RPC, TDH mismatch, reconciliation, reset,
-NFT recovery, wallet, IPFS, and contextual follow-up queries against the backend
-retriever. Generic website TDH, external wallets, mobile, and ordinary desktop
-web layout questions must retain their existing destinations. The backend
-Desktop fixture is a test-only corpus snapshot, not a runtime knowledge source.
+Exercise representative onboarding, Legacy Data, wallet, IPFS, and contextual
+follow-up queries against the backend retriever. For older versions, confirm
+RPC and worker recovery replies retain their legacy-build qualifier. Generic
+website TDH, external wallets, mobile, and ordinary desktop web layout
+questions must retain their existing destinations. The backend Desktop fixture
+is a test-only corpus snapshot, not a runtime knowledge source.
 
-## Rollout
+## Original rollout dependency
 
-Deploy the companion backend `helpBotReplyLoop` routing/renderer change first,
-then publish this frontend corpus. The new backend fails closed for unavailable
-Core procedures. An older backend can misroute these new records into generic
-wallet answers or truncate recovery explanations; avoid frontend-first rollout.
+The corpus originally required companion routing and rendering support in the
+backend `helpBotReplyLoop`. That support scopes Classic procedures to local app
+questions and provides room for detailed answers on request.
 
-### Calculated reconciliation ranges
+### Legacy calculated reconciliation ranges
 
 `desktop-calculated` records carry a validated `reconciliation_min_block` and
 numeric placeholders in `brief_answer`: `percentage`, `minimum_block`,
@@ -88,7 +88,7 @@ the distinction between reconciliation, Reset to Block, NFT reset, and wallet
 recovery. Reset instructions must explain local history deletion/reimport, RPC
 and time cost, and waiting for resync before recalculating TDH.
 
-## Native four-wallet index evidence
+## Historical native four-wallet index evidence
 
 The replay, archive-RPC and TDH-waiting facts are verified against Core PR #243
 at `be11ca5536c4dadd82a7f5942890abe20d7e63c6`. They apply to desktop builds

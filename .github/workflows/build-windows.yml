@@ -12,6 +12,9 @@ on:
       should_run:
         required: true
         type: boolean
+      defer_update_feed:
+        type: boolean
+        default: false
 
 jobs:
   build-windows:
@@ -31,7 +34,7 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Get version from package.json
         if: ${{ inputs.should_run }}
@@ -87,8 +90,10 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          role-session-name: desktop-release-${{ github.run_id }}
+          # macOS builds run ~80 min; the role allows 3 h sessions.
+          role-duration-seconds: 10800
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Download the Kubo binaries (config/kubo.json)
@@ -97,12 +102,27 @@ jobs:
 
       - name: Build for Windows
         if: ${{ inputs.should_run }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          DEFER_UPDATE_FEED: ${{ inputs.defer_update_feed }}
         run: |
           if [ "${{ inputs.env }}" = "Staging" ]; then
             pnpm run dist-win-staging-upload
+          elif [ "$DEFER_UPDATE_FEED" = "true" ]; then
+            pnpm run dist-win-production
           else
             pnpm run dist-win-production-upload
           fi
+
+      - name: Save unsigned archives for this run
+        if: inputs.should_run && inputs.defer_update_feed
+        uses: actions/upload-artifact@v4
+        with:
+          name: classic-production-win-unsigned
+          path: dist/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
 
   sign-windows:
     name: ${{ inputs.should_run && 'Sign' || 'Sign Skipped' }}
@@ -127,7 +147,7 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Set up pnpm
         if: ${{ inputs.should_run }}
@@ -169,12 +189,14 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          role-session-name: desktop-release-${{ github.run_id }}
+          # macOS builds run ~80 min; the role allows 3 h sessions.
+          role-duration-seconds: 10800
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Sign executables & upload to S3
-        if: ${{ inputs.should_run }}
+        if: inputs.should_run && !inputs.defer_update_feed
         shell: pwsh
         run: |
           if ("${{ inputs.env }}" -eq "Staging") {
@@ -182,3 +204,25 @@ jobs:
           } else {
             pnpm run sign-publish-production-win
           }
+
+      - name: Download unsigned archives for this run
+        if: inputs.should_run && inputs.defer_update_feed
+        uses: actions/download-artifact@v4
+        with:
+          name: classic-production-win-unsigned
+          path: unsigned-dist
+
+      - name: Sign and upload the verified Windows installers
+        if: inputs.should_run && inputs.defer_update_feed
+        run: node scripts/windows-release.cjs sign-stage production unsigned-dist
+
+      - name: Save Windows manifest and upload receipt
+        if: inputs.should_run && inputs.defer_update_feed
+        uses: actions/upload-artifact@v4
+        with:
+          name: classic-production-win-manifest
+          path: |
+            dist/latest.yml
+            dist/win-assets.json
+          if-no-files-found: error
+          overwrite: true

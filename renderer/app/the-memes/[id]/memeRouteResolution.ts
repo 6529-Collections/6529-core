@@ -1,4 +1,3 @@
-import { getCanonicalNextMintNumber } from "@/components/meme-calendar/meme-calendar.helpers";
 import { apiUrl } from "@/services/api/api-endpoints";
 import { MEMES_CONTRACT } from "@/constants/constants";
 import type { DBResponse } from "@/entities/IDBResponse";
@@ -17,7 +16,7 @@ type MemeRouteResolution =
       readonly nft: NFT;
       readonly nftMeta: ApiMemesExtendedData;
     }
-  | { readonly kind: "published-upcoming" }
+  | { readonly kind: "upcoming" }
   | { readonly kind: "missing" }
   | { readonly kind: "unavailable" };
 
@@ -96,9 +95,10 @@ export const resolveMemeRoute = cache(
   async (id: string): Promise<MemeRouteResolution> => {
     const numericId = parseMemeId(id);
     if (numericId === null) return { kind: "missing" };
+    const canonicalId = String(numericId);
     const [nftResult, metadataResult] = await Promise.all([
-      fetchMemeNft(id),
-      fetchMemeMetadata(id),
+      fetchMemeNft(canonicalId),
+      fetchMemeMetadata(canonicalId),
     ]);
     if (!nftResult.ok || !metadataResult.ok) return { kind: "unavailable" };
     const nft = nftResult.value;
@@ -106,15 +106,9 @@ export const resolveMemeRoute = cache(
     if (nft && nftMeta && metadataResult.value.length === 1) {
       return { kind: "published", nft, nftMeta };
     }
-    if (
-      !nft &&
-      metadataResult.value.length === 0 &&
-      numericId === getCanonicalNextMintNumber()
-    ) {
-      return { kind: "published-upcoming" };
+    if (!nft && metadataResult.value.length === 0) {
+      return { kind: "upcoming" };
     }
-    return !nft && metadataResult.value.length === 0
-      ? { kind: "missing" }
-      : { kind: "unavailable" };
+    return { kind: "unavailable" };
   }
 );

@@ -7,11 +7,13 @@ import { isCompetitionPathname } from "@/helpers/competition.helpers";
 import type { ExtendedDrop } from "@/helpers/waves/drop.helpers";
 import type { ApiWave } from "@/generated/models/ApiWave";
 import BrainMobileWaves from "./BrainMobileWaves";
+import MessagesRouteLoading from "@/components/messages/MessagesRouteLoading";
 import { BrainView } from "./brainMobileViews";
 import { useLayout } from "../my-stream/layout/LayoutContext";
 import { SidebarTab } from "../right-sidebar/BrainRightSidebarTypes";
 import { waveCompetitionTabs } from "@/helpers/default-competition.helpers";
 import type { MyStreamWaveTab } from "@/types/waves.types";
+import { useContentTab } from "../ContentTabContext";
 
 const ignoreAboutTabChange = (_tab: SidebarTab): void => undefined;
 
@@ -75,7 +77,7 @@ const CompetitionHub = dynamic(
 );
 
 const BrainMobileMessages = dynamic(() => import("./BrainMobileMessages"), {
-  loading: () => <BrainMobileViewLoadingFallback />,
+  loading: () => <MessagesRouteLoading />,
 });
 
 const BrainNotifications = dynamic(
@@ -262,6 +264,9 @@ export default function BrainMobileViewContent({
       : requestedView;
   const isCompetitionRoute = isCompetitionPathname(usePathname());
   const search = useSearchParams();
+  const { pendingCompetitionTab } = useContentTab();
+  if (pendingCompetitionTab !== undefined) return children;
+
   const isCompetitionWave = isRankWave || isApproveWave;
   const hasIndependentContent = [
     BrainView.ABOUT,

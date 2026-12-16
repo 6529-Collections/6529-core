@@ -32,7 +32,7 @@ export default async function MemePage({
       nftMeta: resolution.nftMeta,
       nftNotFound: false as const,
     };
-  } else if (resolution.kind === "published-upcoming") {
+  } else if (resolution.kind === "upcoming") {
     initialData = { nftNotFound: true as const };
   }
 
@@ -94,5 +94,7 @@ export async function generateMetadata({
     normalizeLocale(locale),
     resolution.kind === "published" ? resolution.nft : null
   );
-  return metadata;
+  return resolution.kind === "upcoming"
+    ? { ...metadata, robots: { index: false, follow: true } }
+    : metadata;
 }

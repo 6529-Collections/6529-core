@@ -33,14 +33,6 @@ function getDesktopSection(
         name: t(locale, "navigation.desktop.wallets"),
         href: "/core/core-wallets",
       },
-      {
-        name: t(locale, "navigation.desktop.ethTransactions"),
-        href: "/core/eth-transactions",
-      },
-      {
-        name: t(locale, "navigation.desktop.tdhCalculation"),
-        href: "/core/tdh-calculation",
-      },
       { name: t(locale, "navigation.primary.about"), href: "/core/core-info" },
     ],
     subsections: [
@@ -52,6 +44,11 @@ function getDesktopSection(
             name: t(locale, "navigation.desktop.myIpfs"),
             href: ipfsWebuiUrl,
             isExternal: true,
+          },
+          {
+            id: "desktop-validator",
+            name: t(locale, "navigation.desktop.validatorTitle"),
+            href: "",
           },
         ],
       },
@@ -157,12 +154,10 @@ function getNftsSection(hideNftPurchasing: boolean): SidebarSection {
 
 function getAboutSection(
   appWalletsSupported: boolean,
-  hideSubscriptions: boolean,
-  hideSubscriptionReports: boolean
+  hideSubscriptions: boolean
 ): SidebarSection {
   const aboutGroups = getVisibleAboutNavGroups({
     hideSubscriptions,
-    hideSubscriptionReports,
     appWalletsSupported,
   });
 
@@ -184,7 +179,6 @@ function getAboutSection(
 function buildSidebarSections(
   appWalletsSupported: boolean,
   hideSubscriptions: boolean,
-  hideSubscriptionReports: boolean,
   ipfsWebuiUrl: string,
   locale: SupportedLocale
 ): SidebarSection[] {
@@ -192,11 +186,7 @@ function buildSidebarSections(
     getNftsSection(hideSubscriptions),
     getMuseumSection(),
     getWavesSection(),
-    getAboutSection(
-      appWalletsSupported,
-      hideSubscriptions,
-      hideSubscriptionReports
-    ),
+    getAboutSection(appWalletsSupported, hideSubscriptions),
     getDesktopSection(ipfsWebuiUrl, locale),
   ];
 }
@@ -204,7 +194,6 @@ function buildSidebarSections(
 export function useSidebarSections(
   appWalletsSupported: boolean,
   hideSubscriptions: boolean,
-  hideSubscriptionReports = hideSubscriptions,
   ipfsWebuiUrl = ""
 ): SidebarSection[] {
   const locale = useBrowserLocale();
@@ -213,17 +202,10 @@ export function useSidebarSections(
       buildSidebarSections(
         appWalletsSupported,
         hideSubscriptions,
-        hideSubscriptionReports,
         ipfsWebuiUrl,
         locale
       ),
-    [
-      appWalletsSupported,
-      hideSubscriptions,
-      hideSubscriptionReports,
-      ipfsWebuiUrl,
-      locale,
-    ]
+    [appWalletsSupported, hideSubscriptions, ipfsWebuiUrl, locale]
   );
 }
 
@@ -247,12 +229,14 @@ export function mapSidebarSectionsToPages(
 ): SidebarPageEntry[] {
   return sections.flatMap((section) => {
     const sectionIcon = section.icon;
-    const sectionItems: SidebarPageEntry[] = section.items.map((item) => ({
-      name: item.name,
-      href: item.href,
-      section: section.name,
-      icon: sectionIcon,
-    }));
+    const sectionItems: SidebarPageEntry[] = section.items
+      .filter((item) => Boolean(item.href))
+      .map((item) => ({
+        name: item.name,
+        href: item.href,
+        section: section.name,
+        icon: sectionIcon,
+      }));
 
     const subsectionItems =
       section.subsections?.flatMap((subsection) =>

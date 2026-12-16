@@ -5,6 +5,7 @@ import {
 } from "@/components/device-signing/deviceSetup";
 import { useE2eeContext } from "@/components/e2ee/E2eeContext";
 import E2eeProvider from "@/components/e2ee/E2eeProvider";
+import { useE2eeRecoverySync } from "@/components/e2ee/useE2eeRecoverySync";
 import type { E2eeEngineModules } from "@/components/e2ee/e2eeEngineLoader";
 import { setE2eeEnrollmentMarker } from "@/components/e2ee/e2eeLocalState";
 import { isE2eeEnabled } from "@/config/e2eeEnv";
@@ -21,6 +22,9 @@ let mockAddress: string | undefined =
   "0xAbCdEf0000000000000000000000000000000001";
 
 jest.mock("@/config/e2eeEnv", () => ({ isE2eeEnabled: jest.fn() }));
+jest.mock("@/components/e2ee/useE2eeRecoverySync", () => ({
+  useE2eeRecoverySync: jest.fn(),
+}));
 jest.mock("next/navigation", () => ({
   usePathname: () => mockPathname(),
 }));
@@ -200,6 +204,28 @@ describe("E2eeProvider", () => {
     );
   });
 
+  it("signals inbox entry when returning from another encrypted route", async () => {
+    mockPathname.mockReturnValue("/messages/encrypted/devices");
+    const { loadModules, engines } = createLoader();
+    const view = render(
+      <E2eeProvider loadModules={loadModules}>
+        <ContextProbe />
+      </E2eeProvider>
+    );
+    await waitFor(() => expect(engines).toHaveLength(1));
+    await waitFor(() =>
+      expect(useE2eeRecoverySync).toHaveBeenLastCalledWith(engines[0], false)
+    );
+    mockPathname.mockReturnValue("/messages/encrypted");
+    view.rerender(
+      <E2eeProvider loadModules={loadModules}>
+        <ContextProbe />
+      </E2eeProvider>
+    );
+    expect(useE2eeRecoverySync).toHaveBeenLastCalledWith(engines[0], true);
+    expect(loadModules).toHaveBeenCalledTimes(1);
+  });
+
   it("disposes the old engine on profile switch and logout", async () => {
     mockPathname.mockReturnValue("/messages/encrypted");
     const { loadModules, engines, deps, accounts } = createLoader();
@@ -254,6 +280,30 @@ describe("E2eeProvider", () => {
     expect(
       globalThis.localStorage.getItem(`6529:e2ee:enrolled:${SELF_ID}`)
     ).toBe("1");
+  });
+
+  it("keeps the enrollment marker while a device is stopped on an unconfirmed revocation", async () => {
+    mockPathname.mockReturnValue("/messages/encrypted");
+    const { loadModules, engines } = createLoader();
+    render(
+      <E2eeProvider loadModules={loadModules}>
+        <ContextProbe />
+      </E2eeProvider>
+    );
+    await waitFor(() => expect(engines).toHaveLength(1));
+    const marker = () =>
+      globalThis.localStorage.getItem(`6529:e2ee:enrolled:${SELF_ID}`);
+    act(() => engines[0]?.update({ status: "ready" }));
+    // The device still holds its data, so sign-out can offer to remove it.
+    act(() =>
+      engines[0]?.update({
+        status: "needs-enrollment",
+        error: "E2EE_REVOCATION_UNVERIFIED",
+      })
+    );
+    expect(marker()).toBe("1");
+    act(() => engines[0]?.update({ status: "needs-enrollment", error: null }));
+    expect(marker()).not.toBe("1");
   });
 
   it("reports a load failure code", async () => {

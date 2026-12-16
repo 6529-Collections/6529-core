@@ -1,4 +1,5 @@
 "use client";
+import "@/i18n/namespaces/wave-sidebar";
 import { SidebarAnnouncementSkeleton } from "@/components/brain/left-sidebar/waves/SidebarDiscoverySkeletons";
 import { SidebarDiscovery } from "@/components/brain/left-sidebar/waves/SidebarDiscovery";
 import {
@@ -8,6 +9,12 @@ import {
 import { useSidebarWaveNavigation } from "@/hooks/useSidebarWaveNavigation";
 
 import Button from "@/components/utils/button/Button";
+import {
+  COMPACT_ACTION_BUTTON_SIZE_CLASS,
+  COMPACT_ACTION_ICON_CLASS,
+  COMPACT_ACTION_ICON_STROKE_WIDTH,
+  COMPACT_ACTION_TOUCH_TARGET_CLASS,
+} from "@/components/utils/button/compactActionButtonStyles";
 import { useMyStream } from "@/contexts/wave/MyStreamContext";
 import useCreateModalState from "@/hooks/useCreateModalState";
 import useIsTouchDevice from "@/hooks/useIsTouchDevice";
@@ -16,25 +23,22 @@ import { useLoadPersistedExpandedSubwaves } from "@/hooks/useLoadPersistedExpand
 import { useActiveSubwaveParentHint } from "@/hooks/useActiveSubwaveParentHint";
 import { useRevealActiveSidebarWave } from "@/hooks/useRevealActiveSidebarWave";
 import { usePrefetchWaveData } from "@/hooks/usePrefetchWaveData";
-import { faPlus } from "@fortawesome/free-solid-svg-icons";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { PlusIcon } from "@heroicons/react/24/outline";
 import React, { useCallback, useMemo, useRef } from "react";
-import { Tooltip as ReactTooltip } from "react-tooltip";
+import BodyPortalTooltip from "@/components/utils/tooltip/BodyPortalTooltip";
 import type { VirtualItem } from "../../../../hooks/useVirtualizedWaves";
 import { useVirtualizedWaves } from "../../../../hooks/useVirtualizedWaves";
 import {
   buildHighlyRatedWavePreviewItems,
   getHighlyRatedPreviewWaves,
 } from "../waves/HighlyRatedWavesToggle";
-import {
-  SIDEBAR_TOOLTIP_BORDER,
-  SIDEBAR_TOOLTIP_STYLE,
-} from "../waves/SidebarCategoryLabel";
+import { TOOLTIP_STYLES } from "@/helpers/tooltip.helpers";
+import { usePinnedSidebarList } from "../waves/SidebarPinnedWaves";
 import { SidebarWaveRowsSection } from "../waves/SidebarWaveRowsSection";
-import { SidebarSubwavesToggle } from "../waves/SidebarSubwavesToggle";
 import SectionHeader from "../waves/SectionHeader";
 import { SidebarWaveTreeRowTransition } from "../waves/SidebarWaveTreeRowTransition";
 import WebBrainLeftSidebarWave from "./WebBrainLeftSidebarWave";
+import { PHONE_MESSAGE_ROW_HEIGHT } from "../waves/sidebarWaveRowLayout";
 import {
   PROFILE_FEED_TOOLTIP_ID,
   WebProfileFeedShortcut,
@@ -63,16 +67,11 @@ import { t } from "@/i18n/messages";
 const EMPTY_WAVES_PLACEHOLDER_HEIGHT = "48px" as const;
 
 const WAVE_ROW_HEIGHT_DEFAULT = 62 as const;
-const WAVE_ROW_HEIGHT_COLLAPSED = 52 as const;
+const WAVE_ROW_HEIGHT_COLLAPSED = 44 as const;
+const DIRECT_MESSAGE_ROW_HEIGHT_COLLAPSED = 52 as const;
 const SUBWAVE_ROW_HEIGHT = 48 as const;
 const COLLAPSING_SUBWAVE_ROW_HEIGHT = 1 as const;
-const SUBWAVE_TOGGLE_ROW_HEIGHT = 38 as const;
-const COLLAPSED_SUBWAVE_TOGGLE_ROW_HEIGHT = 42 as const;
 const SIDEBAR_LOCALE = DEFAULT_LOCALE;
-const TOOLTIP_STYLE = {
-  ...SIDEBAR_TOOLTIP_STYLE,
-  zIndex: 10000,
-} as const satisfies React.CSSProperties;
 
 function getVirtualizedAriaLabel({
   isDirectMessage,
@@ -106,12 +105,15 @@ function getVirtualizedKey({
 
 function getSectionClassName(isCollapsed: boolean) {
   return isCollapsed
-    ? "tw-flex tw-flex-col tw-items-center tw-gap-y-2"
+    ? "tw-flex tw-flex-col tw-items-center"
     : "tw-flex tw-flex-col";
 }
 
-function getBaseRowHeight(isCollapsed: boolean) {
-  return isCollapsed ? WAVE_ROW_HEIGHT_COLLAPSED : WAVE_ROW_HEIGHT_DEFAULT;
+function getBaseRowHeight(isCollapsed: boolean, isDirectMessage: boolean) {
+  if (!isCollapsed) return WAVE_ROW_HEIGHT_DEFAULT;
+  return isDirectMessage
+    ? DIRECT_MESSAGE_ROW_HEIGHT_COLLAPSED
+    : WAVE_ROW_HEIGHT_COLLAPSED;
 }
 
 interface WebUnifiedWavesListWavesProps {
@@ -126,6 +128,7 @@ interface WebUnifiedWavesListWavesProps {
   readonly isCollapsed?: boolean | undefined;
   readonly showProfileFeedShortcut?: boolean | undefined;
   readonly isDirectMessage?: boolean | undefined;
+  readonly phoneRows?: boolean | undefined;
   readonly sentinelRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -144,17 +147,18 @@ function CreateWaveButton({
       size={null}
       onClick={onClick}
       aria-label={label}
+      data-wave-typography="preserve"
       data-tooltip-id="create-wave-tooltip"
       data-tooltip-content={label}
-      className={
+      className={`${COMPACT_ACTION_TOUCH_TARGET_CLASS} ${
         compact
-          ? "tw-size-8 tw-rounded-lg tw-p-0 touch-only:tw-size-11"
-          : "tw-h-8 tw-gap-2 tw-rounded-lg tw-px-3 tw-py-0 tw-text-xs touch-only:tw-h-11"
-      }
+          ? "tw-size-8 tw-p-0"
+          : `${COMPACT_ACTION_BUTTON_SIZE_CLASS} tw-py-0`
+      }`}
     >
-      <FontAwesomeIcon
-        icon={faPlus}
-        className={compact ? "tw-size-4" : "-tw-ml-1 tw-size-4"}
+      <PlusIcon
+        className={COMPACT_ACTION_ICON_CLASS}
+        strokeWidth={COMPACT_ACTION_ICON_STROKE_WIDTH}
         aria-hidden="true"
       />
       {!compact && <span>{label}</span>}
@@ -183,7 +187,7 @@ function WebWavesListHeader({
     }
 
     return (
-      <div className="tw-mb-3.5 tw-mt-2 tw-flex tw-justify-center tw-px-2">
+      <div className="tw-mt-5 tw-flex tw-h-11 tw-shrink-0 tw-items-center tw-justify-center tw-px-2">
         <CreateWaveButton onClick={onCreateWave} compact />
       </div>
     );
@@ -194,7 +198,7 @@ function WebWavesListHeader({
       label="Waves"
       paddingClassName={`${headerPaddingClassName} tw-pb-2`}
       rightContent={
-        <div className="tw-flex tw-items-center tw-gap-x-1.5">
+        <div className="tw-flex tw-items-center tw-gap-x-2">
           {showProfileFeedShortcut && (
             <WebProfileFeedShortcut basePath={basePath} isCollapsed={false} />
           )}
@@ -234,6 +238,7 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
   isCollapsed = false,
   showProfileFeedShortcut = true,
   isDirectMessage = false,
+  phoneRows = false,
   sentinelRef,
 }) => {
   const locale = useBrowserLocale();
@@ -255,14 +260,15 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
     activeWaveId,
     activeParentWaveId
   );
-  const { topLevelWaves, getRows, toggleParent } = useSidebarWaveTree({
-    waves,
-    activeWaveId: activeWave.id,
-    activeParentWaveId: effectiveActiveParentWaveId,
-    loadingSubwaveParentIds: streamWaves.loadingSubwaveParentIds,
-    onParentExpand: streamWaves.loadSubwavesForParent,
-    showExpandedSubwaves: !isCollapsed,
-  });
+  const { topLevelWaves, getRows, expandParent, toggleParent } =
+    useSidebarWaveTree({
+      waves,
+      activeWaveId: activeWave.id,
+      activeParentWaveId: effectiveActiveParentWaveId,
+      loadingSubwaveParentIds: streamWaves.loadingSubwaveParentIds,
+      onParentExpand: streamWaves.loadSubwavesForParent,
+      showExpandedSubwaves: !isCollapsed,
+    });
   useLoadActiveSidebarParentSubwaves({
     activeParentWaveId: effectiveActiveParentWaveId,
     waves,
@@ -294,10 +300,13 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
   );
   const navigation = useSidebarWaveNavigation({
     waves: collectionWaves,
+    pinnedWaveOrder: streamWaves.pinnedWaveOrder,
     scrollContainerRef: scrollContainerRef ?? listContainerRef,
     enabled: !isDirectMessage && !isCollapsed,
     activeContainerId: effectiveActiveParentWaveId ?? activeWaveId,
   });
+  const isPinnedCollection =
+    navigation.collection === "pinned" && !isDirectMessage && !isCollapsed;
   const collectionLoading =
     isLoading ||
     (navigation.collection === "pinned" &&
@@ -306,9 +315,8 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
     () => getRows(announcementWaves),
     [announcementWaves, getRows]
   );
-  const activeContainerWaveId = isDirectMessage
-    ? null
-    : effectiveActiveParentWaveId;
+  const activeContainerWaveId =
+    isDirectMessage || isPinnedCollection ? null : effectiveActiveParentWaveId;
   const prioritizedAllWaves = useMemo(
     () =>
       prioritizeActiveWaveContainer(
@@ -353,16 +361,12 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
     isDirectMessage,
   });
   const sectionClassName = getSectionClassName(isCollapsed);
-  const rowHeight = getBaseRowHeight(isCollapsed);
+  const rowHeight = phoneRows
+    ? PHONE_MESSAGE_ROW_HEIGHT
+    : getBaseRowHeight(isCollapsed, isDirectMessage);
   const isMessageBasePath = basePath === "/messages";
   const getSidebarRowHeight = useCallback(
     (row: AnimatedSidebarWaveTreeRow) => {
-      if (row.rowType === "subwaves-toggle") {
-        return row.isExpanded
-          ? SUBWAVE_TOGGLE_ROW_HEIGHT
-          : COLLAPSED_SUBWAVE_TOGGLE_ROW_HEIGHT;
-      }
-
       if (row.depth === 1 && row.animationState === "exiting") {
         return COLLAPSING_SUBWAVE_ROW_HEIGHT;
       }
@@ -419,12 +423,14 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
         handleHover: handleHighlyRatedPreviewHover,
         hasTouchScreen: isTouchDevice,
         isDirectMessage: isMessageBasePath,
+        onOpen: expandParent,
         setActiveWave,
         waves: highlyRatedPreviewWaves,
       }),
     [
       activeParentWaveId,
       activeWaveId,
+      expandParent,
       getHighlyRatedPreviewHref,
       handleHighlyRatedPreviewHover,
       highlyRatedPreviewWaves,
@@ -435,14 +441,14 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
   );
 
   const virtual = useVirtualizedWaves<AnimatedSidebarWaveTreeRow>({
-    items: virtualizedRows,
+    items: isPinnedCollection ? [] : virtualizedRows,
     key: virtualizedKey,
     scrollContainerRef: scrollContainerRef ?? listContainerRef,
     listContainerRef,
     rowHeight: getSidebarRowHeight,
     overscan: 5,
   });
-  const revealStaticRows = useMemo(
+  const announcementRevealRows = useMemo(
     () => [animatedAnnouncementRows],
     [animatedAnnouncementRows]
   );
@@ -460,8 +466,9 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
     filterKey: isDirectMessage ? navigation.scrollKey : navigation.viewKey,
     scrollContainerRef: scrollContainerRef ?? listContainerRef,
     scrollToVirtualIndex: virtual.scrollToIndex,
-    staticRows: revealStaticRows,
-    virtualRows: virtualizedRows,
+    staticRows: announcementRevealRows,
+    virtualRows: isPinnedCollection ? [] : virtualizedRows,
+    fixedRows: isPinnedCollection ? virtualizedRows : [],
   });
 
   const renderWaveRow = (
@@ -472,21 +479,6 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
   ) => {
     const showConnectedSubwaves = parentsWithVisibleSubwaves.has(row.wave.id);
 
-    if (row.rowType === "subwaves-toggle") {
-      return (
-        <SidebarSubwavesToggle
-          isExpanded={row.isExpanded}
-          isLoading={row.isLoadingSubwaves}
-          knownSubwavesCount={row.knownSubwavesCount}
-          layoutVariant="web"
-          onClick={() => toggleParent(row.wave.id)}
-          parentWaveName={row.wave.name}
-          showConnector={showConnectedSubwaves}
-          unreadDropsCount={row.unreadSubwaveDropsCount}
-        />
-      );
-    }
-
     return (
       <WebBrainLeftSidebarWave
         scoreDetailsDisabled={navigation.searchOpen}
@@ -496,17 +488,37 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
         showPin={showPin && row.depth === 0}
         basePath={basePath}
         collapsed={isCollapsed}
+        phoneMessageRow={phoneRows}
         depth={row.depth}
         canExpand={row.canExpand && !isCollapsed}
         hasUnreadSubwaves={row.hasUnreadSubwaves && !row.isExpanded}
+        subwavesExpanded={row.isExpanded}
+        subwavesLoading={row.isLoadingSubwaves}
+        unreadSubwaveDropsCount={row.unreadSubwaveDropsCount}
         isLastSubwave={row.isLastSubwave}
         showSubwaveConnector={
           row.depth === 0 && showConnectedSubwaves && !isCollapsed
         }
+        onExpandSubwaves={row.canExpand ? expandParent : undefined}
         onPrefetchSubwaves={streamWaves.prefetchSubwavesForParent}
+        onToggleSubwaves={
+          row.canExpand && !isCollapsed ? toggleParent : undefined
+        }
       />
     );
   };
+
+  const pinnedList = usePinnedSidebarList(
+    isPinnedCollection,
+    navigation.scrollKey,
+    {
+      listRef: listContainerRef,
+      rows: virtualizedRows,
+      getRowHeight: getSidebarRowHeight,
+      renderRow: (row) =>
+        renderWaveRow(row, !hidePin, virtualizedParentsWithVisibleSubwaves),
+    }
+  );
 
   return (
     <>
@@ -591,20 +603,15 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
             <SidebarWaveSearchResults navigation={navigation} />
           ) : (
             <>
-              {virtualizedRows.length > 0 ? (
+              {pinnedList}
+              {!pinnedList && virtualizedRows.length > 0 && (
                 <section
                   ref={listContainerRef}
                   style={{
                     height: virtual.totalHeight,
                     position: "relative",
                   }}
-                  aria-label={
-                    navigation.collection === "pinned" &&
-                    !isDirectMessage &&
-                    !isCollapsed
-                      ? t(locale, "waves.sidebar.pinned")
-                      : virtualizedAriaLabel
-                  }
+                  aria-label={virtualizedAriaLabel}
                 >
                   {virtual.virtualItems.map((v: VirtualItem) => {
                     if (v.index === virtualizedRows.length) {
@@ -651,7 +658,8 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
                     );
                   })}
                 </section>
-              ) : (
+              )}
+              {!pinnedList && virtualizedRows.length === 0 && (
                 <div
                   ref={listContainerRef}
                   style={{ minHeight: EMPTY_WAVES_PLACEHOLDER_HEIGHT }}
@@ -670,22 +678,20 @@ const WebUnifiedWavesListWaves: React.FC<WebUnifiedWavesListWavesProps> = ({
 
       {!isTouchDevice && (
         <>
-          <ReactTooltip
+          <BodyPortalTooltip
             id="create-wave-tooltip"
             place="bottom"
             offset={8}
             opacity={1}
-            style={TOOLTIP_STYLE}
-            border={SIDEBAR_TOOLTIP_BORDER}
+            style={TOOLTIP_STYLES}
           />
           {shouldShowProfileFeedShortcut && (
-            <ReactTooltip
+            <BodyPortalTooltip
               id={PROFILE_FEED_TOOLTIP_ID}
               place={isCollapsed ? "right" : "bottom"}
               offset={8}
               opacity={1}
-              style={TOOLTIP_STYLE}
-              border={SIDEBAR_TOOLTIP_BORDER}
+              style={TOOLTIP_STYLES}
             />
           )}
         </>

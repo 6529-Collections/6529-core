@@ -1,8 +1,10 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { escapeRegExp } from "lodash";
 
 import { dismissNextDevTools } from "../localSandbox";
 import {
   e2eeExactMessages,
+  e2eeMessage,
   NO_BACKUP_WARNING,
   NO_BACKUP_WARNING_APP,
 } from "./e2eeCopy";
@@ -18,6 +20,15 @@ import {
  */
 
 export const ENCRYPTED_ROUTE = "/messages/encrypted";
+
+export async function openComposerActions(page: Page) {
+  const show = page.getByRole("button", {
+    name: "Show composer actions",
+    exact: true,
+  });
+  if (await show.isVisible()) await show.click();
+}
+
 const CONVERSATION_URL = /\/messages\/encrypted\/(0x[0-9a-f]{64})$/u;
 /** First visit compiles routes and loads the MLS WebAssembly module. */
 const FIRST_LOAD_TIMEOUT_MS = 120_000;
@@ -88,7 +99,7 @@ export async function enroll(
     timeout: E2EE_UI_TIMEOUT_MS,
   });
   await expect(
-    page.getByRole("link", { name: "Devices for encrypted messages" })
+    page.getByRole("link", { name: e2eeMessage("e2ee.devices.open") })
   ).toBeVisible();
   expect(session.signatureCount()).toBe(before + 1);
 }
@@ -110,7 +121,14 @@ export async function pickPerson(
   await scope
     .getByPlaceholder(options.searchLabel ?? "Search people", { exact: true })
     .fill(handle);
-  await scope.getByRole("button", { name: handle, exact: true }).click();
+  await scope
+    .getByRole("button", {
+      name: options.searchLabel
+        ? handle
+        : new RegExp(String.raw`^${escapeRegExp(handle)} Level\b`, "u"),
+      exact: Boolean(options.searchLabel),
+    })
+    .click();
   const row = selectedPerson(scope, handle, options.listLabel);
   await expect(row).toBeVisible();
   await expect(
@@ -146,19 +164,20 @@ export async function startChat(
 ): Promise<string> {
   const { page } = session;
   await gotoPath(page, `${ENCRYPTED_ROUTE}/new`);
-  await expect(
-    page.getByRole("heading", { name: "New encrypted chat" })
-  ).toBeVisible({ timeout: FIRST_LOAD_TIMEOUT_MS });
+  await expect(page.getByRole("heading", { name: "New message" })).toBeVisible({
+    timeout: FIRST_LOAD_TIMEOUT_MS,
+  });
   for (const handle of people) {
     await pickPerson(page, handle);
   }
-  if (options.kind === "group") {
-    await page.getByRole("radio", { name: /^Group/u }).check();
+  if (options.kind === "group" && people.length === 1) {
+    await page.getByText("More options", { exact: true }).click();
+    await page.getByRole("checkbox", { name: /Create a group/ }).check();
   }
   if (options.name) {
     await page.getByLabel("Group name (optional)").fill(options.name);
   }
-  await page.getByRole("button", { name: "Start encrypted chat" }).click();
+  await page.getByRole("button", { name: "Start chat" }).click();
   await expect(page).toHaveURL(CONVERSATION_URL, {
     timeout: E2EE_UI_TIMEOUT_MS,
   });

@@ -1,5 +1,10 @@
 import dotenv from "dotenv";
+import classicDesktop from "./config/classic-desktop.json";
 import { PRODUCTION_ASSET_PREFIX } from "./renderer/config/assetPrefix";
+import {
+  FIRST_PARTY_MEDIA_RESOLVER_HOSTS,
+  USER_CONTENT_CSP_SOURCES,
+} from "./renderer/lib/media/decentralized-media";
 import type { NextConfig } from "next";
 import {
   PHASE_DEVELOPMENT_SERVER,
@@ -335,6 +340,9 @@ function createSecurityHeaders(
   const configuredIpfsGatewaySource =
     getConfiguredIpfsGatewaySource(ipfsGatewayEndpoint);
   const mediaResolverSource = getMediaResolverSource(mediaResolverEndpoint);
+  const userContentSources = USER_CONTENT_CSP_SOURCES.filter(
+    (source) => source !== mediaResolverSource,
+  );
   const mediaSrc = joinSources([
     "'self'",
     "blob:",
@@ -343,7 +351,9 @@ function createSecurityHeaders(
     "https://6529-artwork-documentation-987989283142-us-east-1.s3.us-east-1.amazonaws.com",
     "https://*.cloudfront.net",
     "https://videos.files.wordpress.com",
+    "https://i2c.seadn.io",
     mediaResolverSource,
+    ...userContentSources,
     configuredIpfsGatewaySource,
     arweaveGatewaySources,
     ...IPFS_FALLBACK_MEDIA_SOURCES,
@@ -355,6 +365,7 @@ function createSecurityHeaders(
     "'self'",
     ...localGatewaySources,
     mediaResolverSource,
+    ...userContentSources,
     configuredIpfsGatewaySource,
     "https://media.generator.seize.io",
     "https://media.generator.6529.io",
@@ -427,11 +438,7 @@ interface PublicEnv {
   NEXT_PUBLIC_E2EE_DM_ENABLED?: string;
 }
 
-const CORE_SCHEMES = {
-  local: "localcore6529",
-  staging: "stagingcore6529",
-  production: "core6529",
-} as const;
+const CORE_SCHEMES = classicDesktop.schemes;
 
 type AppEnvironment = keyof typeof CORE_SCHEMES;
 
@@ -493,10 +500,13 @@ function sharedConfig(publicEnv: PublicEnv, assetPrefix: string): NextConfig {
         { protocol: "http", hostname: "seize.io" },
         { protocol: "https", hostname: "staging.6529.io" },
         { protocol: "http", hostname: "staging.6529.io" },
-        {
-          protocol: "https",
-          hostname: getMediaResolverHostname(publicEnv.MEDIA_RESOLVER_ENDPOINT),
-        },
+        ...Array.from(
+          new Set([
+            ...FIRST_PARTY_MEDIA_RESOLVER_HOSTS,
+            getMediaResolverHostname(publicEnv.MEDIA_RESOLVER_ENDPOINT),
+          ]),
+          (hostname) => ({ protocol: "https" as const, hostname }),
+        ),
         { protocol: "https", hostname: "arweave.net" },
         { protocol: "http", hostname: "arweave.net" },
         ...ARWEAVE_GATEWAY_REMOTE_PATTERN_HOSTNAMES.map((hostname) => ({
@@ -540,6 +550,17 @@ function sharedConfig(publicEnv: PublicEnv, assetPrefix: string): NextConfig {
     },
     redirects() {
       return Promise.resolve([
+        // The hosted site serves the installers and applies its download rules.
+        {
+          source: "/desktop/download/:path*",
+          destination: "https://6529.io/desktop/download/:path*",
+          permanent: false,
+        },
+        {
+          source: "/ai/download/:path*",
+          destination: "https://6529.io/ai/download/:path*",
+          permanent: false,
+        },
         {
           source: "/delegation/delegation-center",
           destination: "/safe-collecting",
@@ -570,6 +591,11 @@ function sharedConfig(publicEnv: PublicEnv, assetPrefix: string): NextConfig {
         {
           source: "/waves/:wave/competitions/:path*",
           destination: "/waves/:wave/decisions/:path*",
+          permanent: true,
+        },
+        {
+          source: "/network/prenodes",
+          destination: "/validator",
           permanent: true,
         },
       ]);

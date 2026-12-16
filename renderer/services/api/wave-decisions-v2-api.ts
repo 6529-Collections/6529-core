@@ -29,6 +29,7 @@ interface FetchWaveDecisionsV2Props {
   readonly params: Record<string, string>;
   readonly wave?: ApiWave | ApiWaveMin | undefined;
   readonly signal?: AbortSignal | undefined;
+  readonly cache?: RequestCache | undefined;
 }
 
 const getDecisionWinningContext = ({
@@ -88,7 +89,8 @@ const mapDecisionDropV2 = ({
     updated_at: drop.updated_at ?? null,
     title: drop.title ?? null,
     parts: [createBasePart(drop)],
-    parts_count: 1,
+    // The post's real part count: only its first part is loaded here.
+    parts_count: drop.parts_count,
     referenced_nfts: drop.referenced_nfts ?? [],
     mentioned_users: drop.mentioned_users ?? [],
     mentioned_groups: drop.mentioned_groups ?? [],
@@ -153,14 +155,23 @@ export async function fetchWaveDecisionsV2({
   params,
   wave,
   signal,
+  cache,
 }: FetchWaveDecisionsV2Props): Promise<ApiWaveDecisionsPage> {
   const data = await commonApiFetch<ApiWaveDecisionsPageV2>({
     endpoint: `v2/waves/${waveId}/decisions`,
     params,
     ...(signal ? { signal } : {}),
+    ...(cache ? { cache } : {}),
   });
-  const waveMin = getWaveMin(wave, waveId);
+  return mapWaveDecisionsV2(data, waveId, wave);
+}
 
+export function mapWaveDecisionsV2(
+  data: ApiWaveDecisionsPageV2,
+  waveId: string,
+  wave?: ApiWave | ApiWaveMin
+): ApiWaveDecisionsPage {
+  const waveMin = getWaveMin(wave, waveId);
   return {
     data: data.data.map((decision) =>
       mapDecisionPointV2({ decision, wave: waveMin })

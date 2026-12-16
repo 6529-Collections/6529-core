@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  getDropdownTriggerClasses,
+  DROPDOWN_CHEVRON_CLASSES,
+} from "@/components/utils/select/dropdown/dropdownTriggerStyles";
 import { BlockPickerTimeWindow } from "@/app/tools/block-finder/page.client";
 import { motion, useAnimate } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
@@ -36,9 +40,9 @@ export default function BlockPickerTimeWindowSelect({
   const toggleOpen = () => setIsOpen(!isOpen);
   useEffect(() => {
     if (isOpen) {
-      animateIcon(iconScope.current, { rotate: 0 });
+      animateIcon(iconScope.current, { rotate: 180 });
     } else {
-      animateIcon(iconScope.current, { rotate: -90 });
+      animateIcon(iconScope.current, { rotate: 0 });
     }
   });
   const listRef = useRef<HTMLDivElement>(null);
@@ -65,7 +69,7 @@ export default function BlockPickerTimeWindowSelect({
       <div className="tw-relative tw-mt-1.5">
         <button
           type="button"
-          className="tw-relative tw-flex tw-w-full tw-items-center tw-rounded-lg tw-border-0 tw-bg-iron-900 tw-px-3.5 tw-py-3 tw-text-base tw-font-light tw-text-iron-50 tw-caret-primary-400 tw-shadow-sm tw-ring-1 tw-ring-inset tw-ring-iron-700 tw-transition tw-duration-300 tw-ease-out placeholder:tw-text-iron-500 hover:tw-ring-iron-600 focus:tw-bg-iron-900 focus:tw-outline-none focus:tw-ring-1 focus:tw-ring-inset focus:tw-ring-primary-400 sm:tw-leading-6"
+          className={`${getDropdownTriggerClasses({ variant: "regular", metrics: { x: 14, y: 12, right: 36, text: "base", leading: "responsive" } })} tw-relative tw-flex tw-w-full tw-items-center tw-caret-primary-400`}
           aria-haspopup="listbox"
           aria-expanded={isOpen}
           aria-labelledby="listbox-label"
@@ -78,7 +82,7 @@ export default function BlockPickerTimeWindowSelect({
           <span className="tw-pointer-events-none tw-absolute tw-inset-y-0 tw-right-0 tw-flex tw-items-center tw-pr-3.5">
             <svg
               ref={iconScope}
-              className="tw-h-5 tw-w-5 tw-text-iron-400"
+              className={DROPDOWN_CHEVRON_CLASSES}
               viewBox="0 0 24 24"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"

@@ -1,3 +1,4 @@
+import { MarkdownParagraph } from "@/components/markdown/MessageMarkdown";
 import type {
   ClassAttributes,
   HTMLAttributes,
@@ -25,8 +26,8 @@ import {
   hasMentionedGroup,
   markGroupMentionTokens,
 } from "@/helpers/waves/drop-group-mentions";
+import { isAllowedMarkdownImageSource } from "./imageSource";
 import { isDirectImageUrl } from "./linkUtils";
-import { normalizeDropMarkdownContent } from "./normalizeContent";
 import { isPreviewableHrefSource } from "./sourcePositions";
 import {
   DropPartMarkdownImageGroup,
@@ -74,7 +75,6 @@ interface MarkdownContentRenderers {
       HTMLAttributes<HTMLParagraphElement> &
       ExtraProps
   ) => ReactNode;
-  readonly processContent: (content: string | null) => string | null;
 }
 
 type MarkdownImageElement = ReactElement<{
@@ -156,7 +156,7 @@ const getBareImageHref = (
   elementProps: MarkdownElementProps | null
 ): string | null => {
   const href = getSmartHref(elementProps);
-  if (!href || !isDirectImageUrl(href)) {
+  if (!href || !isDirectImageUrl(href) || !isAllowedMarkdownImageSource(href)) {
     return null;
   }
 
@@ -296,6 +296,19 @@ const containsOnlyNativeEmojis = (str: string): boolean => {
   return textWithoutEmojis.trim() === "";
 };
 
+function isEmojiOnlyContent(content: ReactNode | undefined): boolean {
+  const text = getTextFromChildren(content);
+  return (
+    text !== null &&
+    text.trim().length > 0 &&
+    text
+      .split(customEmojiRegex)
+      .every(
+        (part) => isCustomEmojiToken(part) || containsOnlyNativeEmojis(part)
+      )
+  );
+}
+
 const CustomEmojiImage = ({ alt, bigEmoji, src }: CustomEmojiImageProps) => (
   <img
     src={src}
@@ -344,7 +357,8 @@ export const createMarkdownContentRenderers = ({
   };
 
   const customPartRenderer = (
-    content: string
+    content: string,
+    enlargeEmojis: boolean
   ): Array<ReactNode> | ReactNode => {
     const splitter = getRandomObjectId();
 
@@ -398,13 +412,6 @@ export const createMarkdownContentRenderers = ({
       ),
     };
 
-    const areAllPartsEmojis = content
-      .split(customEmojiRegex)
-      .filter((part) => part.length > 0)
-      .every(
-        (part) => isCustomEmojiToken(part) || containsOnlyNativeEmojis(part)
-      );
-
     let currentContent = content;
 
     for (const token of Object.values(values)) {
@@ -451,12 +458,12 @@ export const createMarkdownContentRenderers = ({
           (segment, segmentIndex): ReactNode =>
             isCustomEmojiToken(segment) ? (
               <Fragment key={`emoji-${partIndex}-${segmentIndex}-${segment}`}>
-                {renderEmoji(segment, areAllPartsEmojis)}
+                {renderEmoji(segment, enlargeEmojis)}
               </Fragment>
             ) : (
               <span
                 key={`text-${partIndex}-${segmentIndex}`}
-                className={areAllPartsEmojis ? "emoji-text-node" : undefined}
+                className={enlargeEmojis ? "emoji-text-node" : undefined}
               >
                 {segment}
               </span>
@@ -465,15 +472,18 @@ export const createMarkdownContentRenderers = ({
       });
   };
 
-  const customRenderer = (content: ReactNode | undefined): ReactNode => {
+  const customRenderer = (
+    content: ReactNode | undefined,
+    enlargeEmojis = isEmojiOnlyContent(content)
+  ): ReactNode => {
     if (typeof content === "string") {
-      return customPartRenderer(content);
+      return customPartRenderer(content, enlargeEmojis);
     }
 
     if (isReactNodeArray(content)) {
       return content.map((child): ReactNode => {
         if (typeof child === "string") {
-          return customPartRenderer(child);
+          return customPartRenderer(child, enlargeEmojis);
         }
         return child;
       });
@@ -487,44 +497,25 @@ export const createMarkdownContentRenderers = ({
       HTMLAttributes<HTMLParagraphElement> &
       ExtraProps
   ) => {
+    const { children } = params;
+    const enlargeEmojis = isEmojiOnlyContent(children);
     const renderP = (
       paragraphParams: ClassAttributes<HTMLParagraphElement> &
         HTMLAttributes<HTMLParagraphElement> &
         ExtraProps,
       paragraphKey: string
     ) => {
-      const paragraphChildren = Children.toArray(paragraphParams.children);
-      const isBlankLineParagraph =
-        paragraphChildren.length > 0 &&
-        paragraphChildren.every(
-          (child) =>
-            typeof child === "string" &&
-            child.replaceAll("\u00a0", "").trim().length === 0
-        );
-
-      if (isBlankLineParagraph) {
-        return (
-          <p
-            key={paragraphKey}
-            aria-hidden="true"
-            className="word-break tw-my-1 tw-h-2 tw-leading-none"
-          >
-            {"\u00a0"}
-          </p>
-        );
-      }
-
       return (
-        <p
+        <MarkdownParagraph
           key={paragraphKey}
-          className={`word-break tw-mb-1.5 tw-mt-0 tw-whitespace-pre-wrap tw-break-words tw-font-normal tw-leading-6 tw-text-iron-200 tw-transition tw-duration-300 tw-ease-out last:tw-mb-0 ${textSizeClass}`}
+          textSizeClassName={textSizeClass}
+          renderText={(content) => customRenderer(content, enlargeEmojis)}
         >
-          {customRenderer(paragraphParams.children)}
-        </p>
+          {paragraphParams.children}
+        </MarkdownParagraph>
       );
     };
 
-    const { children } = params;
     const isBlockElement = (node: ReactNode): boolean =>
       isMarkdownImageElement(node) || isSmartLinkElement(node, isSmartLink);
     const flattened = Children.toArray(children).flatMap((node, index) =>
@@ -631,6 +622,5 @@ export const createMarkdownContentRenderers = ({
   return {
     customRenderer,
     renderParagraph,
-    processContent: normalizeDropMarkdownContent,
   };
 };

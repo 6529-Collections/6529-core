@@ -1,4 +1,5 @@
-import type { NftTDH } from "./NFTLeaderboard";
+import { buildCsv } from "@/helpers/csv-export.helpers";
+import type { ApiNftTdhCollector } from "@/generated/models/ApiNftTdhCollector";
 
 const CSV_HEADERS = [
   "rank",
@@ -12,7 +13,7 @@ const CSV_HEADERS = [
   "total_unweighted_tdh",
 ] as const;
 
-function getCollectorCsvName(collector: NftTDH) {
+function getCollectorCsvName(collector: ApiNftTdhCollector) {
   const nameCandidates: ReadonlyArray<string | null | undefined> = [
     collector.handle,
     collector.consolidation_display,
@@ -26,19 +27,8 @@ function getCollectorCsvName(collector: NftTDH) {
   return populatedName ?? "";
 }
 
-function escapeCsvValue(value: number | string | null | undefined) {
-  const rawValue = value === null || value === undefined ? "" : `${value}`;
-  const stringValue = /^[=+\-@\t]/.test(rawValue) ? `'${rawValue}` : rawValue;
-
-  if (!/[",\n\r]/.test(stringValue)) {
-    return stringValue;
-  }
-
-  return `"${stringValue.replaceAll('"', '""')}"`;
-}
-
 export function buildNftCollectorsCsv(
-  collectors: readonly NftTDH[],
+  collectors: readonly ApiNftTdhCollector[],
   isSearchFiltered: boolean
 ) {
   const rows = collectors.map((collector, index) => {
@@ -54,12 +44,10 @@ export function buildNftCollectorsCsv(
       collector.total_balance,
       collector.total_boosted_tdh,
       collector.total_tdh__raw,
-    ]
-      .map(escapeCsvValue)
-      .join(",");
+    ];
   });
 
-  return `${[CSV_HEADERS.join(","), ...rows].join("\n")}\n`;
+  return `${buildCsv([CSV_HEADERS, ...rows])}\n`;
 }
 
 export function downloadNftCollectorsCsv(nftId: number, csv: string) {

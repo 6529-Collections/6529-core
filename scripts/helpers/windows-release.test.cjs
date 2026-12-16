@@ -5,11 +5,13 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createRequire } = require("node:module");
+const { createPackage } = require("@electron/asar");
 const { assertWindowsUpdateArtifacts } = require("./windows-update-artifacts.cjs");
 const builderRequire = createRequire(require.resolve("electron-builder"));
 const { buildBlockMap } = builderRequire("app-builder-lib/out/targets/blockmap/blockmap");
 const { azureSignToolArgs, hasSigningSettings, signFile } = require("../windows-sign-hook.cjs");
-const { installerName, mergeLatest, RELEASES, saveRollbackCopy, signatureCheckEnv, signatureOf, zipName } = require("../windows-release.cjs");
+const { assertWindowsBuildCommit, installerName, mergeLatest, RELEASES, saveRollbackCopy, signatureCheckEnv, signatureOf, zipName } = require("../windows-release.cjs");
+const { expectedFiles } = require("../production-release.cjs");
 
 const SETTINGS = {
   AZURE_KEY_VAULT_URL: "https://vault.example",
@@ -71,6 +73,34 @@ test("artifact names follow the electron-builder configs", () => {
   assert.match(installerName(RELEASES.production, "arm64"), /^6529-DESKTOP-win-arm64-\d+\.\d+\.\d+\.exe$/);
   assert.deepEqual(RELEASES.staging.archs, ["x64"]);
   assert.deepEqual(RELEASES.production.archs, ["x64", "arm64"]);
+  assert.deepEqual(
+    expectedFiles("win", require("../../package.json").version).sort(),
+    RELEASES.production.archs.map((arch) => installerName(RELEASES.production, arch)).sort(),
+  );
+});
+
+test("Windows signing verifies the embedded build commit before signing an unsigned app", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "6529-unsigned-commit-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const commit = "a".repeat(40);
+  const otherCommit = "b".repeat(40);
+  const runtime = path.join(directory, "source", "main", "config");
+  fs.mkdirSync(runtime, { recursive: true });
+  const cases = [
+    { runtime: { BUILD_COMMIT: commit, VERSION: otherCommit } },
+    { runtime: { VERSION: commit } },
+    { runtime: { BUILD_COMMIT: otherCommit, VERSION: commit }, error: /but signing is running at/ },
+    { runtime: { VERSION: "0.4.0" }, error: /no verifiable build commit/ },
+  ];
+  for (const [index, fixture] of cases.entries()) {
+    const app = path.join(directory, String(index));
+    const resources = path.join(app, "resources");
+    fs.mkdirSync(resources, { recursive: true });
+    fs.writeFileSync(path.join(runtime, "__PUBLIC_RUNTIME.json"), JSON.stringify(fixture.runtime));
+    await createPackage(path.join(directory, "source"), path.join(resources, "app.asar"));
+    if (fixture.error) assert.throws(() => assertWindowsBuildCommit(app, commit), fixture.error);
+    else assert.doesNotThrow(() => assertWindowsBuildCommit(app, commit));
+  }
 });
 
 test("merging fails when a per-architecture latest.yml lacks its installer", () => {

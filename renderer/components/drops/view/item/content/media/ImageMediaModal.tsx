@@ -11,7 +11,10 @@ import Button from "@/components/utils/button/Button";
 import { DEFAULT_LOCALE } from "@/i18n/locales";
 import { t } from "@/i18n/messages";
 import { ImageScale } from "@/helpers/image.helpers";
-import { isGifImageUrl } from "@/helpers/gif-preview.helpers";
+import {
+  isGifImageUrl,
+  isUploadedDropGif,
+} from "@/helpers/gif-preview.helpers";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import React, { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -190,6 +193,7 @@ export function ImageMediaModal({
   onOpen,
   openLabel,
   onDownload,
+  onShare,
   isDownloading,
   onFullscreen,
   fullscreenTargetAvailable = true,
@@ -205,6 +209,7 @@ export function ImageMediaModal({
   readonly onOpen?: (() => void) | undefined;
   readonly openLabel?: string | undefined;
   readonly onDownload: () => void;
+  readonly onShare?: (() => void) | undefined;
   readonly isDownloading: boolean;
   readonly onFullscreen: () => void;
   readonly fullscreenTargetAvailable?: boolean | undefined;
@@ -231,6 +236,11 @@ export function ImageMediaModal({
   const originalRequested = quality.requested;
   const playingOriginal = quality.showingOriginal;
   const isGif = isGifImageUrl(src);
+  const requestGifOriginal =
+    onAnimatedPreviewUnavailable ??
+    (!originalQuality && isUploadedDropGif(src)
+      ? quality.requestAutomatically
+      : undefined);
   const loadingOriginalLabel = t(
     DEFAULT_LOCALE,
     isGif ? "drop.media.loadingOriginalGif" : "drop.media.loadingOriginalImage"
@@ -307,6 +317,7 @@ export function ImageMediaModal({
     <FocusTrap
       focusTrapOptions={{
         escapeDeactivates: false,
+        preventScroll: true,
         initialFocus: () => dialogRef.current ?? document.body,
         fallbackFocus: () => dialogRef.current ?? document.body,
       }}
@@ -408,9 +419,8 @@ export function ImageMediaModal({
                             originalSrc={src}
                             imageScale={ImageScale.AUTOx1080}
                             preferHighQuality={preferHighQualityPreview}
-                            onAnimatedPreviewUnavailable={
-                              onAnimatedPreviewUnavailable
-                            }
+                            allowOriginalGif={false}
+                            onAnimatedPreviewUnavailable={requestGifOriginal}
                             alt={t(DEFAULT_LOCALE, "drop.media.previewAlt")}
                             fill
                             sizes="95vw"
@@ -437,7 +447,7 @@ export function ImageMediaModal({
             />
           </output>
         )}
-        {!playingOriginal && previewUnavailable && (
+        {!playingOriginal && !quality.loading && previewUnavailable && (
           <div className="tw-fixed tw-bottom-20 tw-left-1/2 tw-z-[1102] -tw-translate-x-1/2">
             <Button
               type="button"
@@ -463,7 +473,7 @@ export function ImageMediaModal({
                 event.stopPropagation();
                 goToPrevious();
               }}
-              className="tw-fixed tw-left-3 tw-top-1/2 tw-z-[1101] tw-inline-flex tw-size-10 -tw-translate-y-1/2 tw-items-center tw-justify-center tw-rounded-xl tw-border-0 tw-bg-iron-900/95 tw-text-iron-100 tw-shadow-lg tw-shadow-black/30 tw-ring-1 tw-ring-inset tw-ring-iron-700/70 tw-backdrop-blur tw-transition tw-duration-200 disabled:tw-cursor-default disabled:tw-opacity-40 desktop-hover:hover:tw-bg-iron-700 sm:tw-left-4 sm:tw-size-12"
+              className="tw-fixed tw-left-3 tw-top-1/2 tw-z-[1101] tw-inline-flex tw-size-10 -tw-translate-y-1/2 tw-items-center tw-justify-center tw-rounded-full tw-border-0 tw-bg-iron-900/95 tw-text-iron-100 tw-shadow-lg tw-shadow-black/30 tw-ring-1 tw-ring-inset tw-ring-iron-700/70 tw-backdrop-blur tw-transition tw-duration-200 disabled:tw-cursor-default disabled:tw-opacity-40 desktop-hover:hover:tw-bg-iron-700 sm:tw-left-4 sm:tw-size-12"
             >
               <ChevronLeftIcon className="tw-size-6" aria-hidden="true" />
             </button>
@@ -476,7 +486,7 @@ export function ImageMediaModal({
                 event.stopPropagation();
                 goToNext();
               }}
-              className="tw-fixed tw-right-3 tw-top-1/2 tw-z-[1101] tw-inline-flex tw-size-10 -tw-translate-y-1/2 tw-items-center tw-justify-center tw-rounded-xl tw-border-0 tw-bg-iron-900/95 tw-text-iron-100 tw-shadow-lg tw-shadow-black/30 tw-ring-1 tw-ring-inset tw-ring-iron-700/70 tw-backdrop-blur tw-transition tw-duration-200 disabled:tw-cursor-default disabled:tw-opacity-40 desktop-hover:hover:tw-bg-iron-700 sm:tw-right-4 sm:tw-size-12"
+              className="tw-fixed tw-right-3 tw-top-1/2 tw-z-[1101] tw-inline-flex tw-size-10 -tw-translate-y-1/2 tw-items-center tw-justify-center tw-rounded-full tw-border-0 tw-bg-iron-900/95 tw-text-iron-100 tw-shadow-lg tw-shadow-black/30 tw-ring-1 tw-ring-inset tw-ring-iron-700/70 tw-backdrop-blur tw-transition tw-duration-200 disabled:tw-cursor-default disabled:tw-opacity-40 desktop-hover:hover:tw-bg-iron-700 sm:tw-right-4 sm:tw-size-12"
             >
               <ChevronRightIcon className="tw-size-6" aria-hidden="true" />
             </button>
@@ -495,6 +505,7 @@ export function ImageMediaModal({
           onOpen={onOpen}
           openLabel={openLabel}
           onDownload={onDownload}
+          onShare={onShare}
           isDownloading={isDownloading}
           onFullscreen={handleFullscreen}
           fullscreenTargetAvailable={

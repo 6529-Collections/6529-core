@@ -12,6 +12,10 @@ import type { ExtendedDrop } from "@/helpers/waves/drop.helpers";
 import { useIntersectionObserver } from "@/hooks/useIntersectionObserver";
 import useLocalPreference from "@/hooks/useLocalPreference";
 import { useWavePollDrops } from "@/hooks/useWavePollDrops";
+import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { useWaveMovedToChain } from "@/hooks/useWavesMovePhase";
+import { t } from "@/i18n/messages";
+import useIsMobileLayoutViewport from "@/hooks/useIsMobileLayoutViewport";
 import type {
   WavePollsSort as WavePollsApiSort,
   WavePollsState,
@@ -19,6 +23,11 @@ import type {
 import { useApprovalWaveStatus } from "@/hooks/waves/useApprovalWaveStatus";
 import { useLayout } from "./layout/LayoutContext";
 import Button from "@/components/utils/button/Button";
+import {
+  CONNECTED_TAB_LIST_CLASSES,
+  getConnectedTabButtonClasses,
+} from "@/components/utils/select/tabs/connectedTabStyles";
+import { getDropdownMenuMetrics } from "@/components/utils/select/dropdown/dropdownTriggerStyles";
 
 interface MyStreamWavePollsProps {
   readonly wave: ApiWave;
@@ -121,17 +130,6 @@ const getStateFilterItem = (
 const getSortItem = (value: WavePollsSortOption): WavePollsSortItem =>
   SORT_ITEMS.find((item) => item.value === value) ?? DEFAULT_SORT_ITEM;
 
-const getStateFilterClassName = (active: boolean): string => {
-  const baseClass =
-    "tw-flex tw-items-center tw-justify-center tw-whitespace-nowrap tw-rounded-lg tw-border-0 tw-px-3 tw-py-1.5 tw-text-xs tw-font-medium tw-leading-5 tw-transition-all tw-duration-300 tw-ease-out";
-
-  if (active) {
-    return `${baseClass} tw-bg-iron-800 tw-text-iron-100`;
-  }
-
-  return `${baseClass} tw-bg-iron-950 tw-text-iron-500 desktop-hover:hover:tw-bg-iron-900 desktop-hover:hover:tw-text-iron-100`;
-};
-
 const noop = () => {};
 
 const MyStreamWavePolls: React.FC<MyStreamWavePollsProps> = ({
@@ -139,6 +137,9 @@ const MyStreamWavePolls: React.FC<MyStreamWavePollsProps> = ({
   onDropClick,
 }) => {
   const { leaderboardViewStyle } = useLayout();
+  const isPhone = useIsMobileLayoutViewport();
+  const locale = useBrowserLocale();
+  const movedToChain = useWaveMovedToChain(wave);
   const [stateFilter, setStateFilter] =
     useLocalPreference<WavePollsStateFilter>(
       `wavePollState_${wave.id}`,
@@ -244,7 +245,7 @@ const MyStreamWavePolls: React.FC<MyStreamWavePollsProps> = ({
         <div
           role="tablist"
           aria-label="Poll state"
-          className="tw-flex tw-items-center tw-gap-x-1 tw-rounded-lg tw-bg-iron-950 tw-p-1 tw-ring-1 tw-ring-inset tw-ring-iron-800"
+          className={`tw-inline-flex tw-w-fit tw-flex-none tw-items-center [&_[role=tab]]:tw-text-meta ${CONNECTED_TAB_LIST_CLASSES}`}
         >
           {STATE_FILTER_ITEMS.map((item) => (
             <button
@@ -254,7 +255,10 @@ const MyStreamWavePolls: React.FC<MyStreamWavePollsProps> = ({
               aria-label={item.label}
               aria-selected={stateFilter === item.value}
               tabIndex={stateFilter === item.value ? 0 : -1}
-              className={getStateFilterClassName(stateFilter === item.value)}
+              className={getConnectedTabButtonClasses({
+                isActive: stateFilter === item.value,
+                size: isPhone ? "sm" : "md",
+              })}
               onClick={() => setStateFilter(item.value)}
             >
               {item.label}
@@ -267,12 +271,25 @@ const MyStreamWavePolls: React.FC<MyStreamWavePollsProps> = ({
             activeItem={sort}
             filterLabel="Sort"
             setSelected={setSort}
-            size="sm"
+            variant={isPhone ? "compact" : "regular"}
+            size={isPhone ? undefined : "sm"}
+            metrics={{
+              ...getDropdownMenuMetrics(
+                isPhone ? "compact" : "regular",
+                isPhone ? undefined : "sm"
+              ),
+              text: "meta",
+            }}
             showFilterLabel={true}
           />
         </div>
       </div>
 
+      {movedToChain && (
+        <p className="tw-m-0 tw-text-sm tw-text-iron-400">
+          {t(locale, "wavesMove.chainPolls")}
+        </p>
+      )}
       {content}
     </div>
   );

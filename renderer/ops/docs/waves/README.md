@@ -18,15 +18,16 @@ Use this area for wave and direct-message tasks:
 - Decisions: `/waves/{waveId}/decisions`
 - Messages list: `/messages`
 - Direct-message thread: `/messages/{waveId}`
-- App create routes: `/waves/create` and `/messages/create`
+- Create routes: `/waves/create` in the app and `/messages/new` for the unified
+  composer.
 
 ## Query Coverage
 
 - Web wave-create mode (`create=wave`) uses the current stream route
   (for example `/waves`, `/waves/{waveId}`, `/messages`, or
   `/messages/{waveId}`).
-- Web direct-message mode (`create=dm`) is supported on `/messages` and
-  `/messages/{waveId}`.
+- Builds without encrypted chats support web direct-message mode (`create=dm`)
+  on `/messages` and `/messages/{waveId}`.
 - `drop={dropId}` opens a single-drop overlay in the current thread context.
 - If a URL contains both `drop` and `serialNo`, drop-open behavior is handled
   first.
@@ -47,8 +48,9 @@ Use this area for wave and direct-message tasks:
   `/waves?view=profile-feed`; use `Waves` at the top of the feed to return.
 - Opening a feed post enters its Wave conversation. Browser Back returns to the
   feed, while the Wave navigation control returns to the main Wave list.
-- In the native app, the same feed icon opens the feed; there
-  is no separate Profile Waves Feed card.
+- In the native app, select `More` then `Profile Waves Feed` in the header
+  to open the feed. It uses the same feed icon as mobile web; there is no separate
+  Profile Waves Feed card.
 
 ## Access and Availability
 
@@ -74,7 +76,7 @@ Use this area for wave and direct-message tasks:
 - Legacy wave links: `/waves?wave={waveId}` redirect to `/waves/{waveId}` and
   keep other query values.
 - Legacy profile alias: `/{user}/waves` redirects to `/{user}`.
-- Route-shell behavior (header/back) for `/waves/create` and `/messages/create`
+- Route-shell behavior (header/back) for `/waves/create` and `/messages/new`
   is owned by Navigation docs.
 - Wave and direct-message creation form behavior is owned by Waves Create docs.
 
@@ -109,6 +111,9 @@ Use this area for wave and direct-message tasks:
   preview/submit states, and single-drop additional-info rendering.
 - [Outcome Lists](feature-outcome-lists.md): the Settings Outcomes block plus ranked-drop
   reward summaries in leaderboard and winners surfaces.
+- [Waves Move to the 6529 Network](feature-waves-move-to-6529-network.md): the
+  notice before the freeze and the votes, entries and wave settings that pause
+  from it.
 
 ## Flows
 

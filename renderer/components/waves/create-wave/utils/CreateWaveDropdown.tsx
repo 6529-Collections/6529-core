@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  DROPDOWN_CHEVRON_CLASSES,
+  getDropdownTriggerClasses,
+  DROPDOWN_CHECKMARK_CLASSES,
+  getDropdownOptionStateClasses,
+} from "@/components/utils/select/dropdown/dropdownTriggerStyles";
+
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faCheck, faChevronDown } from "@fortawesome/free-solid-svg-icons";
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -185,19 +192,14 @@ export default function CreateWaveDropdown<TValue extends string>({
   // A disabled form must not reopen a previously open picker when it unlocks.
   if (disabled && isOpen) setIsOpen(false);
 
-  const stateClasses = hasError
-    ? "tw-ring-error focus:tw-ring-error"
-    : "tw-ring-white/10 desktop-hover:hover:tw-ring-white/15 desktop-hover:hover:focus:tw-ring-primary-400 focus:tw-ring-primary-400";
   const valueClasses = accentValue
-    ? "tw-text-primary-400 focus:tw-text-white"
-    : "tw-text-iron-300";
-  const roundingClasses =
-    rounding === "right" ? "tw-rounded-r-lg" : "tw-rounded-lg";
+    ? "tw-text-primary-400 group-focus:tw-text-white"
+    : undefined;
   const placementClasses =
     menuPlacement === "top" ? "tw-bottom-full tw-mb-1" : "tw-top-full tw-mt-1";
   const menuClasses = useMobileSheet
-    ? ""
-    : `tw-absolute tw-z-20 tw-rounded-lg tw-border tw-border-solid tw-border-white/10 tw-shadow-lg ${placementClasses}`;
+    ? "tw-bg-transparent"
+    : `tw-absolute tw-z-20 tw-rounded-lg tw-border tw-border-solid tw-border-white/10 tw-bg-iron-900 tw-shadow-lg ${placementClasses}`;
 
   const optionList = (
     <ul
@@ -206,7 +208,7 @@ export default function CreateWaveDropdown<TValue extends string>({
       role="listbox"
       aria-label={ariaLabel}
       data-placement={useMobileSheet ? undefined : menuPlacement}
-      className={`tw-m-0 tw-w-full tw-list-none tw-bg-iron-950 tw-p-2 ${menuClasses}`}
+      className={`tw-m-0 tw-w-full tw-list-none tw-p-2 ${menuClasses}`}
     >
       {options.map((option, index) => (
         <li key={option.value} role="none">
@@ -220,13 +222,13 @@ export default function CreateWaveDropdown<TValue extends string>({
             disabled={disabled}
             onClick={() => selectOption(option)}
             onKeyDown={(event) => onOptionKeyDown(event, index)}
-            className="tw-relative tw-flex tw-min-h-11 tw-w-full tw-cursor-pointer tw-select-none tw-items-center tw-justify-between tw-rounded-lg tw-border-0 tw-bg-transparent tw-px-3 tw-py-2.5 tw-text-left tw-text-sm tw-font-medium tw-text-white tw-transition tw-duration-300 tw-ease-out focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400 desktop-hover:hover:tw-bg-white/[0.06] motion-reduce:tw-transition-none"
+            className={`tw-relative tw-flex tw-min-h-11 tw-w-full tw-cursor-pointer tw-select-none tw-items-center tw-justify-between tw-rounded-lg tw-border-0 tw-px-3 tw-py-2.5 tw-text-left tw-text-sm tw-font-medium tw-transition-colors tw-duration-150 tw-ease-out focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400 motion-reduce:tw-transition-none ${getDropdownOptionStateClasses(option.value === value)}`}
           >
             <span>{option.label}</span>
             {option.value === value && (
               <FontAwesomeIcon
                 icon={faCheck}
-                className="tw-ml-2 tw-size-4 tw-flex-shrink-0 tw-text-primary-300"
+                className={`tw-ml-2 tw-size-4 tw-flex-shrink-0 ${DROPDOWN_CHECKMARK_CLASSES}`}
                 aria-hidden="true"
               />
             )}
@@ -269,13 +271,13 @@ export default function CreateWaveDropdown<TValue extends string>({
         data-testid={dataTestId}
         onClick={() => setIsOpen((current) => !current)}
         onKeyDown={onTriggerKeyDown}
-        className={`${stateClasses} ${valueClasses} ${roundingClasses} tw-flex tw-h-11 tw-w-full tw-items-center tw-justify-between tw-border-0 tw-bg-iron-950 tw-px-3 tw-text-base tw-font-medium tw-shadow-inner tw-ring-1 tw-ring-inset tw-transition tw-duration-300 tw-ease-out focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-inset disabled:tw-cursor-not-allowed disabled:tw-opacity-50 motion-reduce:tw-transition-none sm:tw-text-sm`}
+        className={`${getDropdownTriggerClasses({ variant: "regular", metrics: { height: 44, x: 12, text: "responsive" }, invalid: hasError, rounding })} tw-group tw-flex tw-w-full tw-items-center tw-justify-between`}
       >
-        <span>{selectedOption?.label}</span>
+        <span className={valueClasses}>{selectedOption?.label}</span>
         <FontAwesomeIcon
           icon={faChevronDown}
           aria-hidden="true"
-          className={`tw-ml-2 tw-size-4 tw-flex-shrink-0 tw-text-primary-400 tw-transition-transform tw-duration-300 motion-reduce:tw-transition-none ${
+          className={`${DROPDOWN_CHEVRON_CLASSES} tw-ml-2 tw-transition-transform tw-duration-150 motion-reduce:tw-transition-none ${
             isOpen ? "tw-rotate-180" : ""
           }`}
         />

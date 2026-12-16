@@ -2,12 +2,33 @@ import type { HeaderWaveDropAction } from "@/contexts/HeaderContext";
 import { formatNumberWithCommas } from "@/helpers/Helpers";
 import { MEMES_NOMINEE_REQUIRED_REP } from "@/helpers/waves/memes-nomination";
 import { SubmissionStatus } from "@/hooks/useWave";
+import { DEFAULT_LOCALE } from "@/i18n/locales";
+import { t } from "@/i18n/messages";
 import type { getWaveDropEligibility } from "@/components/waves/leaderboard/dropEligibility";
 import {
   LOCAL_DISPLAY_TIME_ZONE,
   withDisplayTimeZone,
   type DisplayTimeZone,
 } from "@/lib/display-time-zone/displayTimeZone";
+
+const SUBMIT_TO_THE_MEMES = "Submit Work to The Memes";
+export const MEMES_SUBMISSION_COMPACT_LABEL = "Submit";
+const HOUR_MS = 60 * 60 * 1000;
+
+export function getMemesSubmissionUrgency(endTime: number | null) {
+  const remaining = endTime === null ? 0 : endTime - Date.now();
+  if (remaining <= 0) return null;
+  if (remaining < HOUR_MS) return "under-hour";
+  if (remaining < 6 * HOUR_MS) return "under-six-hours";
+  if (remaining < 24 * HOUR_MS) return "under-day";
+  return null;
+}
+
+export const MEMES_SUBMISSION_CLOCK_CLASSES = {
+  "under-hour": "tw-text-rose-700 motion-safe:tw-animate-pulse",
+  "under-six-hours": "tw-text-amber-700 motion-safe:tw-animate-pulse",
+  "under-day": "tw-text-amber-700",
+};
 
 // The fields `Date#toLocaleString()` prints by default, spelled out so the
 // display time zone can be added without changing the device-zone output.
@@ -33,6 +54,19 @@ export const formatSubmissionWindowTime = (
     undefined,
     withDisplayTimeZone(zone, SUBMISSION_WINDOW_TIME_FORMAT)
   );
+
+export function getMemesSubmissionDeadlineMessage(
+  urgency: NonNullable<ReturnType<typeof getMemesSubmissionUrgency>>,
+  endTime: number,
+  zone: DisplayTimeZone
+): string {
+  const end = formatSubmissionWindowTime(endTime, zone);
+  if (urgency === "under-hour")
+    return `URGENT: Submissions closing in less than an hour! Ends at ${end}`;
+  if (urgency === "under-six-hours")
+    return `Submissions closing in a few hours! Ends at ${end}`;
+  return `Submissions closing soon! Ends on ${end}`;
+}
 
 export const getChatSubmitDropRestrictionMessage = ({
   dropEligibility,
@@ -69,6 +103,8 @@ interface MemesHeaderParticipationState {
   readonly maxSubmissions: number | null;
   readonly startTime: number;
   readonly status: SubmissionStatus;
+  /** Entries are paused for the move to the 6529 Network. */
+  readonly isPausedForMove?: boolean | undefined;
 }
 
 const getMemesSubmissionPeriodHeaderDropActionState = (
@@ -122,10 +158,26 @@ export const getMemesHeaderDropActionState = ({
   /** The zone for submission window times; defaults to the device zone. */
   readonly zone?: DisplayTimeZone | undefined;
 }): MemesHeaderDropActionState => {
+  // Entries move to the 6529 Network. A closed or unopened window still says
+  // so; otherwise the pause is the reason, ahead of the approval lock it sets.
+  if (participationState.isPausedForMove) {
+    return (
+      getMemesSubmissionPeriodHeaderDropActionState(
+        participationState,
+        zone
+      ) ?? {
+        canOpen: false,
+        label: SUBMIT_TO_THE_MEMES,
+        compactLabel: "Submit",
+        restrictionMessage: t(DEFAULT_LOCALE, "wavesMove.paused"),
+      }
+    );
+  }
+
   if (isApprovalVotingControlsLocked) {
     return {
       canOpen: false,
-      label: "Submit Work to The Memes",
+      label: SUBMIT_TO_THE_MEMES,
       compactLabel: "Submit",
       restrictionMessage: "Approval controls are locked",
     };
@@ -165,7 +217,7 @@ export const getMemesHeaderDropActionState = ({
   if (!participationState.canSubmitNow) {
     return {
       canOpen: false,
-      label: "Submit Work to The Memes",
+      label: SUBMIT_TO_THE_MEMES,
       compactLabel: "Submit",
       restrictionMessage: "You cannot submit at this time",
     };
@@ -173,8 +225,8 @@ export const getMemesHeaderDropActionState = ({
 
   return {
     canOpen: true,
-    label: "Submit Work to The Memes",
-    compactLabel: "Submit",
+    label: SUBMIT_TO_THE_MEMES,
+    compactLabel: MEMES_SUBMISSION_COMPACT_LABEL,
     restrictionMessage: null,
   };
 };

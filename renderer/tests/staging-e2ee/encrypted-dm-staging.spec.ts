@@ -2,14 +2,37 @@ import {
   dropEncryptedAttachment,
   checkEncryptedImageActions,
 } from "../support/e2ee/attachmentMedia";
+import {
+  gifFixtureBytes,
+  GIPHY_FIXTURE_URL,
+  installGiphyFixture,
+  selectFixtureGif,
+} from "../support/e2ee/giphyFixture";
 import { measureStagingCatchUp } from "../support/staging-e2ee/catch-up";
 import { performance } from "node:perf_hooks";
 import {
   seedProcessedHistory,
   browserPerformanceSnapshot,
 } from "../support/staging-e2ee/performance";
-import type { Browser, TestInfo } from "@playwright/test";
+import type { Browser, Route, TestInfo } from "@playwright/test";
+import { createChatWave } from "../support/staging-e2ee/chat-wave";
+import {
+  MARKDOWN_PARITY_CASES,
+  markdownBody,
+  markdownSnapshot,
+  revealNewestMessage,
+  CONVERSATION_PREVIEW_MARKDOWN,
+  checkConversationPreviews,
+} from "../support/markdownParity";
 
+import { checkEncryptedPoll } from "../support/e2ee/polls";
+import { e2eeMessage } from "../support/e2ee/e2eeCopy";
+import {
+  dragPinnedChat,
+  encryptedInbox,
+  expectPinBeforeTimestamp,
+  pinEncryptedChat,
+} from "../support/e2ee/pinLayout";
 import { expect, test } from "../testHelpers";
 import {
   plaintextEncodings,
@@ -88,6 +111,7 @@ interface World {
   /** Created on demand: user C, B's second device. */
   readonly extra: StagingE2eeSession[];
   dm: string | null;
+  group: string | null;
 }
 
 let world: World | null = null;
@@ -167,6 +191,42 @@ async function ensureDm(current: World): Promise<string> {
   return dm;
 }
 
+async function checkOrderSync(
+  current: World,
+  second: StagingE2eeSession,
+  groupName: string
+) {
+  const { a, b } = current;
+  await Promise.all([
+    gotoStaging(b.page, ENCRYPTED_ROUTE),
+    gotoStaging(second.page, ENCRYPTED_ROUTE),
+  ]);
+  const inbox = encryptedInbox(b.page);
+  const sibling = encryptedInbox(second.page);
+  const titles = [a.user.handle, groupName];
+  for (const title of titles) {
+    await pinEncryptedChat(inbox, title);
+    await expect(
+      sibling.getByRole("button", { name: `Pin ${title} to top`, exact: true })
+    ).toHaveAttribute("aria-pressed", "true", { timeout: SYNC_TIMEOUT_MS });
+  }
+
+  const links = inbox.getByRole("link");
+  const otherLinks = sibling.getByRole("link");
+  await expect(otherLinks.first()).toContainText(a.user.handle);
+  await dragPinnedChat(
+    b.page,
+    links.filter({ hasText: groupName }),
+    links.filter({ hasText: a.user.handle })
+  );
+  await expect(links.first()).toContainText(groupName);
+  await expect(otherLinks.first()).toContainText(groupName, {
+    timeout: SYNC_TIMEOUT_MS,
+  });
+  await expect(otherLinks.nth(1)).toContainText(a.user.handle);
+  await expect(b.page).toHaveURL((url) => url.pathname === ENCRYPTED_ROUTE);
+}
+
 /** One more enrolled device (a new user, or another device of a user). */
 async function addSession(
   browser: Browser,
@@ -222,7 +282,7 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
         "B",
         { signedPostsFirst: true }
       );
-      world = { runId, a, b, extra: [], dm: null };
+      world = { runId, a, b, extra: [], dm: null, group: null };
     } catch (error) {
       await a.close();
       throw error;
@@ -328,6 +388,36 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
     await expectNothingUndecryptable(a);
     await expectNothingUndecryptable(b);
 
+    await gotoStaging(b.page, ENCRYPTED_ROUTE);
+    const lists = b.page.getByRole("list", {
+      name: e2eeMessage("e2ee.list.label"),
+    });
+    await expect(lists).toHaveCount(2, { timeout: UI_TIMEOUT_MS });
+    const sidebar = lists.first();
+    const pinButton = {
+      name: e2eeMessage("e2ee.list.pinChat", { title: a.user.handle }),
+      exact: true,
+    };
+    const withPin = { has: b.page.getByRole("button", pinButton) };
+    const sidebarRow = sidebar.getByRole("listitem").filter(withPin);
+    const inboxRow = lists.last().getByRole("listitem").filter(withPin);
+    const sidebarPin = sidebarRow.getByRole("button", pinButton);
+    const inboxPin = inboxRow.getByRole("button", pinButton);
+    const sidebarChat = sidebarRow.getByRole("link", { name: a.user.handle });
+    await expect(sidebarChat).toHaveAttribute(
+      "href",
+      `${ENCRYPTED_ROUTE}/${dm}`
+    );
+    await sidebarChat.hover();
+    await sidebarPin.click();
+    await expect(inboxPin).toHaveAttribute("aria-pressed", "true");
+    await expectPinBeforeTimestamp(sidebarRow);
+    await expectPinBeforeTimestamp(inboxRow);
+    await expect(b.page).toHaveURL((url) => url.pathname === ENCRYPTED_ROUTE);
+    await inboxPin.click();
+    await expect(sidebarPin).toHaveAttribute("aria-pressed", "false");
+    await expect(b.page).toHaveURL((url) => url.pathname === ENCRYPTED_ROUTE);
+
     expect(
       a.evidence.requestsMatching(
         "POST",
@@ -336,6 +426,279 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
       "A's sends were not observed, so the plaintext check would be vacuous"
     ).toBeGreaterThan(0);
     expectPrivateAndClean([a, b], needles({ hello, reply }));
+  });
+
+  test("both participants can create and vote in encrypted DM polls", async () => {
+    const current = requireWorld();
+    const { a, b, runId } = current;
+    const dm = await ensureDm(current);
+    await openChat(a, dm);
+    await openChat(b, dm);
+
+    const singlePoll = qaMessage(runId, "Which drink do you prefer?");
+    const multiPoll = qaMessage(runId, "Which drinks work for you?");
+    await checkEncryptedPoll(a.page, b.page, b.user.handle, singlePoll, false);
+    await checkEncryptedPoll(b.page, a.page, a.user.handle, multiPoll, true);
+    await expectNothingUndecryptable(a);
+    await expectNothingUndecryptable(b);
+    expectPrivateAndClean([a, b], needles({ singlePoll, multiPoll }));
+  });
+
+  test("formats conversation-list Markdown previews on desktop and mobile", async ({}, testInfo) => {
+    const { a } = requireWorld();
+    await openChat(a, await ensureDm(requireWorld()));
+    await composer(a.page).fill(CONVERSATION_PREVIEW_MARKDOWN);
+    await a.page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(messageRow(a.page, "console.log('hi gelato3');")).toBeVisible({
+      timeout: SYNC_TIMEOUT_MS,
+    });
+    await checkConversationPreviews(a.page, testInfo);
+    await a.page.setViewportSize({ width: 1440, height: 1000 });
+  });
+
+  test("ordinary and encrypted chats render identical Markdown without fetching encrypted URLs", async ({
+    browser,
+  }, testInfo) => {
+    const { a, b, runId } = requireWorld();
+    const dm = await ensureDm(requireWorld());
+    await openChat(a, dm);
+    await openChat(b, dm);
+    const leakedRequests: string[] = [];
+    const canary = `markdown-private-${runId}`;
+    for (const session of [a, b]) {
+      session.context.on("request", (request) => {
+        if (request.url().includes(canary)) leakedRequests.push(request.url());
+      });
+      await session.context.route(`**/*${canary}*`, (route) => route.abort());
+    }
+    // Public chat can fetch emoji assets and send ordinary text. Keep that
+    // traffic outside the encrypted users' lifetime privacy evidence.
+    const regularSession = await prepareEnrolledSession(
+      browser,
+      testInfo,
+      createThrowawayUser("Markdown"),
+      "Ordinary Markdown",
+      { signInAgainWithProfile: true }
+    );
+    const ordinary = regularSession.page;
+    try {
+      const waveId = await createChatWave(
+        regularSession,
+        `Markdown QA ${runId}`
+      );
+      await gotoStaging(ordinary, `/waves/${waveId}`);
+      for (const sample of MARKDOWN_PARITY_CASES) {
+        const marker = `Markdown ${sample.name} ${runId}`;
+        const text = `${marker}\n\n${sample.text}`;
+        await composer(a.page).fill(text);
+        await a.page.getByRole("button", { name: "Send", exact: true }).click();
+        const encryptedRow = messageRow(b.page, marker);
+        await revealNewestMessage(b.page, encryptedRow);
+        const encrypted = markdownBody(encryptedRow, marker);
+        const encryptedResult = await markdownSnapshot(
+          encrypted,
+          sample.selectors
+        );
+        const input = ordinary
+          .getByRole("textbox", { name: "Write a message", exact: true })
+          .last();
+        await input.fill(text);
+        const accepted = ordinary.waitForResponse(
+          (response) =>
+            response.request().method() === "POST" &&
+            new URL(response.url()).pathname === "/api/drops",
+          { timeout: SYNC_TIMEOUT_MS }
+        );
+        accepted.catch(() => undefined);
+        await ordinary
+          .getByRole("button", { name: "Post", exact: true })
+          .last()
+          .click();
+        expect(
+          (await accepted).ok(),
+          "The ordinary Markdown message was accepted by staging"
+        ).toBe(true);
+        const regularRow = ordinary
+          .getByText(marker, { exact: true })
+          .locator("xpath=ancestor::*[@data-wave-drop-id][1]");
+        await expect(regularRow).toBeVisible({ timeout: SYNC_TIMEOUT_MS });
+        const more = regularRow.getByRole("button", {
+          name: "Show more",
+          exact: true,
+        });
+        if (await more.isVisible()) await more.click();
+        const regular = markdownBody(regularRow, marker);
+        expect(await markdownSnapshot(regular, sample.selectors)).toEqual(
+          encryptedResult
+        );
+        for (const width of [1440, 390]) {
+          await ordinary.setViewportSize({ width, height: 1000 });
+          await b.page.setViewportSize({ width, height: 1000 });
+          expect(await markdownSnapshot(regular, sample.selectors)).toEqual(
+            await markdownSnapshot(encrypted, sample.selectors)
+          );
+          for (const [name, body] of [
+            ["regular", regular],
+            ["encrypted", encrypted],
+          ] as const) {
+            await testInfo.attach(`${name}-${sample.name}-${width}`, {
+              body: await body.screenshot(),
+              contentType: "image/png",
+            });
+          }
+        }
+        await ordinary.setViewportSize({ width: 1440, height: 1000 });
+        await b.page.setViewportSize({ width: 1440, height: 1000 });
+      }
+      const secret = `Private URL checks ${runId}\n\n**Preview bold** *Preview italic* and \`preview code\`\n\n[Private link](https://${canary}.invalid/link)\n\nhttps://${canary}.invalid/plain\n\n![Private image](https://${canary}.invalid/image.png)\n\n<img src="https://${canary}.invalid/html.png">\n\n[Unsafe script](javascript:alert%281%29)\n\n[Unsafe data](data:text/html,private)\n\nA private note[^1].\n\n[^1]: Private footnote`;
+      await composer(a.page).fill(secret);
+      await a.page.getByRole("button", { name: "Send", exact: true }).click();
+      const privateRow = messageRow(b.page, `Private URL checks ${runId}`);
+      await revealNewestMessage(b.page, privateRow);
+      await expect(
+        privateRow.getByRole("link", { name: "Private image" })
+      ).toBeVisible({ timeout: SYNC_TIMEOUT_MS });
+      await expect(
+        privateRow.getByRole("link", { name: /Unsafe script|Unsafe data/ })
+      ).toHaveCount(0);
+      await privateRow.getByRole("link", { name: "Private link" }).hover();
+      await privateRow.getByRole("link", { name: "Private link" }).focus();
+      const note = privateRow.getByRole("link", { name: "1", exact: true });
+      await expect(note).toHaveAttribute("href", /^#e2ee-/u);
+      await note.click();
+      await expect(privateRow.getByText("Private footnote")).toBeVisible();
+      expect(
+        await privateRow.evaluate(
+          (element, token) =>
+            element.querySelector(`img[src*='${token}'],iframe,video,audio`) !==
+            null,
+          canary
+        )
+      ).toBe(false);
+      // Resizing can restart the engine and clear the in-memory timeline. Check
+      // each notification while it is the latest saved local preview as well.
+      await gotoStaging(b.page, "/notifications");
+      const notice = b.page
+        .getByRole("article")
+        .filter({ hasText: `Private URL checks ${runId}` });
+      for (const width of [1440, 390]) {
+        await b.page.setViewportSize({ width, height: 1000 });
+        await expect(notice.getByText("Preview bold")).toHaveJSProperty(
+          "tagName",
+          "STRONG",
+          { timeout: SYNC_TIMEOUT_MS }
+        );
+        await expect(notice.getByText("Preview italic")).toHaveJSProperty(
+          "tagName",
+          "EM"
+        );
+        await expect(notice.getByText("preview code")).toHaveJSProperty(
+          "tagName",
+          "CODE"
+        );
+        await expect(
+          notice.getByRole("link", { name: "Private link", exact: true })
+        ).toHaveCount(0);
+        expect(
+          await notice.evaluate(
+            (element) => element.getBoundingClientRect().height
+          )
+        ).toBeLessThan(180);
+        await testInfo.attach(`encrypted-notification-page-${width}`, {
+          body: await notice.screenshot(),
+          contentType: "image/png",
+        });
+      }
+      await b.page.setViewportSize({ width: 1440, height: 1000 });
+      await b.page
+        .getByRole("link", { name: "Notifications", exact: true })
+        .first()
+        .press("ArrowDown");
+      const overview = b.page.getByRole("region", {
+        name: "Notifications",
+        exact: true,
+      });
+      const overviewNotice = overview.getByRole("article").filter({
+        hasText: `Private URL checks ${runId}`,
+      });
+      await expect(overviewNotice.getByText("Preview bold")).toHaveJSProperty(
+        "tagName",
+        "STRONG",
+        { timeout: SYNC_TIMEOUT_MS }
+      );
+      await expect(
+        overviewNotice.getByRole("link", { name: "Private link", exact: true })
+      ).toHaveCount(0);
+      await testInfo.attach("encrypted-notification-overview", {
+        body: await overview.screenshot(),
+        contentType: "image/png",
+      });
+      await b.page.keyboard.press("Escape");
+      const notificationCodeText = `console.log("Notification code ${runId}");`;
+      const notificationCode = `\`\`\`js\n${notificationCodeText}\n\`\`\``;
+      await composer(a.page).fill(notificationCode);
+      await a.page.getByRole("button", { name: "Send", exact: true }).click();
+      await gotoStaging(b.page, "/notifications");
+      for (const width of [1440, 390]) {
+        await b.page.setViewportSize({ width, height: 1000 });
+        const codeNotice = b.page.getByRole("article").filter({
+          hasText: `Notification code ${runId}`,
+        });
+        await expect(
+          codeNotice.getByText(notificationCodeText)
+        ).toHaveJSProperty("tagName", "CODE", { timeout: SYNC_TIMEOUT_MS });
+        await expect(codeNotice).not.toContainText("```");
+        await testInfo.attach(`encrypted-notification-code-${width}`, {
+          body: await codeNotice.screenshot(),
+          contentType: "image/png",
+        });
+      }
+      await b.page.setViewportSize({ width: 1440, height: 1000 });
+      await b.page
+        .getByRole("link", { name: "Notifications", exact: true })
+        .first()
+        .press("ArrowDown");
+      await expect(
+        overview
+          .getByRole("article")
+          .filter({
+            hasText: `Notification code ${runId}`,
+          })
+          .getByText(notificationCodeText)
+      ).toHaveJSProperty("tagName", "CODE");
+      await testInfo.attach("encrypted-notification-code-overview", {
+        body: await overview.screenshot(),
+        contentType: "image/png",
+      });
+      await b.page.keyboard.press("Escape");
+      await openChat(b, dm);
+      await b.page.reload();
+      await expect(
+        messageRow(b.page, `Private URL checks ${runId}`).getByRole("link", {
+          name: "Private image",
+        })
+      ).toBeVisible({ timeout: SYNC_TIMEOUT_MS });
+      expect(leakedRequests).toEqual([]);
+      expect(
+        a.evidence.findLeaks(needles({ privateMarkdown: secret, canary }))
+      ).toEqual([]);
+      expect(
+        b.evidence.findLeaks(needles({ privateMarkdown: secret, canary }))
+      ).toEqual([]);
+      expectPrivateAndClean(
+        [a, b],
+        needles({ privateMarkdown: secret, canary, notificationCode })
+      );
+      await testInfo.attach("markdown-staging-locations", {
+        body: JSON.stringify({
+          regular: `https://staging.6529.io/waves/${waveId}`,
+          encrypted: `https://staging.6529.io/messages/encrypted/${dm}`,
+        }),
+        contentType: "application/json",
+      });
+    } finally {
+      await regularSession.close();
+    }
   });
 
   test("the full emoji board sends custom emojis and reactions without individual asset requests", async () => {
@@ -410,6 +773,51 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
     expectPrivateAndClean([a, b], needles({ prefix, custom: ":gm:" }));
   });
 
+  test("a public GIF selection round-trips as an encrypted attachment", async () => {
+    const current = requireWorld();
+    const { a, b, runId } = current;
+    const dm = await ensureDm(current);
+    const caption = qaMessage(runId, "GIF attachment");
+    await installGiphyFixture(a.page);
+    const recipientRequests = b.evidence.requests.length;
+    await openChat(a, dm);
+    await selectFixtureGif(a.page);
+    await sendEncrypted(a, caption);
+    await openChat(b, dm);
+    await expectDecrypted(b, caption);
+    const received = messageRow(b.page, caption).getByRole("img", {
+      name: "Image: giphy.gif",
+      exact: true,
+    });
+    await expect(received).toBeVisible({ timeout: UI_TIMEOUT_MS });
+    await expect(received).toHaveAttribute("src", /^blob:/u);
+    expect(
+      b.evidence.requests
+        .slice(recipientRequests)
+        .filter((request) =>
+          new URL(request.url).hostname.endsWith(".giphy.com")
+        )
+    ).toEqual([]);
+    expectPrivateAndClean(
+      [a, b],
+      needles({
+        caption,
+        gifBytes: gifFixtureBytes(),
+      })
+    );
+    const gifUrlNeedles = needles({ gifUrl: GIPHY_FIXTURE_URL });
+    const senderUrlMatches = a.evidence.findLeaks(gifUrlNeedles);
+    // Public previews/downloads use this exact GET. Every other endpoint,
+    // request body and WebSocket frame must keep the provider URL private.
+    expect(senderUrlMatches.length).toBeGreaterThan(0);
+    expect(
+      senderUrlMatches.filter(
+        (match) => match.where !== `GET ${GIPHY_FIXTURE_URL}`
+      )
+    ).toEqual([]);
+    expect(b.evidence.findLeaks(gifUrlNeedles)).toEqual([]);
+  });
+
   test("an encrypted image round-trips through the blob store", async () => {
     const current = requireWorld();
     const { a, b, runId } = current;
@@ -430,7 +838,9 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
       base64: image.buffer.toString("base64"),
     });
     await sendEncrypted(a, caption);
-    for (const filename of [image.name, droppedName]) {
+    // Images are sent under neutral names, numbered in draft order.
+    const sentNames = ["image.png", "image-2.png"];
+    for (const filename of sentNames) {
       await expect(
         messageRow(a.page, caption).getByRole("img", {
           name: `Image: ${filename}`,
@@ -448,7 +858,7 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
 
     await openChat(b, dm);
     await expectDecrypted(b, caption);
-    for (const filename of [image.name, droppedName]) {
+    for (const filename of sentNames) {
       const received = messageRow(b.page, caption).getByRole("img", {
         name: `Image: ${filename}`,
         exact: true,
@@ -466,7 +876,7 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
         b.page,
         received,
         filename,
-        filename === image.name ? droppedName : undefined
+        filename === sentNames[0] ? sentNames[1] : undefined
       );
     }
     await expectNothingUndecryptable(b);
@@ -501,6 +911,7 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
     const group = await startEncryptedChat(a, [b.user.handle, c.user.handle], {
       group: { name: groupName },
     });
+    current.group = group;
     await expect(a.page.getByRole("heading", { level: 1 })).toHaveText(
       groupName,
       { timeout: UI_TIMEOUT_MS }
@@ -515,6 +926,11 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
     await openChatFromList(c, group, groupName);
     await expectDecrypted(c, fromA);
 
+    const singlePoll = qaMessage(runId, "Which drink?");
+    const multiPoll = qaMessage(runId, "Which drinks?");
+    await checkEncryptedPoll(a.page, b.page, b.user.handle, singlePoll, false);
+    await checkEncryptedPoll(a.page, c.page, c.user.handle, multiPoll, true);
+
     await sendEncrypted(c, fromC);
     await expectDecrypted(a, fromC);
     await expectDecrypted(b, fromC);
@@ -522,7 +938,10 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
       await expectNothingUndecryptable(session);
     }
 
-    expectPrivateAndClean([a, b, c], needles({ groupName, fromA, fromC }));
+    expectPrivateAndClean(
+      [a, b, c],
+      needles({ groupName, fromA, fromC, singlePoll, multiPoll })
+    );
   });
 
   test("a revoked device can no longer read new messages", async ({
@@ -531,18 +950,102 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
     const current = requireWorld();
     const { a, b, runId } = current;
     const dm = await ensureDm(current);
+    const groupName = `QA group ${runId}`;
+    if (!current.group) {
+      const c = await addSession(
+        browser,
+        testInfo,
+        createThrowawayUser("C"),
+        "C"
+      );
+      current.group = await startEncryptedChat(
+        a,
+        [b.user.handle, c.user.handle],
+        {
+          group: { name: groupName },
+        }
+      );
+    }
     const beforeRevoke = qaMessage(runId, "before revoke");
     const afterRevoke = qaMessage(runId, "after revoke");
 
-    // A second browser for B is a new device: one more grant signature.
-    const b2 = await addSession(browser, testInfo, b.user, "B (second device)");
+    // Hold invitations from both existing chats so the second device can
+    // finish its first inbox lookup before any chat arrives.
+    const heldPaths = [dm, current.group]
+      .filter((conversation) => conversation !== null)
+      .map((conversation) => `/api/e2ee/groups/${conversation}/entries`);
+    const entries = (url: URL) => heldPaths.includes(url.pathname);
+    const existingDevices = [a, b, ...current.extra];
+    const allowAddition = Promise.withResolvers<void>();
+    const holdAddition = async (route: Route) => {
+      await allowAddition.promise;
+      await route.fallback();
+    };
+    let b2: StagingE2eeSession;
+    try {
+      await Promise.all(
+        existingDevices.map(({ context }) =>
+          context.route(entries, holdAddition)
+        )
+      );
+      b2 = await addSession(browser, testInfo, b.user, "B (second device)");
+      await expect(
+        b2.page.getByRole("status").filter({
+          hasText: "Waiting for encrypted chats to sync to this device…",
+        })
+      ).toBeVisible({ timeout: UI_TIMEOUT_MS });
+      await expect(
+        b2.page.getByRole("heading", { name: "No encrypted chats yet" })
+      ).toHaveCount(0);
+      await expect(
+        b2.page.getByRole("heading", {
+          name: "No encrypted chats available on this device yet",
+        })
+      ).toBeVisible({ timeout: UI_TIMEOUT_MS });
+      await expect(
+        b2.page.getByRole("link", { name: "Check device setup" })
+      ).toHaveAttribute("href", "/preferences?tab=security");
+    } finally {
+      allowAddition.resolve();
+      await Promise.all(
+        existingDevices.map(({ context }) =>
+          context.unroute(entries, holdAddition)
+        )
+      );
+    }
     await openChat(a, dm);
     await openChat(b, dm);
     await expect(
-      timelineNotice(a.page, `${b.user.handle} added a device`),
+      timelineNotice(a.page, `${b.user.handle} added a new device:`),
       "B's new device was never added to the DM"
     ).toBeVisible({ timeout: DEVICE_ADD_TIMEOUT_MS });
     await openChatFromList(b2, dm, a.user.handle, DEVICE_ADD_TIMEOUT_MS);
+
+    const combinedNotice = b.page.getByRole("group", {
+      name: /was authorized to read your encrypted DMs and sign posts as you/u,
+    });
+    await expect(combinedNotice).toBeVisible({
+      timeout: DEVICE_ADD_TIMEOUT_MS,
+    });
+    await combinedNotice.getByRole("button", { name: /^This was me/u }).click();
+    await expect(combinedNotice).toHaveCount(0, { timeout: UI_TIMEOUT_MS });
+    // Watch for a new request so a refetch already in flight cannot satisfy it.
+    const [reopenedNotices] = await Promise.all([
+      b.page.waitForRequest(
+        (request) =>
+          request.method() === "GET" &&
+          new URL(request.url()).pathname === "/api/device-security-notices",
+        { timeout: UI_TIMEOUT_MS }
+      ),
+      openChat(b, dm),
+    ]);
+    expect((await reopenedNotices.response())?.ok()).toBe(true);
+    await expect(combinedNotice).toHaveCount(0);
+
+    await test.step("The pinned order syncs to the second trusted device", async () => {
+      await checkOrderSync(current, b2, groupName);
+    });
+    await Promise.all([openChat(b, dm), openChat(b2, dm)]);
 
     await sendEncrypted(a, beforeRevoke);
     await expectDecrypted(b, beforeRevoke);
@@ -557,7 +1060,7 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
     await revokeOtherDevice(b);
     await openChat(b, dm);
     await expect(
-      timelineNotice(a.page, `${b.user.handle} removed a device`),
+      timelineNotice(a.page, `${b.user.handle} removed a device:`),
       "A never saw B's revoked device leave the DM"
     ).toBeVisible({ timeout: SYNC_TIMEOUT_MS });
 
@@ -636,6 +1139,18 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
     });
     const migrationMs = performance.now() - upgrading;
     await a.page.goto("https://staging.6529.io/api/version");
+    // A caught-up group skips its log. Leave a real server entry for the
+    // returning device so this test can verify the incremental cursor.
+    const missedMessage = qaMessage(current.runId, "history catch-up");
+    const delivered = b.page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname ===
+          `/api/e2ee/groups/${dm}/messages` &&
+        response.ok(),
+      { timeout: SYNC_TIMEOUT_MS }
+    );
+    await Promise.all([delivered, sendEncrypted(b, missedMessage)]);
     const opened = performance.now();
     await openChat(a, dm);
     await expect(input).toBeEnabled({ timeout: UI_TIMEOUT_MS });
@@ -668,6 +1183,7 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
     expect(logCursors.every((cursor) => cursor >= fixture.originalCursor)).toBe(
       true
     );
+    await expectDecrypted(a, missedMessage);
     await testInfo.attach("long-history-opening.json", {
       body: Buffer.from(
         JSON.stringify({
@@ -734,11 +1250,14 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
     await a.page.getByText("performance fixture 0", { exact: true }).click();
     const oldestRow = messageRow(a.page, "performance fixture 0");
     await expect(oldestRow).toBeVisible({ timeout: UI_TIMEOUT_MS });
-    const oldestPhoto = oldestRow.getByRole("img", { name: /^Image:/u });
-    await expect(oldestPhoto).toBeVisible({
+    const oldestPhotos = oldestRow.getByRole("img", { name: /^Image:/u });
+    await expect(oldestPhotos).toHaveCount(fixture.photoAttachmentCount, {
       timeout: UI_TIMEOUT_MS,
     });
-    await expect(oldestPhoto).toHaveAttribute("src", /^blob:/u);
+    for (const oldestPhoto of await oldestPhotos.all()) {
+      await expect(oldestPhoto).toBeVisible({ timeout: UI_TIMEOUT_MS });
+      await expect(oldestPhoto).toHaveAttribute("src", /^blob:/u);
+    }
     const searchJumpMs = performance.now() - searching;
     await testInfo.attach("long-history-performance.json", {
       body: Buffer.from(
@@ -765,6 +1284,7 @@ test.describe("Encrypted DMs between real users on staging @large @e2ee", () => 
       needles({
         historySeed,
         photoCaption,
+        missedMessage,
         imageMarker: image.marker,
         imageBytes: image.buffer,
       })

@@ -12,10 +12,17 @@ on:
       should_run:
         required: true
         type: boolean
+      defer_update_feed:
+        type: boolean
+        default: false
+      phase:
+        type: string
+        default: all
 
 jobs:
   build-mac-arm64:
     name: ${{ inputs.should_run && 'Build & Sign (arm64)' || 'Skipped' }}
+    if: inputs.phase == 'all' || inputs.phase == 'arm64'
     runs-on: macos-latest
 
     env:
@@ -41,6 +48,7 @@ jobs:
         if: ${{ inputs.should_run }}
         run: |
           security create-keychain -p "" build.keychain
+          security set-keychain-settings -lut 21600 build.keychain
           security default-keychain -s build.keychain
           security unlock-keychain -p "" build.keychain
           security import certs/signing_certificate.p12 -k build.keychain -P ${{ secrets.CERT_PASSWORD }} -T /usr/bin/codesign
@@ -54,7 +62,7 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Get version from package.json
         if: ${{ inputs.should_run }}
@@ -103,8 +111,10 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          role-session-name: desktop-release-${{ github.run_id }}
+          # macOS builds run ~80 min; the role allows 3 h sessions.
+          role-duration-seconds: 10800
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Inject secrets into .env file
@@ -121,10 +131,13 @@ jobs:
       - name: Build for arm64
         if: ${{ inputs.should_run }}
         env:
+          DEBUG: "electron-osx-sign*"
+          CHECK_MAC_SIGNING_KEYCHAIN: "1"
           # The renderer's ESLint pass runs out of the default heap on the
           # 7 GB macOS runner (exit 134).
           NODE_OPTIONS: --max-old-space-size=6144
         run: |
+          export PATH="$GITHUB_WORKSPACE/.github/scripts/macos-signing:$PATH"
           if [ "${{ inputs.env }}" = "Staging" ]; then
             echo "Building for Staging..."
             pnpm run dist-mac-staging
@@ -139,10 +152,11 @@ jobs:
         with:
           name: mac-arm64
           path: dist/
+          overwrite: ${{ inputs.defer_update_feed }}
 
   build-mac-x64:
     name: ${{ inputs.should_run && 'Build & Sign (x64)' || 'Skipped' }}
-    if: ${{ inputs.env == 'Production' }}
+    if: inputs.env == 'Production' && (inputs.phase == 'all' || inputs.phase == 'x64')
     runs-on: macos-latest
 
     env:
@@ -168,6 +182,7 @@ jobs:
         if: ${{ inputs.should_run }}
         run: |
           security create-keychain -p "" build.keychain
+          security set-keychain-settings -lut 21600 build.keychain
           security default-keychain -s build.keychain
           security unlock-keychain -p "" build.keychain
           security import certs/signing_certificate.p12 -k build.keychain -P ${{ secrets.CERT_PASSWORD }} -T /usr/bin/codesign
@@ -181,7 +196,7 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Get version from package.json
         if: ${{ inputs.should_run }}
@@ -230,8 +245,10 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          role-session-name: desktop-release-${{ github.run_id }}
+          # macOS builds run ~80 min; the role allows 3 h sessions.
+          role-duration-seconds: 10800
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Inject secrets into .env file
@@ -247,11 +264,15 @@ jobs:
 
       - name: Build for x64
         env:
+          DEBUG: "electron-osx-sign*"
+          CHECK_MAC_SIGNING_KEYCHAIN: "1"
           # The renderer's ESLint pass runs out of the default heap on the
           # 7 GB macOS runner (exit 134).
           NODE_OPTIONS: --max-old-space-size=6144
         if: ${{ inputs.should_run }}
-        run: pnpm run dist-mac-production-x64
+        run: |
+          export PATH="$GITHUB_WORKSPACE/.github/scripts/macos-signing:$PATH"
+          pnpm run dist-mac-production-x64
 
       - name: Upload x64 artifact
         if: ${{ inputs.should_run && inputs.env == 'Production' }}
@@ -259,18 +280,22 @@ jobs:
         with:
           name: mac-x64
           path: dist/
+          overwrite: ${{ inputs.defer_update_feed }}
 
   merge-and-publish:
     name: Merge & Publish latest-mac.yml
     needs: [build-mac-arm64, build-mac-x64]
-    if: ${{ inputs.should_run && inputs.env == 'Production' }}
+    if: >-
+      !cancelled() && inputs.should_run && inputs.env == 'Production' &&
+      (inputs.phase == 'prepare-manifest' ||
+       (inputs.phase == 'all' && needs.build-mac-arm64.result == 'success' && needs.build-mac-x64.result == 'success'))
     runs-on: macos-latest
 
     steps:
       - name: Check out
         uses: actions/checkout@v3
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -323,11 +348,31 @@ jobs:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          role-session-name: desktop-release-${{ github.run_id }}
+          # macOS builds run ~80 min; the role allows 3 h sessions.
+          role-duration-seconds: 10800
           aws-region: ${{ steps.s3_config.outputs.region }}
 
       - name: Publish verified artifacts and manifest
+        if: ${{ !inputs.defer_update_feed }}
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: node scripts/mac-release.cjs publish electron-builder.production.json "$RELEASE_VERSION" latest-mac.yml dist/mac-arm64 dist/mac-x64
+
+      - name: Upload verified Mac artifacts
+        if: inputs.defer_update_feed
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node scripts/mac-release.cjs stage-production electron-builder.production.json "$RELEASE_VERSION" latest-mac.yml dist/mac-arm64 dist/mac-x64
+
+      - name: Save Mac manifest and upload receipt
+        if: inputs.defer_update_feed
+        uses: actions/upload-artifact@v4
+        with:
+          name: classic-production-mac-manifest
+          path: |
+            latest-mac.yml
+            mac-assets.json
+          if-no-files-found: error
+          overwrite: true

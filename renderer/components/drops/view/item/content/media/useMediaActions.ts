@@ -4,9 +4,11 @@ import {
   downloadMediaUrl,
   getDownloadFilenameFromUrl,
   triggerDirectDownload,
+  type NativeFileAction,
 } from "@/helpers/media-download.helpers";
-import { openInExternalBrowser } from "@/helpers";
+import { getOpenableUrl, openUrlInNewTab } from "@/helpers/open-url.helpers";
 import useCapacitor from "@/hooks/useCapacitor";
+import useNativeSaveToDevice from "@/hooks/useNativeSaveToDevice";
 import { useCallback, useState } from "react";
 
 const DIRECT_OPEN_UNSUPPORTED_EXTENSIONS = new Set(["mov", "qt"]);
@@ -68,9 +70,12 @@ export function useMediaActions({
   readonly labels?: MediaOpenLabels | undefined;
 }) {
   const { isCapacitor } = useCapacitor();
+  const { canSaveToDevice, saveWithFeedback } = useNativeSaveToDevice();
   const [isDownloading, setIsDownloading] = useState(false);
   const fileName = getDownloadFilenameFromUrl(url, fallbackFileName);
-  const canOpen = canOpenMediaInBrowser({ mimeType, url, isCapacitor });
+  const canOpen =
+    getOpenableUrl(url) !== null &&
+    canOpenMediaInBrowser({ mimeType, url, isCapacitor });
   let openLabel: string | undefined;
 
   if (canOpen) {
@@ -80,33 +85,74 @@ export function useMediaActions({
   }
 
   const openMedia = useCallback(() => {
-    openInExternalBrowser(url);
+    openUrlInNewTab(url);
   }, [url]);
 
-  const downloadMedia = useCallback(async () => {
-    if (isDownloading) {
-      return;
-    }
+  const runDownload = useCallback(
+    async (nativeAction: NativeFileAction) => {
+      if (isDownloading) {
+        return;
+      }
 
-    setIsDownloading(true);
-    try {
-      await downloadMediaUrl({
+      setIsDownloading(true);
+      const request = {
         url,
         fileName,
         isCapacitor,
         dialogTitle,
-      });
-    } catch {
-      if (!isCapacitor) {
-        triggerDirectDownload(url, fileName);
+        mimeType,
+      };
+      try {
+        if (nativeAction === "save") {
+          // Reports where the file went, or that saving failed, in a toast.
+          await saveWithFeedback(async () => {
+            const result = await downloadMediaUrl({
+              ...request,
+              nativeAction,
+            });
+            if (!result) {
+              throw new Error("The file was not saved.");
+            }
+            return result;
+          });
+          return;
+        }
+        await downloadMediaUrl(request);
+      } catch {
+        if (!isCapacitor) {
+          // Any failure of the in-app download lands here (the fetch, or
+          // preparing and saving the file). This fallback does not use the
+          // file's bytes: it decides the saved name by the file name and
+          // declared type only.
+          triggerDirectDownload(url, fileName, mimeType);
+        }
+      } finally {
+        setIsDownloading(false);
       }
-    } finally {
-      setIsDownloading(false);
-    }
-  }, [dialogTitle, fileName, isCapacitor, isDownloading, url]);
+    },
+    [
+      dialogTitle,
+      fileName,
+      isCapacitor,
+      isDownloading,
+      mimeType,
+      saveWithFeedback,
+      url,
+    ]
+  );
+
+  // Phone apps that save to the device download for real and offer Share
+  // separately; elsewhere in the apps the download opens the share panel.
+  const downloadMedia = useCallback(
+    () => runDownload(canSaveToDevice ? "save" : "share"),
+    [canSaveToDevice, runDownload]
+  );
+  const shareMedia = useCallback(() => runDownload("share"), [runDownload]);
 
   return {
     downloadMedia,
+    /** Opens the share panel; only where downloads save to the device. */
+    shareMedia: canSaveToDevice ? shareMedia : undefined,
     fileName,
     isDownloading,
     openMedia: canOpen ? openMedia : undefined,

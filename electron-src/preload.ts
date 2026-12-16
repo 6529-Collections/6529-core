@@ -1,12 +1,15 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from "electron";
+import type { ElectronWalletPasswords } from "../shared/wallet-passwords";
 import type { DesktopProfileState } from "../shared/desktop-profile-state";
 import type { DesktopValidatorStatus } from "../shared/desktop-validator";
 import {
   LogLine,
-  ScheduledWorkerStatus,
   SeedWalletRequest,
 } from "../shared/types";
 import type {
+  BrowserWalletRequestInput,
+  BrowserWalletRequestOutcome,
+  ElectronSeedConnector as SeedConnectorBridge,
   NotificationNavigationContext,
   NotificationNavigatePayload,
   SanitizedProfilePicture,
@@ -30,17 +33,6 @@ const GENERIC_IPC_CHANNELS: ReadonlySet<string> = new Set([
   "deleteSeedWallet",
   "getSeedWallets",
   "getSeedWallet",
-  "addRpcProvider",
-  "setRpcProviderActive",
-  "deactivateRpcProvider",
-  "deleteRpcProvider",
-  "manualStartWorker",
-  "fullRefreshWorker",
-  "resetTransactionsToBlock",
-  "recalculateTransactionsOwners",
-  "reconcileTransactions",
-  "resetWorker",
-  "stopWorker",
 ]);
 
 function allowedChannel(channel: string): string {
@@ -54,6 +46,24 @@ const localIpfsFrameFailureListeners = new Set<(url: string) => void>();
 ipcRenderer.on("local-ipfs-frame-failed", (_event, url: string) => {
   for (const listener of localIpfsFrameFailureListeners) listener(url);
 });
+
+const walletPasswords: ElectronWalletPasswords = {
+  isAvailable: () => ipcRenderer.invoke("wallet-passwords:is-available"),
+  generate: () => ipcRenderer.invoke("wallet-passwords:generate"),
+  hasSavedPassword: (address) => ipcRenderer.invoke("wallet-passwords:has-saved", address),
+  prepareUnlock: (address, attempt) => ipcRenderer.invoke("wallet-passwords:prepare-unlock", address, attempt),
+  cancelUnlock: (attempt) => ipcRenderer.invoke("wallet-passwords:cancel-unlock", attempt),
+  unlock: (address, password, attempt) => ipcRenderer.invoke("wallet-passwords:unlock", address, password, attempt),
+  lock: () => ipcRenderer.invoke("wallet-passwords:lock"),
+  recover: (address, field, password) =>
+    ipcRenderer.invoke("wallet-passwords:recover", address, field, password),
+  offerSave: (address, password) =>
+    ipcRenderer.invoke("wallet-passwords:offer-save", address, password),
+  setupWithKeychain: (name, password, source) =>
+    ipcRenderer.invoke("wallet-passwords:setup-with-keychain", name, password, source),
+  forget: (address) => ipcRenderer.invoke("wallet-passwords:forget", address),
+};
+contextBridge.exposeInMainWorld("walletPasswords", walletPasswords);
 
 export const api = {
   on: (channel: string, callback: Function) => {
@@ -110,6 +120,8 @@ export const api = {
     ipcRenderer.invoke("desktop-validator:set-visible", visible),
   getDesktopValidatorStatus: (): Promise<DesktopValidatorStatus> =>
     ipcRenderer.invoke("desktop-validator:status"),
+  isDesktopValidatorInstalled: (): Promise<boolean> =>
+    ipcRenderer.invoke("desktop-validator:is-installed"),
   openDesktopValidator: (): Promise<void> =>
     ipcRenderer.invoke("desktop-validator:open"),
   sanitizeProfilePicture: (bytes: ArrayBuffer): Promise<SanitizedProfilePicture> =>
@@ -134,12 +146,18 @@ export const api = {
       localIpfsFrameFailureListeners.delete(callback);
     };
   },
+  getLegacyStorage: () => ipcRenderer.invoke("legacy-storage:status"),
+  exportLegacyStorage: () => ipcRenderer.invoke("legacy-storage:export"),
+  clearLegacyStorage: () => ipcRenderer.invoke("legacy-storage:clear"),
   getMainWorker: () => ipcRenderer.invoke("get-main-worker"),
-  getScheduledWorkers: () => ipcRenderer.invoke("get-scheduled-workers"),
   getCrashReports: () => ipcRenderer.invoke("get-crash-reports"),
   onWalletConnection: (connectionData: any) => {
     ipcRenderer.on("wallet-connection", connectionData);
   },
+  browserWalletRequest: (
+    request: BrowserWalletRequestInput,
+  ): Promise<BrowserWalletRequestOutcome> =>
+    ipcRenderer.invoke("browser-wallet:request", request),
   handleWalletResponse: (response: any) => {
     ipcRenderer.on("wallet-response", response);
   },
@@ -155,34 +173,6 @@ export const api = {
   offNotificationNavigate: (
     callback: (event: any, payload: NotificationNavigatePayload) => void
   ) => ipcRenderer.removeListener("notification-navigate", callback),
-  onWorkerUpdate: (
-    callback: (
-      namespace: string,
-      status: ScheduledWorkerStatus,
-      message: string,
-      action?: string,
-      statusPercentage?: number
-    ) => void
-  ) =>
-    ipcRenderer.on(
-      "worker-update",
-      (_event, namespace, status, message, action, statusPercentage) =>
-        callback(namespace, status, message, action, statusPercentage)
-    ),
-  offWorkerUpdate: (
-    callback: (
-      namespace: string,
-      status: ScheduledWorkerStatus,
-      message: string,
-      action?: string,
-      statusPercentage?: number
-    ) => void
-  ) =>
-    ipcRenderer.removeListener(
-      "worker-update",
-      (_event, namespace, status, message, action, statusPercentage) =>
-        callback(namespace, status, message, action, statusPercentage)
-    ),
   getLastLines: (
     filePath: string,
     numLines: number
@@ -226,6 +216,8 @@ contextBridge.exposeInMainWorld("store", store);
 
 export const nativeAuth = {
   profilesReady: (): Promise<void> => ipcRenderer.invoke("native-auth:profiles-ready"),
+  restartProfileRestore: (): Promise<void> =>
+    ipcRenderer.invoke("native-auth:restart-profile-restore"),
   restoreProfiles: (current: DesktopProfileState): Promise<DesktopProfileState> =>
     ipcRenderer.invoke("native-auth:restore-profiles", current),
   saveProfiles: (state: DesktopProfileState): Promise<void> =>
@@ -323,97 +315,28 @@ export const updater = {
 
 contextBridge.exposeInMainWorld("updater", updater);
 
-export const seedConnector = {
-  initRequest: (request: SeedWalletRequest) => {
-    ipcRenderer.send("seed-connector-init-request", request);
-  },
-  onInitRequest: (callback: any) => {
-    ipcRenderer.on("seed-connector-init-request", callback);
-  },
-  offInitRequest: (callback: any) => {
-    ipcRenderer.removeListener("seed-connector-init-request", callback);
-  },
-  showToast: (toast: { type: string; message: string }) => {
+function subscribeSeedConnector<T>(channel: string, callback: (value: T) => void): () => void {
+  const listener = (_event: IpcRendererEvent, value: T) => callback(value);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
+export const seedConnector: SeedConnectorBridge = {
+  initRequest: (request: SeedWalletRequest) => ipcRenderer.invoke("seed-connector-init-request", request),
+  onInitRequest: (callback) => subscribeSeedConnector("seed-connector-init-request", callback),
+  onSettled: (callback) => subscribeSeedConnector("seed-connector-settled", callback),
+  onWalletInvalidated: (callback) => subscribeSeedConnector("seed-wallet-lock-changed", callback),
+  showToast: (toast) => {
     ipcRenderer.send("seed-connector-show-toast", toast);
   },
-  onShowToast: (callback: any) => {
-    ipcRenderer.on("seed-connector-show-toast", callback);
-  },
-  offShowToast: (callback: any) => {
-    ipcRenderer.removeListener("seed-connector-show-toast", callback);
-  },
-  confirm: (request: SeedWalletRequest) => {
-    ipcRenderer.send("seed-connector-confirm", request);
-  },
-  onConfirm: (callback: any) => {
-    ipcRenderer.on("seed-connector-confirm", callback);
-  },
-  offConfirm: (callback: any) => {
-    ipcRenderer.removeListener("seed-connector-confirm", callback);
-  },
-  reject: (request: SeedWalletRequest) => {
-    ipcRenderer.send("seed-connector-reject", request);
-  },
-  onReject: (callback: any) => {
-    ipcRenderer.on("seed-connector-reject", callback);
-  },
-  offReject: (callback: any) => {
-    ipcRenderer.removeListener("seed-connector-reject", callback);
-  },
-  disconnect: () => {
-    ipcRenderer.send("seed-connector-disconnect");
-  },
-  onDisconnect: (callback: any) => {
-    ipcRenderer.on("seed-connector-disconnect", callback);
-  },
-  offDisconnect: (callback: any) => {
-    ipcRenderer.removeListener("seed-connector-disconnect", callback);
-  },
+  onShowToast: (callback) => subscribeSeedConnector("seed-connector-show-toast", callback),
+  confirm: (requestId) => ipcRenderer.send("seed-connector-confirm", requestId),
+  reject: (requestId) => ipcRenderer.send("seed-connector-reject", requestId),
+  disconnect: () => ipcRenderer.invoke("seed-connector-disconnect"),
+  onDisconnect: (callback) => subscribeSeedConnector("seed-connector-disconnect", callback),
 };
 
 contextBridge.exposeInMainWorld("seedConnector", seedConnector);
-
-export const localDb = {
-  getTdhInfo: () => ipcRenderer.invoke("get-tdh-info"),
-  getTdhInfoForKey: (key: string) =>
-    ipcRenderer.invoke("get-tdh-info-for-key", key),
-  getTransactions: (
-    startDate?: number,
-    endDate?: number,
-    page?: number,
-    limit?: number,
-    contractAddress?: string,
-    transactionHash?: string,
-    sortDirection?: string
-  ) =>
-    ipcRenderer.invoke("get-transactions", {
-      startDate,
-      endDate,
-      page,
-      limit,
-      contractAddress,
-      transactionHash,
-      sortDirection,
-    }),
-  getNfts: (
-    page?: number,
-    limit?: number,
-    contractAddress?: string,
-    search?: string,
-    season?: number,
-    sortDirection?: string
-  ) =>
-    ipcRenderer.invoke("get-nfts", {
-      page,
-      limit,
-      contractAddress,
-      search,
-      season,
-      sortDirection,
-    }),
-};
-
-contextBridge.exposeInMainWorld("localDb", localDb);
 
 export type ElectronAPI = typeof api;
 export type ElectronNativeAuth = typeof nativeAuth;
@@ -421,4 +344,3 @@ export type ElectronStore = typeof store;
 export type ElectronUpdater = typeof updater;
 export type ElectronSeedConnector = typeof seedConnector;
 export type ElectronNotifications = typeof notifications;
-export type ElectronLocalDB = typeof localDb;

@@ -1,6 +1,7 @@
 import { formatAddress } from "@/helpers/Helpers";
 import type { ApiIdentity } from "@/generated/models/ApiIdentity";
 import type { ApiProfileProxy } from "@/generated/models/ApiProfileProxy";
+import { isRatingPaused } from "@/lib/chain-identity/active";
 
 // Management belongs to the connected owner. Existing proxy allocation flows
 // keep their own permission checks and are not changed by this surface.
@@ -14,12 +15,26 @@ export function canManageGivenRatings(
     profile.id.length > 0 &&
     !activeProfileProxy &&
     !!connectedProfile?.handle &&
-    profile.id === connectedProfile.id
+    profile.id === connectedProfile.id &&
+    !isRatingPaused()
   );
 }
 
 export function isRatingValue(value: string): boolean {
   return /^-?\d+$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
+/** Validate each prefix in release-before-spend order, including a negative budget. */
+export function isWithinRatingAllowance(
+  deltas: readonly number[],
+  available: number
+): boolean {
+  let used = 0;
+  for (const delta of deltas) {
+    used += delta;
+    if (!Number.isFinite(used) || used > available) return false;
+  }
+  return true;
 }
 
 export function getRatingRecipient(row: {

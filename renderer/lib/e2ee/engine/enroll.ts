@@ -1,16 +1,11 @@
 import { asE2eeApiError } from "../api-errors";
-import type {
-  ApiE2eeDevice,
-  ApiE2eeKeyPackageStatus,
-  ApiE2eeMe,
-} from "../api-types";
+import type { ApiE2eeDevice, ApiE2eeMe } from "../api-types";
 import { digestBytes, revokeDigest } from "../digests";
 import {
   buildGrant,
   buildGrantTypedData,
   computeGrantId,
   credentialIdentity,
-  E2EE_CIPHERSUITE,
 } from "../grant";
 import { MlsClient } from "../mls-adapter";
 import {
@@ -18,7 +13,7 @@ import {
   isOldSuiteDevice,
   retireOldSuiteDevice,
 } from "../suite-retirement";
-import type { StoredDevice } from "../records";
+import type { StoredDevice, StoredTrust } from "../records";
 import type { E2eeDeviceInfo } from "../types";
 import { loadDefaultWasm } from "../wasm-loader";
 import {
@@ -35,21 +30,25 @@ import {
   E2eeError,
   isE2eeSignatureRejection,
 } from "./errors";
+import {
+  ensureKeyPackages,
+  ONE_TIME_POOL,
+  uploadKeyPackages,
+} from "./key-packages";
+import {
+  isTrustedOwnRevoker,
+  ownDeviceNeedsApproval,
+  withOwnWallet,
+} from "./trust";
 
-/** Contract 2 + 8.8: one wallet prompt per device; KeyPackage pool upkeep. */
+/** Contract 2 + 8.8: one wallet prompt per device. */
 
-const ONE_TIME_POOL = 30;
-const ONE_TIME_REFILL_BELOW = 10;
-const MAX_ONE_TIME = 100;
-const ONE_TIME_LIFETIME_S = 30 * 86_400;
-const LAST_RESORT_LIFETIME_S = 90 * 86_400;
-const LAST_RESORT_ROTATE_MS = 30 * DAY_MS;
 /** Reuse a stored-but-unregistered grant only while it has this much left. */
 const MIN_REUSABLE_GRANT_MS = 7 * DAY_MS;
 /** 8.8: renewal is offered in the grant's last 14 days. */
 const RENEWAL_WINDOW_MS = 14 * DAY_MS;
 
-export const renewalDue = (ctx: EngineContext, device: StoredDevice): boolean =>
+const renewalDue = (ctx: EngineContext, device: StoredDevice): boolean =>
   device.grant.expires_at * 1000 - ctx.now() <= RENEWAL_WINDOW_MS;
 
 const grantExpired = (ctx: EngineContext, device: StoredDevice): boolean =>
@@ -161,6 +160,20 @@ const deviceLabel = (ctx: EngineContext): string => {
   return label.length > 0 ? label : DEFAULT_DEVICE_LABEL;
 };
 
+/**
+ * The trust a device hands on to its successor on this browser. A wallet it
+ * was signed by stays an own wallet when the successor uses another one.
+ */
+function inheritedTrust(
+  previous: StoredDevice,
+  wallet: string
+): StoredTrust | null {
+  if (previous.wallet.toLowerCase() === wallet.toLowerCase()) {
+    return previous.trust ?? null;
+  }
+  return withOwnWallet(previous.trust, previous.wallet, previous.profileId);
+}
+
 /** Creates the device key and obtains the single wallet signature. */
 async function createDevice(ctx: EngineContext): Promise<StoredDevice> {
   if (!ctx.wasm) {
@@ -180,8 +193,14 @@ async function createDevice(ctx: EngineContext): Promise<StoredDevice> {
   ctx.mls = mls;
   // A retired earlier-suite device hands its trust pins on (D172).
   const previous = await ctx.storage.getDevice(ctx.profileId);
+  const trust = previous?.retired
+    ? inheritedTrust(previous, grant.wallet)
+    : null;
   const device: StoredDevice = {
-    ...(previous?.retired && previous.trust ? { trust: previous.trust } : {}),
+    ...(trust ? { trust } : {}),
+    ...(previous?.retired && previous.conversationPins
+      ? { conversationPins: previous.conversationPins }
+      : {}),
     profileId: ctx.profileId,
     deviceKey,
     wallet: grant.wallet,
@@ -198,58 +217,6 @@ async function createDevice(ctx: EngineContext): Promise<StoredDevice> {
   ctx.device = device;
   await checkpoint(ctx, { device });
   return device;
-}
-
-async function uploadKeyPackages(
-  ctx: EngineContext,
-  count: number,
-  lastResort: boolean
-): Promise<ApiE2eeKeyPackageStatus> {
-  const mls = requireMls(ctx);
-  const device = requireDevice(ctx);
-  const packages = mls.createKeyPackages(
-    count,
-    lastResort,
-    lastResort ? LAST_RESORT_LIFETIME_S : ONE_TIME_LIFETIME_S,
-    E2EE_CIPHERSUITE
-  );
-  // Persist the private halves BEFORE the public halves leave the device.
-  await checkpoint(ctx);
-  const status = await ctx.api.uploadKeyPackages(device.deviceKey, {
-    key_packages: packages.map((item) => ({
-      data: item.data,
-      last_resort: lastResort,
-      expires_at: item.expires_at,
-    })),
-  });
-  if (lastResort) {
-    device.lastResortAt = ctx.now();
-    await checkpoint(ctx, { device, skipWasm: true });
-  }
-  return status;
-}
-
-/** Refills one-time KeyPackages below 10 and rotates the last-resort one. */
-async function ensureKeyPackages(
-  ctx: EngineContext,
-  status: ApiE2eeKeyPackageStatus | null
-): Promise<void> {
-  const device = requireDevice(ctx);
-  const available = status?.one_time_available ?? 0;
-  if (available < ONE_TIME_REFILL_BELOW) {
-    const count = Math.min(ONE_TIME_POOL - available, MAX_ONE_TIME - available);
-    if (count > 0) {
-      await uploadKeyPackages(ctx, count, false);
-    }
-  }
-  const lastResortMissing =
-    status?.last_resort_expires_at === null || status === null;
-  const lastResortStale =
-    device.lastResortAt === null ||
-    ctx.now() - device.lastResortAt >= LAST_RESORT_ROTATE_MS;
-  if (lastResortMissing || lastResortStale) {
-    await uploadKeyPackages(ctx, 1, true);
-  }
 }
 
 /** A pending device enrolled by a combined sign-in grant (NC8). */
@@ -329,9 +296,45 @@ async function provision(
     mls.setCredential(credentialIdentity(device.wallet, device.grantId));
     await checkpoint(ctx);
   }
+  // Let setup progress paint before synchronous key generation. The timer
+  // also releases the wait if the app moves to the background mid-frame.
+  if (
+    typeof document !== "undefined" &&
+    document.visibilityState === "visible" &&
+    typeof globalThis.requestAnimationFrame === "function" &&
+    typeof globalThis.cancelAnimationFrame === "function"
+  ) {
+    await new Promise<void>((resolve) => {
+      const timeout = globalThis.setTimeout(() => {
+        globalThis.cancelAnimationFrame(frame);
+        resolve();
+      }, 100);
+      const frame = globalThis.requestAnimationFrame(() => {
+        globalThis.clearTimeout(timeout);
+        globalThis.setTimeout(resolve, 0);
+      });
+    });
+  }
   await ensureKeyPackages(ctx, null);
   device.provisioned = true;
   await checkpoint(ctx, { device, skipWasm: true });
+}
+
+/**
+ * Renews a ready device outside the engine queue, retaining its chat keys.
+ * On true, the caller must refresh the device listing and maintain active
+ * groups to commit the requested credential updates.
+ */
+export async function renewStoredDeviceIfDue(
+  ctx: EngineContext
+): Promise<boolean> {
+  const device = ctx.device;
+  if (!device || !renewalDue(ctx, device)) return false;
+  await ctx.queue.run(() => renewGrant(ctx));
+  for (const runtime of ctx.store.groups.values()) {
+    runtime.record.selfUpdateRequested = true;
+  }
+  return true;
 }
 
 /**
@@ -339,7 +342,7 @@ async function provision(
  * updates the grant, the MLS credential is replaced (groups pick it up with
  * a self-update) and fresh KeyPackages carry the new credential.
  */
-export async function renewGrant(ctx: EngineContext): Promise<void> {
+async function renewGrant(ctx: EngineContext): Promise<void> {
   const device = requireDevice(ctx);
   const mls = requireMls(ctx);
   const { grant, signature } = await signGrant(ctx, device.deviceKey);
@@ -350,6 +353,10 @@ export async function renewGrant(ctx: EngineContext): Promise<void> {
     platform: device.platform,
   });
   ctx.directory.seed([record]);
+  const trust = inheritedTrust(device, grant.wallet);
+  if (trust) {
+    device.trust = trust;
+  }
   device.wallet = grant.wallet;
   device.grant = grant;
   device.grantId = computeGrantId(grant);
@@ -357,17 +364,43 @@ export async function renewGrant(ctx: EngineContext): Promise<void> {
   delete device.loginGrantId;
   mls.setCredential(credentialIdentity(device.wallet, device.grantId));
   await checkpoint(ctx, { device });
-  await uploadKeyPackages(ctx, ONE_TIME_POOL, false);
-  await uploadKeyPackages(ctx, 1, true);
+  await uploadKeyPackages(ctx, { oneTime: ONE_TIME_POOL, lastResort: false });
+  await uploadKeyPackages(ctx, { oneTime: 0, lastResort: true });
 }
 
-/** Forgets a pending device whose grant the server will not accept. */
-async function discardPendingDevice(ctx: EngineContext): Promise<void> {
+/**
+ * Forgets a pending device whose grant the server will not accept. Its key
+ * goes; history kept from an earlier device (D172) and the trust pins stay,
+ * under a retired marker that hands them to the next device: the server's
+ * refusal is no reason to delete them.
+ */
+async function discardPendingDevice(
+  ctx: EngineContext,
+  device: StoredDevice
+): Promise<void> {
   ctx.mls?.dispose();
   ctx.mls = null;
   ctx.device = null;
   ctx.lastState = null;
-  await clearStoredState(ctx);
+  const groups = await ctx.storage.listGroups(ctx.profileId);
+  if (groups.length === 0 && !device.trust && !device.conversationPins) {
+    await clearStoredState(ctx);
+    return;
+  }
+  const { loginGrantId: _loginGrantId, ...rest } = device;
+  const retired: StoredDevice = {
+    ...rest,
+    retired: true,
+    registered: false,
+    provisioned: false,
+  };
+  await persistStored(ctx, (expectedVersion) =>
+    ctx.storage.writeBatch(ctx.profileId, {
+      expectedVersion,
+      device: retired,
+      dropWasmState: true,
+    })
+  );
 }
 
 const isLoginGrantRejection = (error: unknown): boolean =>
@@ -382,21 +415,45 @@ const isLoginGrantRejection = (error: unknown): boolean =>
 async function registerPending(
   ctx: EngineContext,
   device: StoredDevice,
-  allowPrompt: boolean
+  allowPrompt: boolean,
+  onProvisioning: (() => void) | undefined
 ): Promise<StoredDevice | null> {
-  try {
+  if (!hasLoginGrant(device)) {
+    onProvisioning?.();
     return (await register(ctx, device)) ? device : null;
+  }
+  try {
+    if (!(await register(ctx, device))) return null;
+    onProvisioning?.();
+    return device;
   } catch (error) {
     if (!isLoginGrantRejection(error)) {
       throw error;
     }
-    await discardPendingDevice(ctx);
+    await discardPendingDevice(ctx, device);
     if (!allowPrompt) {
       throw error;
     }
     const fresh = await createDevice(ctx);
+    onProvisioning?.();
     return (await register(ctx, fresh)) ? fresh : null;
   }
+}
+
+/** Restores the saved MLS state before resuming this device's enrollment. */
+async function resumeStoredDevice(
+  ctx: EngineContext,
+  device: StoredDevice
+): Promise<void> {
+  if (!ctx.mls) {
+    const state = await ctx.storage.getWasmState(ctx.profileId);
+    if (!state || !ctx.wasm) {
+      throw new E2eeError("E2EE_NOT_READY", "missing device state");
+    }
+    ctx.mls = MlsClient.load(ctx.wasm, state);
+    ctx.lastState = state;
+  }
+  ctx.device = device;
 }
 
 /**
@@ -408,33 +465,43 @@ async function registerPending(
  */
 export async function enrollDevice(
   ctx: EngineContext,
-  { allowPrompt = true }: { readonly allowPrompt?: boolean } = {}
+  {
+    allowPrompt = true,
+    onProvisioning,
+  }: {
+    readonly allowPrompt?: boolean;
+    readonly onProvisioning?: (() => void) | undefined;
+  } = {}
 ): Promise<boolean> {
   await ensureWasm(ctx);
   const stored = await loadCurrentSuiteDevice(ctx);
+  // Resuming an existing grant must never turn into a renewal signature.
+  // Leave that permission to the separate enrollment action.
+  if (!allowPrompt && stored && renewalDue(ctx, stored)) {
+    return false;
+  }
   let device: StoredDevice;
   if (stored && (stored.registered || reusablePending(ctx, stored))) {
     device = stored;
-    if (!ctx.mls) {
-      const state = await ctx.storage.getWasmState(ctx.profileId);
-      if (!state || !ctx.wasm) {
-        throw new E2eeError("E2EE_NOT_READY", "missing device state");
-      }
-      ctx.mls = MlsClient.load(ctx.wasm, state);
-      ctx.lastState = state;
-    }
-    ctx.device = device;
+    await resumeStoredDevice(ctx, device);
   } else if (allowPrompt) {
     device = await createDevice(ctx);
   } else {
     return false;
   }
   if (!device.registered) {
-    const registered = await registerPending(ctx, device, allowPrompt);
+    const registered = await registerPending(
+      ctx,
+      device,
+      allowPrompt,
+      onProvisioning
+    );
     if (!registered) {
       return false;
     }
     device = registered;
+  } else if (!device.provisioned) {
+    onProvisioning?.();
   }
   if (!device.provisioned) {
     await provision(ctx, device);
@@ -447,7 +514,7 @@ export async function enrollDevice(
 function toDeviceInfo(
   ctx: EngineContext,
   record: ApiE2eeDevice,
-  verified: boolean
+  { verified, usable }: { verified: boolean; usable: boolean }
 ): E2eeDeviceInfo {
   const own = record.device_key.toLowerCase() === ctx.device?.deviceKey;
   const platform =
@@ -467,6 +534,13 @@ function toDeviceInfo(
     ...(record.grant_message ? { authorProofGrantId: record.grant_id } : {}),
     isThisDevice: own,
     verified,
+    wallet: record.grant.wallet.toLowerCase(),
+    // Only a registered device adds others (not at the device limit).
+    needsApproval:
+      !own &&
+      usable &&
+      ctx.device?.registered === true &&
+      ownDeviceNeedsApproval(ctx, record, verified),
   };
 }
 
@@ -483,15 +557,56 @@ async function getOwnMe(ctx: EngineContext): Promise<ApiE2eeMe> {
   return me;
 }
 
-/** What /e2ee/me says about this device after the server refused it. */
-type OwnRejection = "revoked" | "inactive" | "unconfirmed";
+/**
+ * Records (or clears) that this device stopped on a revocation that did not
+ * verify, so a reload stays stopped without contacting the server. Runs in
+ * the queue.
+ */
+export async function markRevocationUnverified(
+  ctx: EngineContext,
+  unverified: boolean
+): Promise<void> {
+  const device = ctx.device;
+  if (!device || (device.revocationUnverified === true) === unverified) {
+    return;
+  }
+  if (unverified) {
+    device.revocationUnverified = true;
+  } else {
+    delete device.revocationUnverified;
+  }
+  await checkpoint(ctx, { device, skipWasm: true });
+}
+
+/**
+ * Whether a listed revocation of this device verifies (see
+ * `DeviceDirectory.ownRevocationVerified`); only then is local data removed.
+ */
+const ownRevocationVerified = (
+  ctx: EngineContext,
+  record: ApiE2eeDevice
+): Promise<boolean> =>
+  ctx.directory.ownRevocationVerified(record, (revoker) =>
+    isTrustedOwnRevoker(ctx, revoker)
+  );
+
+/**
+ * What /e2ee/me says about this device after the server refused it.
+ * "revoked-unverified": listed revoked, but the revocation does not verify.
+ */
+type OwnRejection =
+  | "revoked"
+  | "revoked-unverified"
+  | "inactive"
+  | "unconfirmed";
 
 /**
  * E2EE_NOT_YOUR_DEVICE also answers a request sent with another profile's
  * credentials, so it alone never justifies a wipe. Asks /e2ee/me for this
- * profile: "revoked" only when it lists this device revoked, "inactive"
- * when it lists the device expired or not at all, otherwise "unconfirmed"
- * (another profile answered, the device is still active, or no answer).
+ * profile: "revoked" only when it lists this device revoked and the
+ * revocation verifies ("revoked-unverified" otherwise), "inactive" when it
+ * lists the device expired or not at all, otherwise "unconfirmed" (another
+ * profile answered, the device is still active, or no answer).
  */
 export async function confirmOwnRejection(
   ctx: EngineContext
@@ -510,7 +625,15 @@ export async function confirmOwnRejection(
     (record) => record.device_key.toLowerCase() === device.deviceKey
   );
   if (own && own.revoked_at !== null) {
-    return "revoked";
+    ctx.directory.seed(me.devices);
+    try {
+      return (await ownRevocationVerified(ctx, own))
+        ? "revoked"
+        : "revoked-unverified";
+    } catch {
+      // The revoker's record could not be read: judge it on a later answer.
+      return "unconfirmed";
+    }
   }
   if (!own || grantExpired(ctx, device)) {
     return "inactive";
@@ -518,17 +641,28 @@ export async function confirmOwnRejection(
   return "unconfirmed";
 }
 
+/**
+ * This device's revocation as /e2ee/me lists it: "none", "verified" (local
+ * data may be removed) or "unverified" (the device stops, data is kept).
+ */
+type OwnRevocation = "none" | "verified" | "unverified";
+
 /** Refreshes the device list and KeyPackage pool from GET /e2ee/me. */
 export async function refreshMe(
   ctx: EngineContext
-): Promise<{ ownRevoked: boolean }> {
+): Promise<{ ownRevocation: OwnRevocation }> {
   const me = await getOwnMe(ctx);
   ctx.lastMeAt = ctx.now();
   ctx.directory.seed(me.devices);
   const infos: E2eeDeviceInfo[] = [];
   for (const record of me.devices) {
     const verification = await ctx.directory.verify(record);
-    infos.push(toDeviceInfo(ctx, record, verification.verified));
+    infos.push(
+      toDeviceInfo(ctx, record, {
+        verified: verification.verified,
+        usable: verification.ok && record.revoked_at === null,
+      })
+    );
   }
   ctx.store.devices = infos;
   ctx.store.attachmentsEnabled = me.attachments_enabled !== false;
@@ -539,21 +673,34 @@ export async function refreshMe(
   ctx.store.thisDevice = infos.find((info) => info.isThisDevice) ?? null;
   ctx.store.touch();
   // Only a listed revocation counts: a device missing from the list is not
-  // proof (another session, or a listing that is not yet up to date).
+  // proof (another session, or a listing that is not yet up to date). And
+  // only one that verifies here removes local data.
   if (
     ctx.device?.registered === true &&
     own !== undefined &&
     own.revoked_at !== null
   ) {
-    return { ownRevoked: true };
+    return {
+      ownRevocation: (await ownRevocationVerified(ctx, own))
+        ? "verified"
+        : "unverified",
+    };
   }
+  ctx.ownDevices = me.devices;
+  ctx.listedAt = { wall: ctx.now(), mono: ctx.monotonic() };
+  ctx.ownKeyPackages = new Map(
+    me.key_packages.map((item) => [
+      item.device_key.toLowerCase(),
+      item.last_resort_expires_at,
+    ])
+  );
   if (ctx.device?.provisioned) {
     const status = me.key_packages.find(
       (item) => item.device_key.toLowerCase() === ownKey
     );
     await ctx.queue.run(() => ensureKeyPackages(ctx, status ?? null));
   }
-  return { ownRevoked: false };
+  return { ownRevocation: "none" };
 }
 
 /** Signs and submits a revocation (2.4) with this device's MLS key. */

@@ -1,11 +1,14 @@
 "use client";
 
 import { useAuth } from "@/components/auth/Auth";
+import { canReplyFromSession } from "@/helpers/waves/drop-reply-eligibility";
 import type { LinkPreviewToggleControl } from "@/components/waves/LinkPreviewContext";
 import { useMyStreamActionsOptional } from "@/contexts/wave/MyStreamContext";
 import type { ApiDrop } from "@/generated/models/ApiDrop";
 import type { ApiToggleHideLinkPreviewRequest } from "@/generated/models/ApiToggleHideLinkPreviewRequest";
 import { DropSize } from "@/helpers/waves/drop.helpers";
+import { ApiDropType } from "@/generated/models/ApiDropType";
+import { useWavesWritesPaused } from "@/hooks/useWavesMovePhase";
 import { commonApiPost } from "@/services/api/common-api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -28,7 +31,9 @@ function dropHasLinks(parts: ApiDrop["parts"] | undefined): boolean {
 export function useDropLinkPreviewToggleControl(
   drop?: ApiDrop
 ): LinkPreviewToggleControl | undefined {
-  const { connectedProfile, activeProfileProxy, setToast } = useAuth();
+  const auth = useAuth();
+  const { connectedProfile, setToast } = auth;
+  const hasProfileSession = canReplyFromSession(auth);
   const myStream = useMyStreamActionsOptional();
   const applyOptimisticDropUpdate = myStream?.applyOptimisticDropUpdate;
   const [isLoading, setIsLoading] = useState(false);
@@ -40,9 +45,21 @@ export function useDropLinkPreviewToggleControl(
   const previewsHidden = drop?.hide_link_preview ?? false;
   const isTemporaryDrop = dropId?.startsWith("temp-") ?? false;
   const isAuthor =
-    connectedProfile?.handle === dropAuthorHandle && !activeProfileProxy;
+    hasProfileSession && connectedProfile?.handle === dropAuthorHandle;
   const hasLinks = useMemo(() => dropHasLinks(drop?.parts), [drop?.parts]);
-  const canToggle = Boolean(dropId && dropWaveId && !isTemporaryDrop);
+  // An entry's link previews move with the entry: in a wave that moves,
+  // 6529.io takes no change to them from the freeze.
+  const wavesWritesPaused = useWavesWritesPaused();
+  const isEntry =
+    drop?.drop_type !== undefined && drop.drop_type !== ApiDropType.Chat;
+  const canToggle = Boolean(
+    hasProfileSession &&
+    isAuthor &&
+    dropId &&
+    dropWaveId &&
+    !isTemporaryDrop &&
+    !(wavesWritesPaused && isEntry)
+  );
   const toggleRuntimeRef = useRef({
     dropId,
     dropWaveId,

@@ -1,3 +1,4 @@
+import NativeSelect from "@/components/utils/select/NativeSelect";
 import {
   SLOW_MODE_UNITS,
   type SlowModeUnit,
@@ -55,23 +56,25 @@ export default function WaveSlowModeEditorForm({
           onFocus={(event) => event.currentTarget.select()}
           onChange={(event) => onValueChange(event.target.value)}
         />
-        <select
-          aria-label="Slow mode unit"
-          className="tw-rounded-md tw-border tw-border-solid tw-border-iron-700 tw-bg-iron-900 tw-px-2.5 tw-py-2 tw-text-sm tw-text-iron-100 focus:tw-border-primary-400 focus:tw-outline-none"
-          disabled={disabled}
-          value={unit}
-          onChange={(event) => {
-            if (isSlowModeUnit(event.target.value)) {
-              onUnitChange(event.target.value);
-            }
-          }}
-        >
-          {SLOW_MODE_UNITS.map((slowModeUnit) => (
-            <option key={slowModeUnit} value={slowModeUnit}>
-              {slowModeUnit}
-            </option>
-          ))}
-        </select>
+        <div className="tw-shrink-0">
+          <NativeSelect
+            aria-label="Slow mode unit"
+            metrics={{ minHeight: 0, x: 10 }}
+            disabled={disabled}
+            value={unit}
+            onChange={(event) => {
+              if (isSlowModeUnit(event.target.value)) {
+                onUnitChange(event.target.value);
+              }
+            }}
+          >
+            {SLOW_MODE_UNITS.map((slowModeUnit) => (
+              <option key={slowModeUnit} value={slowModeUnit}>
+                {slowModeUnit}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
       </div>
 
       <WaveSettingEditorActions

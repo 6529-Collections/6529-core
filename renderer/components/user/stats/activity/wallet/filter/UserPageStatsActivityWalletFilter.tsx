@@ -1,6 +1,10 @@
 "use client";
 
 import {
+  getDropdownTriggerClasses,
+  DROPDOWN_CHEVRON_CLASSES,
+} from "@/components/utils/select/dropdown/dropdownTriggerStyles";
+import {
   AnimatePresence,
   LazyMotion,
   domAnimation,
@@ -36,9 +40,9 @@ export default function UserPageStatsActivityWalletFilter({
   const toggleOpen = () => setIsOpen(!isOpen);
   useEffect(() => {
     if (isOpen) {
-      animateIcon(iconScope.current, { rotate: 0 });
+      animateIcon(iconScope.current, { rotate: 180 });
     } else {
-      animateIcon(iconScope.current, { rotate: -90 });
+      animateIcon(iconScope.current, { rotate: 0 });
     }
   });
   const listRef = useRef<HTMLDivElement>(null);
@@ -64,14 +68,14 @@ export default function UserPageStatsActivityWalletFilter({
             { filter: activeFilterLabel },
             locale
           )}
-          className="tw-relative tw-flex tw-w-full tw-items-center tw-rounded-lg tw-border-0 tw-bg-white/[0.03] tw-px-3.5 tw-py-2.5 tw-text-base tw-font-medium tw-text-iron-300 tw-shadow-sm tw-ring-1 tw-ring-inset tw-ring-white/[0.08] tw-transition tw-duration-300 tw-ease-out hover:tw-bg-white/[0.05] hover:tw-ring-white/[0.14] focus:tw-outline-none focus:tw-ring-primary-400 sm:tw-leading-6"
+          className={`${getDropdownTriggerClasses({ variant: "regular", metrics: { x: 14, y: 10, right: 36, text: "base", leading: "responsive" } })} tw-relative tw-flex tw-w-full tw-items-center`}
         >
           <span>{activeFilterLabel}</span>
         </button>
         <div className="tw-pointer-events-none tw-absolute tw-inset-y-0 tw-right-0 tw-flex tw-items-center tw-pr-3.5">
           <svg
             ref={iconScope}
-            className="tw-h-4 tw-w-4 tw-text-iron-500"
+            className={DROPDOWN_CHEVRON_CLASSES}
             viewBox="0 0 24 24"
             fill="none"
             aria-hidden="true"
@@ -90,7 +94,7 @@ export default function UserPageStatsActivityWalletFilter({
           <AnimatePresence mode="wait" initial={false}>
             {isOpen && (
               <m.div
-                className="tw-absolute tw-right-0 tw-z-10 tw-mt-1.5 tw-w-full tw-origin-top-right tw-overflow-hidden tw-rounded-lg tw-border tw-border-solid tw-border-white/[0.08] tw-bg-iron-900 tw-shadow-xl"
+                className="tw-absolute tw-right-0 tw-z-50 tw-mt-1.5 tw-w-full tw-origin-top-right tw-overflow-hidden tw-rounded-lg tw-border tw-border-solid tw-border-white/[0.08] tw-bg-iron-900 tw-shadow-xl"
                 initial={{ opacity: 0, y: -20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}

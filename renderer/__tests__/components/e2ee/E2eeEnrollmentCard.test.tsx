@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { SeizeConnectContext } from "@/components/auth/seizeConnectContextValue";
 import type { SeizeConnectContextType } from "@/components/auth/seizeConnectTypes";
@@ -35,6 +36,11 @@ jest.mock("@/components/auth/Auth", () => ({
 const mockTurnOn = jest.fn<Promise<CombinedTurnOnOutcome>, [unknown]>();
 jest.mock("@/components/e2ee/gate/e2eeCombinedTurnOn", () => ({
   turnOnWithCombinedSignIn: (input: unknown) => mockTurnOn(input),
+}));
+
+const mockRemoveLocal = jest.fn(async () => undefined);
+jest.mock("@/components/e2ee/useRemoveE2eeLocalData", () => ({
+  useRemoveE2eeLocalData: () => mockRemoveLocal,
 }));
 
 const ADDRESS = "0x1111111111111111111111111111111111111111";
@@ -88,6 +94,7 @@ const renderCard = () => {
 describe("E2eeEnrollmentCard turn-on", () => {
   beforeEach(() => {
     mockTurnOn.mockReset();
+    mockRemoveLocal.mockClear();
     mockCanSign = true;
     mockIsRemoteWallet = false;
     mockConnect.mockReset();
@@ -153,7 +160,7 @@ describe("E2eeEnrollmentCard turn-on", () => {
     fireEvent.click(screen.getByRole("button", BUTTON));
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Enable Encrypted DMs" })
+      await screen.findByRole("button", { name: "Turn on encrypted DMs" })
     );
     expect(engine.enroll).not.toHaveBeenCalled();
     fireEvent.click(
@@ -186,8 +193,7 @@ describe("E2eeEnrollmentCard turn-on", () => {
   describe("when encryption is still registering after the sign-in", () => {
     const FINISHING =
       "Signed posts are on. Encrypted DMs are still finishing setup in this browser and will turn on by themselves. You can close this window.";
-    const FINISHING_INLINE =
-      "Signed posts are on. Encrypted DMs are still finishing setup in this browser and will turn on by themselves.";
+    const FINISHING_INLINE = "Finishing encrypted message setup…";
     const PARTIAL =
       "Signed posts are on. Encrypted DMs could not finish setup. You can try enabling them separately.";
 
@@ -410,6 +416,7 @@ describe("E2eeEnrollmentCard upgrade copy (D172)", () => {
 
   beforeEach(() => {
     mockTurnOn.mockReset();
+    mockRemoveLocal.mockClear();
     mockCanSign = true;
   });
 
@@ -417,7 +424,7 @@ describe("E2eeEnrollmentCard upgrade copy (D172)", () => {
     renderScoped("dms", null);
 
     expect(
-      screen.getByRole("heading", { name: "Enable Encrypted DMs" })
+      screen.getByRole("heading", { name: "Turn on encrypted DMs" })
     ).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -485,7 +492,9 @@ describe("E2eeEnrollmentCard upgrade copy (D172)", () => {
     const engine = renderScoped("both", { superseded: 0 });
 
     expect(
-      screen.getByRole("heading", { name: "Post Signing & DM Encryption" })
+      screen.getByRole("heading", {
+        name: "Turn on signed posts and encrypted DMs",
+      })
     ).toBeInTheDocument();
     expect(
       screen.getByText(/moving to stronger encryption/u)
@@ -511,7 +520,7 @@ describe("E2eeEnrollmentCard upgrade copy (D172)", () => {
     act(() => engine.update({ upgrade: null }));
 
     expect(
-      screen.getByRole("heading", { name: "Enable Encrypted DMs" })
+      screen.getByRole("heading", { name: "Turn on encrypted DMs" })
     ).toBeInTheDocument();
   });
 
@@ -526,5 +535,58 @@ describe("E2eeEnrollmentCard upgrade copy (D172)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Couldn’t upgrade encrypted messages. Try again."
     );
+  });
+
+  it("explains a stop on an unconfirmed revocation and adds no failure alert", async () => {
+    const engine = createFakeE2eeEngine({ status: "needs-enrollment" });
+    jest
+      .mocked(engine.enroll)
+      .mockRejectedValueOnce(new Error("E2EE_REVOCATION_UNVERIFIED"));
+    render(
+      <SeizeConnectContext.Provider
+        value={
+          {
+            address: ADDRESS,
+            canSignActiveWallet: true,
+            connectedAccounts: [],
+            seizeConnectFresh: mockConnect,
+          } as unknown as SeizeConnectContextType
+        }
+      >
+        <E2eeEnrollmentCard
+          scope="dms"
+          engine={engine}
+          enrolling={false}
+          engineError="E2EE_REVOCATION_UNVERIFIED"
+        />
+      </SeizeConnectContext.Provider>
+    );
+    const notice =
+      /listed as revoked, but the revocation couldn’t be confirmed here/u;
+    expect(screen.getByText(notice)).toHaveTextContent(
+      "remove them from this browser below, then turn them on again"
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sign to enable Encrypted DMs" })
+    );
+
+    await waitFor(() => expect(engine.enroll).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText(notice)).toBeInTheDocument());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // The way out needs no running engine: remove this browser's data.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Remove encrypted messages from this browser",
+      })
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "Remove encrypted messages from this browser?",
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    });
+    expect(mockRemoveLocal).toHaveBeenCalledTimes(1);
   });
 });

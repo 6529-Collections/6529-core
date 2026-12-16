@@ -5,7 +5,8 @@ import {
 } from "@/components/the-memes/MemePageLive";
 import { MemeCollectorsStats } from "@/components/the-memes/MemePageLiveStats";
 import { MemePageReferencesSubMenu } from "@/components/the-memes/MemePageReferences";
-import type { NFT, Rememe } from "@/entities/INFT";
+import type { NFT } from "@/entities/INFT";
+import type { Rememe } from "@/services/api/rememes";
 import {
   ApiMemesExtendedDataTokenTypeEnum,
   type ApiMemesExtendedData,
@@ -118,9 +119,11 @@ jest.mock("@/components/collect/CollectDetailActions", () => ({
 }));
 
 const mockFetchUrl = jest.fn();
+const mockFetchAllPages = jest.fn();
 jest.mock("@/services/6529api", () => ({
   __esModule: true,
   fetchUrl: (url: string) => mockFetchUrl(url),
+  fetchAllPages: (url: string) => mockFetchAllPages(url),
 }));
 
 jest.mock("@/services/api/common-api", () => ({
@@ -279,19 +282,21 @@ function createRememe(name: string, overrides: Partial<Rememe> = {}): Rememe {
 }
 
 describe("MemePageReferencesSubMenu sorting", () => {
+  beforeEach(() => {
+    mockFetchAllPages.mockResolvedValue([]);
+  });
+
   it("loads rememes according to selected sort", async () => {
     const nft = createNft();
     const firstData = [createRememe("Random Rememe")];
     const secondData = [createRememe("Recent Rememe")];
 
-    mockFetchUrl
-      .mockResolvedValueOnce({ data: [], count: 0 }) // meme lab
-      .mockResolvedValueOnce({ data: firstData, count: 21 }); // initial rememes
+    mockFetchUrl.mockResolvedValueOnce({ data: firstData, count: 21 });
 
     render(<MemePageReferencesSubMenu show nft={nft} />);
 
-    expect(mockFetchUrl).toHaveBeenCalledWith(
-      `https://api.test.6529.io/api/nfts_memelab?sort_direction=asc&meme_id=${nft.id}`
+    expect(mockFetchAllPages).toHaveBeenCalledWith(
+      `https://api.test.6529.io/api/meme-labs?sort_direction=asc&meme_id=${nft.id}&include_metadata=true`
     );
     await waitFor(() =>
       expect(screen.getByText("Random Rememe")).toBeInTheDocument()
@@ -319,7 +324,6 @@ describe("MemePageReferencesSubMenu sorting", () => {
     const refreshed = [createRememe("Random2")];
 
     mockFetchUrl
-      .mockResolvedValueOnce({ data: [], count: 0 })
       .mockResolvedValueOnce({ data: firstData, count: 21 })
       .mockResolvedValueOnce({ data: refreshed, count: 21 });
 
@@ -346,13 +350,11 @@ describe("MemePageReferencesSubMenu sorting", () => {
       createRememe("Locale Rememe", {
         contract: "0xabc",
         id: "42",
-        replicas: [1, 2],
+        replicas: ["1", "2"],
       }),
     ];
 
-    mockFetchUrl
-      .mockResolvedValueOnce({ data: [], count: 0 })
-      .mockResolvedValueOnce({ data: firstData, count: 21 });
+    mockFetchUrl.mockResolvedValueOnce({ data: firstData, count: 21 });
 
     render(<MemePageReferencesSubMenu show nft={nft} locale="de-DE" />);
 

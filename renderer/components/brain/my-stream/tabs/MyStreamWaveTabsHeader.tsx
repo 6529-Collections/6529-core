@@ -1,13 +1,20 @@
 "use client";
+
+import { runPhoneChevronBackTransition } from "@/helpers/waves/wave-navigation-transition";
+
+import IconButton from "@/components/utils/button/IconButton";
+
 import { useWaveInformation } from "@/contexts/WaveInformationContext";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t } from "@/i18n/messages";
 
 import React, { useLayoutEffect, useRef, useState } from "react";
+import { useMeasure } from "react-use";
 import {
   ArrowLeftIcon,
   CheckIcon,
   ChevronDoubleLeftIcon,
+  InformationCircleIcon,
   ChevronDownIcon,
   LinkIcon,
   MagnifyingGlassIcon,
@@ -43,16 +50,23 @@ import WaveParentNavigation from "@/components/waves/header/WaveParentNavigation
 import WaveRepButton from "@/components/waves/header/rep/WaveRepButton";
 import WaveJoinCta from "@/components/waves/header/WaveJoinCta";
 import CompactWaveActions from "./CompactWaveActions";
+import WaveHeaderDisplayMenu from "./WaveHeaderDisplayMenu";
 import { waveRightPanelText } from "@/helpers/waves/wave-right-panel.helpers";
 import { BRAIN_RIGHT_SIDEBAR_ID } from "@/components/brain/right-sidebar/BrainRightSidebarTypes";
 import { PlaintextDmEncryptionNotice } from "@/components/e2ee/plaintext/PlaintextDmEncryptionNotice";
 
 const TRUNCATION_EPSILON_PX = 1;
+const CONDENSED_HEADER_WIDTH_PX = 768;
+const DESCRIPTION_PREVIEW_MIN_WIDTH_PX = 640;
 const WAVE_SCORE_LEARN_MORE_HREF = "/network/wave-score";
 
 export interface MyStreamWaveTabsHeaderActionContext {
   readonly activeContentTab: MyStreamWaveTab;
   readonly isCompact: boolean;
+  readonly isCondensed: boolean;
+  readonly isNarrow: boolean;
+  readonly isPhoneWave?: boolean | undefined;
+  readonly selectPhoneAction?: ((action: () => void) => void) | undefined;
   readonly tooltipId: string;
 }
 
@@ -64,6 +78,7 @@ interface MyStreamWaveTabsHeaderProps {
   readonly headerActionsTooltipId: string;
   readonly headerClassName: string;
   readonly actionsClassName: string;
+  readonly phoneActionBesideJoin?: React.ReactNode | undefined;
   readonly renderLeadingActions?:
     | ((context: MyStreamWaveTabsHeaderActionContext) => React.ReactNode)
     | undefined;
@@ -104,6 +119,8 @@ const getWavePictureContributors = (wave: ApiWave): WavePictureContributors =>
   }));
 
 interface MyStreamWaveHeaderIdentityProps {
+  readonly isNarrow: boolean;
+  readonly isPhoneWave: boolean;
   readonly isRightSidebarOpen: boolean;
   readonly descriptionPreviewRef: React.RefObject<HTMLSpanElement | null>;
   readonly directMessageProfileHref: string | null;
@@ -131,6 +148,8 @@ function getWaveScoreLearnMoreHref({
 }
 
 function MyStreamWaveHeaderIdentity({
+  isNarrow,
+  isPhoneWave,
   isRightSidebarOpen,
   descriptionPreviewRef,
   directMessageProfileHref,
@@ -147,17 +166,26 @@ function MyStreamWaveHeaderIdentity({
   const information = useWaveInformation();
   const locale = useBrowserLocale();
   const isAnnouncement = seizeSettings?.isAnnouncementsWave(wave.id) ?? false;
-  const score =
-    !isCompact && !isDirectMessage ? (
-      <WaveTrustSignals
-        waveRep={wave.wave_rep}
-        waveScore={wave.wave_score}
-        variant="header-inline"
-        mode="summary"
-        learnMoreHref={waveScoreLearnMoreHref}
-        className="tw-shrink-0"
-      />
-    ) : null;
+  const identityOffset = wave.parent_wave ? "md:-tw-mt-2" : "md:-tw-mt-1.5";
+  let titleHeightClass = "tw-min-h-6";
+  // Reserve both title lines so loading a subwave cannot move the header.
+  if (isPhoneWave)
+    titleHeightClass = wave.parent_wave ? "tw-min-h-9" : "tw-min-h-11";
+  const score = !isDirectMessage ? (
+    <WaveTrustSignals
+      waveRep={wave.wave_rep}
+      waveScore={wave.wave_score}
+      variant={isNarrow || isPhoneWave ? "header-avatar" : "header-inline"}
+      mode="summary"
+      scoreDetailsDisabled={isPhoneWave}
+      learnMoreHref={waveScoreLearnMoreHref}
+      className={
+        isNarrow || isPhoneWave
+          ? "tw-absolute -tw-bottom-1.5 -tw-right-1 tw-z-10"
+          : "tw-shrink-0"
+      }
+    />
+  ) : null;
 
   if (directMessageProfileHref) {
     return (
@@ -181,56 +209,103 @@ function MyStreamWaveHeaderIdentity({
   }
 
   return (
-    <div className="tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-x-[13px]">
-      <div
-        className={`tw-size-9 tw-flex-shrink-0 tw-self-start ${
-          isAnnouncement
-            ? "tw-rounded-lg"
-            : "tw-rounded-full tw-ring-1 tw-ring-white/30 tw-ring-offset-1 tw-ring-offset-iron-950"
-        }`}
-      >
-        {isAnnouncement ? (
-          <AnnouncementWaveIcon className="tw-size-5" />
-        ) : (
-          <WavePicture
-            name={wave.name}
-            picture={wave.picture}
-            contributors={wavePictureContributors}
-          />
-        )}
-      </div>
+    <div
+      className={
+        isPhoneWave
+          ? "tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-2"
+          : "tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-x-[13px]"
+      }
+    >
+      {isPhoneWave ? (
+        <button
+          type="button"
+          aria-label={t(locale, "waves.information.avatarLabel")}
+          onClick={() => information?.open(wave.id)}
+          className="tw-shrink-0 tw-rounded-full tw-border-0 tw-bg-transparent tw-p-0 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400"
+        >
+          <div
+            className={`tw-relative tw-size-9 tw-flex-shrink-0 ${showDescriptionPreview ? "tw-self-start" : ""} ${
+              isAnnouncement
+                ? "tw-rounded-lg"
+                : "tw-rounded-full tw-ring-1 tw-ring-white/30 tw-ring-offset-1 tw-ring-offset-iron-950"
+            }`}
+          >
+            {isAnnouncement ? (
+              <AnnouncementWaveIcon className="tw-size-5" />
+            ) : (
+              <WavePicture
+                name={wave.name}
+                picture={wave.picture}
+                contributors={wavePictureContributors}
+              />
+            )}
+            {score}
+          </div>
+        </button>
+      ) : (
+        <div
+          className={`tw-relative tw-size-9 tw-flex-shrink-0 ${showDescriptionPreview ? "tw-self-start" : ""} ${
+            isAnnouncement
+              ? "tw-rounded-lg"
+              : "tw-rounded-full tw-ring-1 tw-ring-white/30 tw-ring-offset-1 tw-ring-offset-iron-950"
+          }`}
+        >
+          {isAnnouncement ? (
+            <AnnouncementWaveIcon className="tw-size-5" />
+          ) : (
+            <WavePicture
+              name={wave.name}
+              picture={wave.picture}
+              contributors={wavePictureContributors}
+            />
+          )}
+          {isNarrow && score}
+        </div>
+      )}
       {/* Offset the first line's leading to align its text with the avatar. */}
       <div
-        className={`tw-flex tw-min-w-0 tw-flex-1 tw-flex-col md:tw-self-start ${
-          wave.parent_wave ? "md:-tw-mt-2" : "md:-tw-mt-1.5"
+        className={`tw-flex tw-min-w-0 tw-flex-1 tw-flex-col ${
+          showDescriptionPreview ? `md:tw-self-start ${identityOffset}` : ""
         }`}
       >
         <WaveParentNavigation
           parentWave={wave.parent_wave}
           variant={isCompact ? "compact-header" : "header"}
         />
-        {!isCompact && (
-          <div className="tw-flex tw-min-h-6 tw-min-w-0 tw-items-center tw-gap-x-1.5 lg:tw-min-h-7">
-            <h1 className="tw-m-0 tw-min-w-0 tw-truncate tw-text-sm tw-font-semibold tw-tracking-tight tw-text-white/95 lg:tw-text-xl">
-              <button
-                type="button"
-                onClick={() => information?.open(wave.id, false)}
-                aria-expanded={isRightSidebarOpen}
-                aria-controls={
-                  isRightSidebarOpen ? BRAIN_RIGHT_SIDEBAR_ID : undefined
-                }
-                aria-label={t(locale, "waves.information.open", {
-                  name: wave.name,
-                })}
-                className="tw-block tw-min-h-6 tw-max-w-full tw-truncate tw-rounded tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-text-sm tw-font-normal tw-leading-6 tw-text-inherit focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400"
-              >
-                {wave.name}
-              </button>
-            </h1>
-            {score}
-          </div>
-        )}
-        {showDescriptionPreview && !isCompact ? (
+        <div className="tw-flex tw-min-h-6 tw-min-w-0 tw-flex-nowrap tw-items-center tw-gap-x-1.5">
+          <h1
+            className={`tw-m-0 tw-min-w-0 tw-max-w-full tw-text-sm tw-font-medium tw-tracking-tight tw-text-white/95 lg:tw-text-xl ${isPhoneWave ? "" : "tw-truncate"}`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                if (isCompact) information?.open(wave.id);
+                else information?.open(wave.id, false);
+              }}
+              aria-haspopup={isCompact ? "dialog" : undefined}
+              aria-expanded={isCompact ? undefined : isRightSidebarOpen}
+              aria-controls={
+                !isCompact && isRightSidebarOpen
+                  ? BRAIN_RIGHT_SIDEBAR_ID
+                  : undefined
+              }
+              aria-label={t(locale, "waves.information.open", {
+                name: wave.name,
+              })}
+              className={`tw-max-w-full tw-rounded tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-text-sm tw-font-medium tw-text-inherit focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400 ${titleHeightClass} ${isPhoneWave ? "tw-flex tw-items-center tw-leading-tight" : "tw-block tw-truncate tw-leading-6"}`}
+            >
+              {isPhoneWave ? (
+                <span className="tw-line-clamp-2 tw-min-w-0 tw-break-words tw-leading-[18px]">
+                  {wave.name}
+                </span>
+              ) : (
+                wave.name
+              )}
+            </button>
+          </h1>
+          {!isNarrow && !isPhoneWave && score}
+        </div>
+        {showDescriptionPreview && (
           <WaveDescriptionPopover
             wave={wave}
             align="left"
@@ -252,22 +327,6 @@ function MyStreamWaveHeaderIdentity({
               )}
             </span>
           </WaveDescriptionPopover>
-        ) : (
-          isCompact && (
-            <h1 className="tw-m-0 tw-truncate tw-text-sm tw-font-semibold tw-tracking-tight tw-text-white/95">
-              <button
-                type="button"
-                onClick={() => information?.open(wave.id)}
-                aria-haspopup="dialog"
-                aria-label={t(locale, "waves.information.open", {
-                  name: wave.name,
-                })}
-                className="tw-block tw-min-h-6 tw-max-w-full tw-truncate tw-rounded tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-text-sm tw-font-normal tw-leading-6 tw-text-inherit focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400"
-              >
-                {wave.name}
-              </button>
-            </h1>
-          )
         )}
       </div>
     </div>
@@ -282,10 +341,12 @@ export default function MyStreamWaveTabsHeader({
   headerActionsTooltipId,
   headerClassName,
   actionsClassName,
+  phoneActionBesideJoin,
   renderLeadingActions,
   renderTrailingActions,
   renderOverflowMenuItems,
 }: MyStreamWaveTabsHeaderProps) {
+  const locale = useBrowserLocale();
   const { toggleRightSidebar, isRightSidebarOpen } = useSidebarState();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -295,10 +356,10 @@ export default function MyStreamWaveTabsHeader({
     searchParams,
   });
   const { isApp } = useDeviceInfo();
+  const information = useWaveInformation();
   const { connectedProfile, activeProfileProxy } = useAuth();
   const { open: openSearch, trigger: searchTrigger } =
     useOpenMyStreamWaveSearch();
-  const displayTimeZoneMenuItem = useDisplayTimeZoneMenuItem();
 
   // Warm the wave search modal from the visitor's first interaction (or when
   // idle), so the first open does not wait on the network. The chunk stays out
@@ -308,8 +369,24 @@ export default function MyStreamWaveTabsHeader({
   const [isDescriptionPreviewTruncated, setIsDescriptionPreviewTruncated] =
     useState(false);
   const isDirectMessage = getWaveIsDirectMessage(wave);
-  // Reserve the description row's space even when it is empty, matching the
-  // pending header so metadata cannot move the divider and chat tabs.
+  const isCompactWave = isCompact && !isDirectMessage;
+  const isPhoneWave = !isApp && isCompactWave;
+  const phoneActionGap =
+    isPhoneWave && Boolean(phoneActionBesideJoin)
+      ? "!tw-gap-x-1 @[24rem]/phone-wave-actions:!tw-gap-x-3"
+      : "";
+  const displayTimeZoneMenuItem = useDisplayTimeZoneMenuItem({
+    checkable: isPhoneWave,
+  });
+  const backLayout = isCompactWave ? "back-compact" : "back";
+  const [headerRef, { width: headerWidth }] = useMeasure<HTMLElement>();
+  const isNarrow = isCompactWave && (headerWidth === 0 || headerWidth < 400);
+  const isCondensed =
+    !isCompact &&
+    !isDirectMessage &&
+    headerWidth > 0 &&
+    headerWidth < CONDENSED_HEADER_WIDTH_PX;
+  // Match the pending description row only when the loaded header has one.
   const headerMinHeight = wave.parent_wave
     ? "md:tw-min-h-[91px]"
     : "md:tw-min-h-[69px]";
@@ -332,7 +409,11 @@ export default function MyStreamWaveTabsHeader({
   const wavePictureContributors = getWavePictureContributors(wave);
   const showShareAction = !isDirectMessage;
   const previewText = getWaveDescriptionPreviewText(wave);
-  const showDescriptionPreview = showShareAction && !!previewText;
+  const showDescriptionPreview =
+    showShareAction &&
+    !!previewText &&
+    !isCompact &&
+    (headerWidth === 0 || headerWidth >= DESCRIPTION_PREVIEW_MIN_WIDTH_PX);
   const {
     mode: waveLinkActionMode,
     label: waveLinkActionLabel,
@@ -358,7 +439,12 @@ export default function MyStreamWaveTabsHeader({
     const newUrl = params.toString()
       ? `${basePath}?${params.toString()}`
       : basePath;
-    router.push(newUrl, { scroll: false });
+    const leave = () => router.push(newUrl, { scroll: false });
+    if (!isApp && isCompact) {
+      runPhoneChevronBackTransition(basePath, leave);
+    } else {
+      leave();
+    }
   };
 
   const searchMessagesLabel = "Search messages in this wave";
@@ -382,11 +468,15 @@ export default function MyStreamWaveTabsHeader({
   const actionContext: MyStreamWaveTabsHeaderActionContext = {
     activeContentTab,
     isCompact,
+    isCondensed,
+    isNarrow: isNarrow || isPhoneWave,
+    isPhoneWave,
     tooltipId: headerActionsTooltipId,
   };
-  const externalOverflowMenuItems = isCompact
-    ? (renderOverflowMenuItems?.(actionContext) ?? [])
-    : [];
+  const externalOverflowMenuItems =
+    isCompact || !isDirectMessage
+      ? (renderOverflowMenuItems?.(actionContext) ?? [])
+      : [];
   const headerOverflowMenuItems: CompactMenuItem[] = isCompact
     ? [
         displayTimeZoneMenuItem,
@@ -402,13 +492,67 @@ export default function MyStreamWaveTabsHeader({
           : []),
       ]
     : [];
+  const phoneMenuItems: CompactMenuItem[] = isPhoneWave
+    ? [
+        {
+          id: "wave-details",
+          label: rightSidebarCompactLabel,
+          icon: (
+            <InformationCircleIcon className="tw-size-4" aria-hidden="true" />
+          ),
+          onSelect: () => information?.open(wave.id),
+          deferUntilClosed: true,
+        },
+        {
+          id: "search-messages",
+          label: t(locale, "waves.drops.searchModal.title"),
+          icon: (
+            <MagnifyingGlassIcon className="tw-size-4" aria-hidden="true" />
+          ),
+          onSelect: openSearch,
+          deferUntilClosed: true,
+        },
+      ]
+    : [];
   const compactMenuItems = [
+    ...phoneMenuItems,
     ...externalOverflowMenuItems,
     ...headerOverflowMenuItems,
   ];
+  const compactActions =
+    isCompact && compactMenuItems.length > 0 ? (
+      <CompactWaveActions
+        items={compactMenuItems}
+        compactTrigger={isCompactWave}
+        phone={isPhoneWave}
+        triggerRef={isPhoneWave ? searchTrigger : undefined}
+        renderAdditionalControls={
+          isPhoneWave
+            ? (selectPhoneAction) => (
+                <>
+                  {renderLeadingActions?.({
+                    ...actionContext,
+                    selectPhoneAction,
+                  })}
+                  {renderTrailingActions?.({
+                    ...actionContext,
+                    selectPhoneAction,
+                  })}
+                </>
+              )
+            : undefined
+        }
+      />
+    ) : null;
+  const directTimeZoneVariant = isCompact ? "compact" : "header";
+  const centeredActionsClassName = `tw-flex tw-shrink-0 tw-self-center tw-items-center ${
+    isCompactWave
+      ? "tw-gap-x-0.5 @[21rem]/wave-header:tw-gap-x-2"
+      : "tw-gap-x-2"
+  }`;
 
   useLayoutEffect(() => {
-    if (!showDescriptionPreview || isCompact) {
+    if (!showDescriptionPreview) {
       const frameId = globalThis.requestAnimationFrame(() => {
         setIsDescriptionPreviewTruncated(false);
       });
@@ -450,25 +594,34 @@ export default function MyStreamWaveTabsHeader({
       globalThis.cancelAnimationFrame(frameId);
       observer.disconnect();
     };
-  }, [isCompact, previewText, showDescriptionPreview]);
+  }, [previewText, showDescriptionPreview]);
 
   return (
     <>
-      <div
-        className={`${headerClassName} ${isDirectMessage ? "" : headerMinHeight}`}
+      <header
+        ref={headerRef}
+        className={`${isPhoneWave ? "tw-flex tw-min-h-14 tw-items-center tw-justify-between tw-gap-3 tw-px-2 tw-pb-1 tw-pt-[max(0.25rem,env(safe-area-inset-top))]" : headerClassName} ${phoneActionGap} tw-flex-nowrap tw-border-x-0 tw-border-b tw-border-t-0 tw-border-solid tw-border-iron-800 tw-@container/wave-header ${showDescriptionPreview ? headerMinHeight : ""}`}
       >
-        <div className="tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-x-2 tw-self-start tw-pt-0.5">
+        <div
+          className={`tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-x-2 ${isCondensed || isCompactWave ? "tw-self-center" : "tw-self-start tw-pt-0.5"}`}
+        >
           {showBackButton && (
-            <button
+            <IconButton
               type="button"
               onClick={handleMobileBack}
-              className="tw-flex tw-h-9 tw-items-center tw-self-start tw-border-0 tw-bg-transparent tw-p-0 tw-px-1.5 tw-text-iron-300 tw-transition-colors hover:tw-text-iron-50 sm:-tw-ml-2.5 sm:tw-px-2.5"
+              size={isPhoneWave ? 44 : undefined}
+              layout={isPhoneWave ? undefined : backLayout}
               aria-label="Go back"
             >
-              <ArrowLeftIcon className="tw-h-5 tw-w-5 tw-flex-shrink-0 sm:tw-h-6 sm:tw-w-6" />
-            </button>
+              <ArrowLeftIcon
+                aria-hidden="true"
+                className="tw-size-4 tw-flex-shrink-0"
+              />
+            </IconButton>
           )}
           <MyStreamWaveHeaderIdentity
+            isNarrow={isNarrow}
+            isPhoneWave={isPhoneWave}
             isRightSidebarOpen={isRightSidebarOpen}
             descriptionPreviewRef={descriptionPreviewRef}
             directMessageProfileHref={directMessageProfileHref}
@@ -485,60 +638,90 @@ export default function MyStreamWaveTabsHeader({
               Renders nothing for other waves or with the flag off. */}
           <PlaintextDmEncryptionNotice wave={wave} compact={isCompact} />
         </div>
-        <div className={actionsClassName}>
-          <WaveJoinCta wave={wave} tooltipId={headerActionsTooltipId} />
-          {renderLeadingActions?.(actionContext)}
-          {showWaveRepAction && <WaveRepButton wave={wave} variant="compact" />}
-          {renderTrailingActions?.(actionContext)}
-          {isCompact && compactMenuItems.length > 0 && (
-            <CompactWaveActions items={compactMenuItems} />
-          )}
-          <button
-            type="button"
-            ref={searchTrigger}
-            onClick={openSearch}
-            onPointerEnter={preloadWaveDropsSearchModal}
-            onFocus={preloadWaveDropsSearchModal}
-            aria-label={searchMessagesLabel}
-            data-tooltip-id={headerActionsTooltipId}
-            data-tooltip-content={searchMessagesLabel}
-            className="tw-flex tw-h-8 tw-w-8 tw-items-center tw-justify-center tw-rounded-lg tw-border-0 tw-bg-iron-900 tw-text-iron-200 tw-ring-1 tw-ring-inset tw-ring-white/5 tw-transition-colors tw-duration-150 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400 desktop-hover:hover:tw-bg-iron-800 desktop-hover:hover:tw-text-white desktop-hover:hover:tw-ring-white/10"
-          >
-            <MagnifyingGlassIcon className="tw-h-4 tw-w-4 tw-flex-shrink-0" />
-          </button>
-          <DisplayTimeZoneSwitch
-            variant={isCompact ? "compact" : "header"}
+        <div
+          className={
+            isCondensed || isCompactWave
+              ? centeredActionsClassName
+              : actionsClassName
+          }
+        >
+          <WaveJoinCta
+            wave={wave}
             tooltipId={headerActionsTooltipId}
+            compact={isCompactWave}
           />
-          <button
-            type="button"
-            onClick={toggleRightSidebar}
-            data-tooltip-id={headerActionsTooltipId}
-            data-tooltip-content={
-              isCompact ? rightSidebarCompactLabel : rightSidebarActionLabel
-            }
-            className="tw-group tw-flex tw-h-8 tw-w-8 tw-items-center tw-justify-center tw-rounded-lg tw-border-0 tw-bg-iron-900 tw-ring-1 tw-ring-inset tw-ring-white/5 tw-transition-colors tw-duration-150 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400 desktop-hover:hover:tw-bg-iron-800 desktop-hover:hover:tw-ring-white/10"
-            aria-label={
-              isCompact ? rightSidebarCompactLabel : rightSidebarActionLabel
-            }
-            aria-controls={
-              isRightSidebarOpen ? BRAIN_RIGHT_SIDEBAR_ID : undefined
-            }
-            aria-expanded={isRightSidebarOpen}
-            aria-pressed={isRightSidebarOpen}
-          >
-            <ChevronDoubleLeftIcon
-              strokeWidth={2}
-              aria-hidden="true"
-              className={`tw-h-4 tw-w-4 tw-flex-shrink-0 tw-text-iron-200 tw-transition tw-duration-300 ${
-                isRightSidebarOpen
-                  ? "tw-rotate-180 desktop-hover:group-hover:tw-translate-x-0.5"
-                  : "tw-rotate-0 desktop-hover:group-hover:-tw-translate-x-0.5"
-              }`}
-            />
-          </button>
+          {isPhoneWave ? (
+            <>
+              {phoneActionBesideJoin}
+              {compactActions}
+            </>
+          ) : (
+            <>
+              {showWaveRepAction && (
+                <WaveRepButton wave={wave} variant="compact" />
+              )}
+              {renderLeadingActions?.(actionContext)}
+              {renderTrailingActions?.(actionContext)}
+              {isDirectMessage && compactActions}
+              <IconButton
+                type="button"
+                ref={searchTrigger}
+                onClick={openSearch}
+                onPointerEnter={preloadWaveDropsSearchModal}
+                onFocus={preloadWaveDropsSearchModal}
+                aria-label={searchMessagesLabel}
+                data-tooltip-id={headerActionsTooltipId}
+                data-tooltip-content={searchMessagesLabel}
+                layout={isCompactWave ? "toolbar-compact" : "toolbar"}
+              >
+                <MagnifyingGlassIcon className="tw-size-4 tw-flex-shrink-0" />
+              </IconButton>
+              {!isDirectMessage && compactActions}
+              {!isCompact && !isDirectMessage && (
+                <WaveHeaderDisplayMenu
+                  items={externalOverflowMenuItems}
+                  tooltipId={headerActionsTooltipId}
+                />
+              )}
+              {!isCompactWave && (
+                <DisplayTimeZoneSwitch
+                  variant={
+                    isDirectMessage ? directTimeZoneVariant : "indicator"
+                  }
+                  tooltipId={headerActionsTooltipId}
+                />
+              )}
+              <IconButton
+                type="button"
+                onClick={toggleRightSidebar}
+                data-tooltip-id={headerActionsTooltipId}
+                data-tooltip-content={
+                  isCompact ? rightSidebarCompactLabel : rightSidebarActionLabel
+                }
+                layout={isCompactWave ? "toolbar-compact" : "toolbar"}
+                aria-label={
+                  isCompact ? rightSidebarCompactLabel : rightSidebarActionLabel
+                }
+                aria-controls={
+                  isRightSidebarOpen ? BRAIN_RIGHT_SIDEBAR_ID : undefined
+                }
+                aria-expanded={isRightSidebarOpen}
+                aria-pressed={isRightSidebarOpen}
+              >
+                <ChevronDoubleLeftIcon
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className={`tw-size-4 tw-flex-shrink-0 tw-transition tw-duration-300 ${
+                    isRightSidebarOpen
+                      ? "tw-rotate-180 desktop-hover:group-hover:tw-translate-x-0.5"
+                      : "tw-rotate-0 desktop-hover:group-hover:-tw-translate-x-0.5"
+                  }`}
+                />
+              </IconButton>
+            </>
+          )}
         </div>
-      </div>
+      </header>
       <MyStreamActionTooltip id={headerActionsTooltipId} />
     </>
   );

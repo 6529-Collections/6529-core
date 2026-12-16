@@ -3,6 +3,9 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Link from "next/link";
 import type { ComponentProps } from "react";
+import { isE2eeEnabled } from "@/config/e2eeEnv";
+
+jest.mock("@/config/e2eeEnv", () => ({ isE2eeEnabled: jest.fn() }));
 
 jest.mock("next/link", () => ({
   __esModule: true,
@@ -43,6 +46,7 @@ describe("HeaderActionButtons", () => {
     (usePn as jest.Mock).mockReturnValue("/waves");
     (useSp as jest.Mock).mockReturnValue(new URLSearchParams());
     (useDeviceInfo as jest.Mock).mockReturnValue({ isApp: false });
+    jest.mocked(isE2eeEnabled).mockReturnValue(false);
   });
 
   it("creates new wave on the waves route with native history", async () => {
@@ -52,7 +56,7 @@ describe("HeaderActionButtons", () => {
     (useRt as jest.Mock).mockReturnValue({ push, replace, prefetch });
     const pushState = jest.spyOn(globalThis.history, "pushState");
     render(<HeaderActionButtons />);
-    await userEvent.click(screen.getByRole("button", { name: "Create Wave" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create wave" }));
     expect(pushState).toHaveBeenCalledWith(null, "", "/waves?create=wave");
     expect(replace).not.toHaveBeenCalled();
     expect(prefetch).not.toHaveBeenCalled();
@@ -64,7 +68,9 @@ describe("HeaderActionButtons", () => {
     const push = jest.fn();
     (useRt as jest.Mock).mockReturnValue({ push, replace: jest.fn() });
     render(<HeaderActionButtons />);
-    await userEvent.click(screen.getByRole("button", { name: "Create Wave" }));
+    const createWave = screen.getByRole("button", { name: "Create wave" });
+    expect(createWave).toHaveClass("tw-size-11");
+    await userEvent.click(createWave);
     expect(push).toHaveBeenCalledWith("/waves/create");
   });
 
@@ -101,7 +107,33 @@ describe("HeaderActionButtons", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it.each(["/waves", "/waves/create", "/messages/create", "/other"])(
+  it("prefetches the unified composer from the native header", () => {
+    jest.mocked(isE2eeEnabled).mockReturnValue(true);
+    (useDeviceInfo as jest.Mock).mockReturnValue({ isApp: true });
+    (usePn as jest.Mock).mockReturnValue("/messages");
+    (useRt as jest.Mock).mockReturnValue({
+      push: jest.fn(),
+      replace: jest.fn(),
+    });
+    render(<HeaderActionButtons />);
+
+    expect(screen.getByRole("link", { name: "New message" })).toHaveAttribute(
+      "href",
+      "/messages/new"
+    );
+    expect(Link).toHaveBeenCalledWith(
+      expect.objectContaining({ href: "/messages/new", prefetch: true }),
+      undefined
+    );
+  });
+
+  it.each([
+    "/waves",
+    "/waves/create",
+    "/messages/create",
+    "/messages/new",
+    "/other",
+  ])(
     "does not mount a prefetching dm link outside messages on %s",
     (pathname) => {
       (useDeviceInfo as jest.Mock).mockReturnValue({ isApp: true });
@@ -147,7 +179,7 @@ describe("HeaderActionButtons", () => {
     });
     render(<HeaderActionButtons />);
     expect(
-      screen.queryByRole("button", { name: "Create Wave" })
+      screen.queryByRole("button", { name: "Create wave" })
     ).not.toBeInTheDocument();
   });
 

@@ -10,6 +10,7 @@ import { BrainView } from "@/components/brain/mobile/brainMobileViews";
 import { useBrainMobileSubmissionRules } from "@/components/brain/mobile/BrainMobileSubmissionRulesContext";
 import { SidebarTab } from "@/components/brain/right-sidebar/BrainRightSidebarTypes";
 import { useWaveData } from "@/hooks/useWaveData";
+import { useWavesMoveScope } from "@/components/waves-move/WavesMoveScope";
 import {
   getHistoryWaveTab,
   WAVE_TAB_STORAGE_KEY,
@@ -147,6 +148,13 @@ jest.mock("@/components/brain/BrainDesktopDrop", () => ({
   ),
 }));
 
+const mockPreloadDropView = jest.fn();
+jest.mock("@/components/waves/drop/singleWaveDropLoader", () => ({
+  singleWaveDropLoader: {
+    preload: () => mockPreloadDropView(),
+  },
+}));
+
 let latestTabsProps: any = null;
 jest.mock("@/components/brain/mobile/BrainMobileTabs", () => ({
   __esModule: true,
@@ -274,10 +282,15 @@ jest.mock(
   })
 );
 
-jest.mock("@/components/brain/notifications/NotificationsContainer", () => ({
-  __esModule: true,
-  default: () => <div data-testid="notifications" />,
-}));
+jest.mock("@/components/brain/notifications/NotificationsContainer", () => {
+  const {
+    useWavesMoveScope,
+  } = require("@/components/waves-move/WavesMoveScope");
+  return {
+    __esModule: true,
+    default: () => <div data-testid="notifications">{useWavesMoveScope()}</div>,
+  };
+});
 
 const mockCreateWaveModal = jest.fn(
   ({
@@ -445,7 +458,7 @@ describe("BrainMobile", () => {
     expect(screen.getByTestId("drop")).toBeInTheDocument();
   });
 
-  it("closes an unavailable drop immediately and preserves native route state", () => {
+  it("restores native route state and chat interaction as the unavailable drop closes", async () => {
     mockPathname = "/waves/wave-1";
     mockSearchParams.set("drop", "d1");
     mockDropError = new Error("Unavailable");
@@ -463,7 +476,17 @@ describe("BrainMobile", () => {
     ).toBe("/waves/wave-1?tab=chat#message");
     expect(window.history.state).toEqual({ savedTab: "chat" });
     expect(mockReplace).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("single-drop-loading")).not.toBeInTheDocument();
+    expect(screen.getByTestId("wave-swipe-surface")).not.toHaveAttribute(
+      "inert"
+    );
+    expect(
+      screen.queryByRole("button", { name: "Close panel" })
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("single-drop-loading")
+      ).not.toBeInTheDocument()
+    );
   });
 
   it("shows pending feedback during a retry that retains the previous error", () => {
@@ -489,6 +512,19 @@ describe("BrainMobile", () => {
     dropData = { id: "d1" };
     render(<BrainMobile>child</BrainMobile>);
     expect(screen.getByTestId("drop")).toBeInTheDocument();
+  });
+
+  it("starts loading a linked Drop view before its data arrives", () => {
+    mockSearchParams.set("drop", "d1");
+    const { rerender } = render(<BrainMobile>child</BrainMobile>);
+    const overlay = screen.getByTestId("wave-drop-overlay");
+    expect(mockPreloadDropView).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status", { name: "Loading…" })).toBeVisible();
+
+    dropData = { id: "d1" };
+    rerender(<BrainMobile>child</BrainMobile>);
+    expect(screen.getByTestId("wave-drop-overlay")).toBe(overlay);
+    expect(screen.getByTestId("drop")).toBeVisible();
   });
 
   it("opens rules through the app view and focuses its persistent tab", async () => {
@@ -622,6 +658,57 @@ describe("BrainMobile", () => {
     }
   );
 
+  it("gives the mobile wave views the active wave's part in the move", async () => {
+    const ScopeProbe = () => (
+      <span data-testid="move-scope">{useWavesMoveScope()}</span>
+    );
+    mockSearchParams.set("wave", "1");
+    waveData = { ...createWave(false), stays_on_site: true };
+    const { unmount } = render(
+      <BrainMobile>
+        <ScopeProbe />
+      </BrainMobile>
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("move-scope")).toHaveTextContent("stays")
+    );
+    unmount();
+
+    waveData = { ...createWave(false), stays_on_site: false };
+    render(
+      <BrainMobile>
+        <ScopeProbe />
+      </BrainMobile>
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("move-scope")).toHaveTextContent("moves")
+    );
+  });
+
+  it("leaves notifications outside the open wave's part in the move", async () => {
+    mockPathname = "/notifications";
+    // The shell still holds a wave's data, which doesn't own this view.
+    waveData = { ...createWave(false), stays_on_site: true };
+    render(<BrainMobile>child</BrainMobile>);
+    await waitFor(() =>
+      expect(screen.getByTestId("notifications")).toHaveTextContent("none")
+    );
+  });
+
+  it("leaves the move's site-wide scope where no wave is open", async () => {
+    const ScopeProbe = () => (
+      <span data-testid="move-scope">{useWavesMoveScope()}</span>
+    );
+    render(
+      <BrainMobile>
+        <ScopeProbe />
+      </BrainMobile>
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("move-scope")).toHaveTextContent("none")
+    );
+  });
+
   it("keeps quick vote out of the default wave chat view in app", async () => {
     mockSearchParams.set("wave", "1");
     waveData = createWave(false);
@@ -723,11 +810,13 @@ describe("BrainMobile", () => {
       expect(mockRequestMainWavesList).toHaveBeenCalledTimes(
         isDirectMessage ? 0 : 1
       );
-      expect(mockClearLastVisited).toHaveBeenCalledWith(
-        isDirectMessage ? "dm" : "wave"
-      );
-      expect(mockSetActiveWave).toHaveBeenCalledWith(null, {
-        isDirectMessage,
+      await waitFor(() => {
+        expect(mockClearLastVisited).toHaveBeenCalledWith(
+          isDirectMessage ? "dm" : "wave"
+        );
+        expect(mockSetActiveWave).toHaveBeenCalledWith(null, {
+          isDirectMessage,
+        });
       });
     }
   );
@@ -752,9 +841,11 @@ describe("BrainMobile", () => {
     });
 
     expect(mockRequestMainWavesList).toHaveBeenCalledTimes(1);
-    expect(mockClearLastVisited).toHaveBeenCalledWith("wave");
-    expect(mockSetActiveWave).toHaveBeenCalledWith(null, {
-      isDirectMessage: false,
+    await waitFor(() => {
+      expect(mockClearLastVisited).toHaveBeenCalledWith("wave");
+      expect(mockSetActiveWave).toHaveBeenCalledWith(null, {
+        isDirectMessage: false,
+      });
     });
   });
 

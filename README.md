@@ -1,8 +1,35 @@
-# 6529-Desktop
+# 6529 Desktop Classic
 
 ## Overview
 
-6529 Desktop App supporting Windows, MacOS and Linux
+6529 Desktop Classic supports Windows, macOS, and Linux.
+
+| Build | App name | Link scheme |
+| --- | --- | --- |
+| Production | 6529 Desktop Classic | `classiccore6529://` |
+| Staging | 6529 Desktop Classic Staging | `stagingclassiccore6529://` |
+| Local | 6529 Desktop Classic Local | `localclassiccore6529://` |
+
+Classic keeps its existing app IDs, local storage, and update feeds. Open the
+updated app once to register its new scheme. On macOS and Windows, Classic
+releases its previous scheme if it still owns that association. Create fresh
+Classic links after upgrading. The `core6529://` scheme belongs to the new
+6529 Desktop app. For browser Connect Device on staging, use a Classic
+Staging build configured for the test backend.
+
+## Legacy indexing data
+
+Classic has retired local Ethereum indexing and TDH calculation. The old
+**ETH Transactions** and **TDH Calculation** pages now open **About**.
+Classic displays profile TDH from 6529.io. For independent daily TDH
+verification, open the standalone **6529 Validator** from **Local Services**.
+
+Upgrades retain old indexing data until you choose to clear it.
+Open **About → Legacy Data** to **Export** an optional SQLite archive or
+select **Clear data** to reclaim disk space. Cleanup preserves wallets,
+profiles, and local services. Fresh installs have no old index to clear.
+See the [Legacy Data guide](renderer/ops/docs/desktop/flow-getting-started.md#legacy-indexing-data)
+for export, cleanup, and full database backup instructions.
 
 ## Native notification previews
 
@@ -193,6 +220,8 @@ foreign navigation targets fall back to Notifications.
 
 ## Building and Publishing
 
+For the separate 6529 Validator Companion app, see [Companion release signing](.github/companion-signing/README.md).
+
 Publish the first Desktop release with encrypted DMs only after the C+ backend
 and web releases are live in production. The
 [C+ release checklist](renderer/ops/workstreams/e2ee-suite-0x004e/release-checklist.md#23-desktop-and-phone-within-1-day-of-web-live)
@@ -257,6 +286,10 @@ uploads artifacts with the AWS CLI (multipart for large files), and conditionall
 writes `latest-mac.yml` last. The previous manifest is retained under
 `mac/manifest-backups/`; a concurrently changed feed is never overwritten.
 The AWS CLI and the normal S3 credentials are required for publishing.
+In GitHub Actions the release workflows sign in through the GitHub OIDC role in
+the repository variable `AWS_RELEASE_ROLE_ARN` (release paths in `6529bucket`
+and the release CloudFront invalidation only; no stored access keys). The role
+accepts runs from `main` and `v*` release branches.
 These staging/production commands always publish, as before; use the Local
 or architecture-specific production targets for packaging without publication.
 Run only one Mac publisher per environment at a time. The ETag protects the
@@ -333,9 +366,9 @@ It defaults to on and is saved in the current user-data profile. Changes take
 effect only after fully quitting and reopening the app, not after refreshing
 the renderer or closing a window while the app remains in the background.
 The compact panel keeps a stable status/action row when the preference changes.
-**Restart now** directly restarts the same app/profile after stopping workers
-and IPFS; it does not show the Quit/Run in Background chooser. Saving alone
-never restarts the app. More details expands the explanation. When IPFS is off, the
+**Restart now** restarts the app with the same profile. It gives active
+Legacy Data operations and IPFS shutdown time to finish before relaunching.
+Saving alone never restarts the app. More details expands the explanation. When IPFS is off, the
 My IPFS menu item shows an Off badge and links directly to this setting.
 
 When disabled, the app does not initialize, migrate, configure, attach to or
@@ -408,7 +441,7 @@ The above commands will:
 
 Use [**Build All Platforms** GitHub workflow](https://github.com/6529-Collections/6529-core/actions/workflows/build-all-platforms.yml)
 
-- Branch: select your branch
+- Branch: select `main` or a `v*` release branch at the commit that built the unsigned ZIPs
 - Environment: select between Staging or Production
 - Version: type version to build (must match the new version in package.json)
 - Flow: Sign Windows
@@ -438,16 +471,10 @@ Use [**Build All Platforms** GitHub workflow](https://github.com/6529-Collection
 - Version: type version to build (must match the new version in package.json)
 - Flow: Linux
 
-### Publish Links
+### GitHub Actions release flow
 
-Once all 3 platforms are built, we publish the downloads links per platform / packaged version in html pages saved on S3. To do this use Use [**Build All Platforms** GitHub workflow](https://github.com/6529-Collections/6529-core/actions/workflows/build-all-platforms.yml)
+Run [**Build 6529 Desktop**](https://github.com/6529-Collections/6529-core/actions/workflows/build-all-platforms.yml)
+from `main` or a `v*` release branch. Use the version in `package.json`.
 
-- Branch: select your branch
-- Environment: select between Staging or Production
-- Version: type version to build (must match the new version in package.json)
-- Flow: Publish
-
-The above will extract the latest download links per platform and create html pages per platform for this new version on s3 in the following format:
-`https://d3lqz0a4bldqgf.cloudfront.net/6529-core-app/<os>/links/<version>.html`
-You should get 3 html links (one per platform) which can be shared on Brain in the [6529 Desktop Releases Wave](https://6529.io/waves?wave=a871e152-5567-4407-80cc-382b475bee1a).
-Note: the above github workflow will create links both to s3 and arweave and add them to the htmls automatically.
+See the [desktop release workflow diagrams](ops/diagrams/desktop-release-workflow.md)
+for all dispatch options and when each one publishes an update.

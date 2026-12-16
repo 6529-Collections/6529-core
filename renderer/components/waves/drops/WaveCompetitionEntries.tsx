@@ -3,6 +3,7 @@
 import MediaDisplay from "@/components/drops/view/item/content/media/MediaDisplay";
 import DropVoteProgressing from "@/components/drops/view/utils/DropVoteProgressing";
 import { QueryKey } from "@/components/react-query-wrapper/ReactQueryWrapper";
+import { WavesMoveScope } from "@/components/waves-move/WavesMoveScope";
 import type { ApiDrop } from "@/generated/models/ApiDrop";
 import { ApiDropType } from "@/generated/models/ApiDropType";
 import type { ApiWaveMin } from "@/generated/models/ApiWaveMin";
@@ -22,12 +23,13 @@ import {
 } from "../drop/SingleWaveDropVote";
 import { SubmissionPosition } from "./SubmissionPosition";
 import type { WaveCompetitionPreviewTab } from "./WaveCompetitionBadges";
+import { WaveCompetitionEntriesLoading } from "./WaveCompetitionEntriesLoading";
 import Button from "@/components/utils/button/Button";
-import { DropAuthorSignedIndicator } from "@/components/waves/drops/signature/DropAuthorSignedMarker";
 import {
-  isDropAuthorSigned,
-  withAuthorSignedLabel,
-} from "@/components/waves/drops/signature/dropAuthorSigned";
+  AuthorSignedLabel,
+  DropAuthorSignedIndicator,
+} from "@/components/waves/drops/signature/DropAuthorSignedMarker";
+import { isDropAuthorSigned } from "@/components/waves/drops/signature/dropAuthorSigned";
 
 interface WaveCompetitionEntriesProps {
   readonly authorId: string;
@@ -62,21 +64,6 @@ const getFirstMedia = (drop: ApiDrop) => {
   }
 
   return null;
-};
-
-const LoadingState = () => {
-  const locale = useBrowserLocale();
-
-  return (
-    <output className="tw-flex tw-h-72 tw-items-center tw-justify-center">
-      <span className="tw-flex tw-flex-col tw-items-center tw-gap-4">
-        <span className="tw-size-8 tw-animate-spin tw-rounded-full tw-border-x-0 tw-border-b tw-border-t-0 tw-border-solid tw-border-iron-400 motion-reduce:tw-animate-none" />
-        <span className="tw-text-sm tw-text-iron-400">
-          {t(locale, "waves.competitionBadges.loading")}
-        </span>
-      </span>
-    </output>
-  );
 };
 
 export const WaveCompetitionEntries = ({
@@ -114,7 +101,7 @@ export const WaveCompetitionEntries = ({
   }, [authorId, kind, queryClient, wave.id]);
 
   if (isLoading) {
-    return <LoadingState />;
+    return <WaveCompetitionEntriesLoading />;
   }
 
   if (isError) {
@@ -166,11 +153,10 @@ export const WaveCompetitionEntries = ({
           const title = getEntryTitle(drop, untitledLabel);
           // The card is one button, so its seal is static and the signed
           // status joins the button's name.
-          const entryLabel = withAuthorSignedLabel(
-            locale,
-            t(locale, "waves.competitionBadges.openEntry", { title }),
-            drop
-          );
+          const entryLabel = t(locale, "waves.competitionBadges.openEntry", {
+            title,
+          });
+          const entryLabelId = `competition-entry-label-${drop.id}`;
           const showVote =
             drop.drop_type === ApiDropType.Participatory && drop.voting_open;
 
@@ -181,7 +167,7 @@ export const WaveCompetitionEntries = ({
             >
               <button
                 type="button"
-                aria-label={entryLabel}
+                aria-labelledby={entryLabelId}
                 onClick={() => onDropClick(drop)}
                 className={`tw-group tw-relative tw-flex tw-w-full tw-flex-1 tw-cursor-pointer tw-flex-col tw-overflow-hidden tw-border tw-border-solid tw-p-0 tw-text-left focus:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400 ${
                   isApp
@@ -189,6 +175,11 @@ export const WaveCompetitionEntries = ({
                     : "tw-mb-3 tw-rounded-lg tw-border-iron-800 tw-bg-iron-950/50 tw-shadow-lg tw-transition-all tw-duration-300 tw-ease-out desktop-hover:hover:tw-border-iron-700 desktop-hover:hover:tw-shadow-xl"
                 }`}
               >
+                <AuthorSignedLabel
+                  id={entryLabelId}
+                  drop={drop}
+                  label={entryLabel}
+                />
                 <div
                   className={`tw-relative tw-aspect-square tw-w-full tw-overflow-hidden ${
                     isApp ? "tw-bg-black/25" : "tw-bg-iron-950/50"
@@ -259,17 +250,27 @@ export const WaveCompetitionEntries = ({
                   <div className="tw-mt-auto tw-flex tw-items-center tw-gap-2 tw-text-xs tw-text-iron-500">
                     <CalendarDaysIcon className="tw-size-4 tw-flex-shrink-0" />
                     <span>{formatDate(locale, drop.created_at)}</span>
-                    {isDropAuthorSigned(drop) && <DropAuthorSignedIndicator />}
+                    {isDropAuthorSigned(drop) && (
+                      <DropAuthorSignedIndicator drop={drop} />
+                    )}
                   </div>
                 </div>
               </button>
 
               {showVote && (
-                <SingleWaveDropVote
-                  drop={drop}
-                  size={SingleWaveDropVoteSize.MINI}
-                  onVoteSuccess={handleVoteSuccess}
-                />
+                // The preview opens from badges outside any wave too; the
+                // vote follows its own wave's part in the move.
+                <WavesMoveScope
+                  wave={drop.wave}
+                  waveId={drop.wave.id}
+                  dropId={drop.id}
+                >
+                  <SingleWaveDropVote
+                    drop={drop}
+                    size={SingleWaveDropVoteSize.MINI}
+                    onVoteSuccess={handleVoteSuccess}
+                  />
+                </WavesMoveScope>
               )}
             </div>
           );

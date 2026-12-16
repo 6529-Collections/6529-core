@@ -15,9 +15,9 @@ import { createPortal } from "react-dom";
 import { Tooltip } from "react-tooltip";
 import type { LeaderboardViewMode } from "../types";
 import {
-  getMainStageTabClassName,
-  MAIN_STAGE_TABLIST_CLASS_NAME,
-} from "./mainStageToolbarStyles";
+  CONNECTED_TAB_LIST_CLASSES,
+  getConnectedTabButtonClasses,
+} from "@/components/utils/select/tabs/connectedTabStyles";
 
 type ActionsRemeasureVariant = "none" | "filter-only" | "with-drop";
 type LeaderboardSortItem = CommonSelectItem<WaveDropsLeaderboardSort>;
@@ -40,11 +40,11 @@ export function getHeaderControlsRowClass({
   if (showAdditionalActionFilter) {
     return "tw-flex tw-min-w-0 tw-flex-1 tw-flex-wrap tw-items-center tw-gap-2";
   }
-  return `tw-flex tw-min-w-0 ${flexClass} tw-flex-nowrap tw-items-start ${
+  return `tw-flex tw-min-w-0 ${flexClass} tw-flex-nowrap tw-items-center max-md:tw-w-full max-md:tw-justify-between ${
     compactSubmissionControls
-      ? "tw-gap-1 [&_[role=tab]]:tw-w-[26px]"
+      ? "tw-gap-2 md:tw-gap-1 md:[&_[role=tab]]:tw-w-[26px]"
       : "tw-gap-2"
-  } ${basisClass} ${balanceSubmissionRows ? "tw-justify-between" : ""} ${
+  } ${basisClass} ${balanceSubmissionRows ? "md:tw-justify-between" : ""} ${
     enableControlsScroll
       ? "tw-no-scrollbar tw-overflow-x-auto tw-scrollbar-thin tw-scrollbar-track-transparent tw-scrollbar-thumb-iron-700/60"
       : "tw-overflow-x-hidden"
@@ -65,6 +65,7 @@ export function PriceActionsRow({
   showAdditionalActions,
   actionMode,
   wrapActions,
+  desktopOnly,
   children,
 }: {
   readonly isVisible: boolean;
@@ -74,6 +75,7 @@ export function PriceActionsRow({
   readonly showAdditionalActions: boolean;
   readonly actionMode?: "full" | "icon" | undefined;
   readonly wrapActions?: boolean | undefined;
+  readonly desktopOnly: boolean;
   readonly children: React.ReactNode;
 }) {
   if (!isVisible) return null;
@@ -86,7 +88,7 @@ export function PriceActionsRow({
       data-wrap={wrapStatus}
       className={`tw-ml-auto tw-flex tw-flex-shrink-0 tw-items-center tw-gap-2 ${
         showAdditionalActions ? "tw-max-w-full tw-flex-wrap" : ""
-      } ${wrapActions ? "tw-basis-auto" : ""}`}
+      } ${wrapActions ? "tw-basis-auto" : ""} ${desktopOnly ? "max-md:tw-hidden" : ""}`}
     >
       {children}
     </div>
@@ -97,6 +99,7 @@ export function SubmissionActionsRow({
   isVisible,
   refObject,
   balanceRows,
+  desktopOnly,
   additionalActions,
   onCreateDrop,
   createLabel,
@@ -104,6 +107,7 @@ export function SubmissionActionsRow({
   readonly isVisible: boolean;
   readonly refObject: React.RefObject<HTMLDivElement | null>;
   readonly balanceRows: boolean;
+  readonly desktopOnly: boolean;
   readonly additionalActions: React.ReactNode;
   readonly onCreateDrop: (() => void) | undefined;
   readonly createLabel: string;
@@ -115,7 +119,7 @@ export function SubmissionActionsRow({
       ref={refObject}
       className={`tw-flex tw-max-w-full tw-flex-wrap tw-items-center tw-gap-2 ${
         balanceRows ? "tw-w-full tw-justify-between" : "tw-ml-auto"
-      }`}
+      } ${desktopOnly ? "max-md:tw-hidden" : ""}`}
     >
       {additionalActions}
       {onCreateDrop && (
@@ -125,6 +129,26 @@ export function SubmissionActionsRow({
         </Button>
       )}
     </div>
+  );
+}
+
+export function MobileLeaderboardCreateButton({
+  label,
+  onClick,
+}: {
+  readonly label: string;
+  readonly onClick: () => void;
+}) {
+  return (
+    <Button
+      onClick={onClick}
+      variant="primary"
+      size="sm"
+      className="tw-min-w-0 tw-max-w-full max-md:tw-text-[13px]"
+    >
+      <PlusIcon className="tw-size-4 tw-flex-shrink-0" />
+      <span className="tw-truncate">{label}</span>
+    </Button>
   );
 }
 
@@ -146,7 +170,7 @@ export const getActionsRemeasureVariant = ({
   return showPriceActions ? "filter-only" : "none";
 };
 
-export const getHeaderRowFlexClass = ({
+const getHeaderRowFlexClass = ({
   showPriceActions,
   shouldRenderActionsInPriceRow,
   wrapActions,
@@ -163,6 +187,36 @@ export const getHeaderRowFlexClass = ({
   }
   return wrapActions ? "tw-flex-wrap" : "tw-flex-nowrap";
 };
+
+export function getHeaderRowLayout({
+  showPriceActions,
+  isPriceFiltersOpen,
+  wrapActions,
+  showAdditionalActions,
+  useStackedPhoneLayout,
+}: {
+  readonly showPriceActions: boolean;
+  readonly isPriceFiltersOpen: boolean;
+  readonly wrapActions: boolean;
+  readonly showAdditionalActions: boolean;
+  readonly useStackedPhoneLayout: boolean;
+}) {
+  const shouldRenderActionsInPriceRow =
+    showPriceActions && isPriceFiltersOpen && wrapActions;
+  const flexClass = showAdditionalActions
+    ? "tw-flex-wrap"
+    : getHeaderRowFlexClass({
+        showPriceActions,
+        shouldRenderActionsInPriceRow,
+        wrapActions,
+      });
+  return {
+    shouldRenderActionsInPriceRow,
+    controlsRowBasisClass:
+      wrapActions && !shouldRenderActionsInPriceRow ? "tw-basis-full" : "",
+    headerClassName: `tw-flex tw-gap-2 ${flexClass} ${useStackedPhoneLayout ? "tw-items-center max-md:tw-grid max-md:tw-grid-cols-1" : "tw-items-start"}`,
+  };
+}
 
 const DropModeGlyphIcon: React.FC<{
   readonly className?: string | undefined;
@@ -204,17 +258,11 @@ const getViewModeTabClass = (
   activeMode: LeaderboardViewMode,
   isMainStage: boolean
 ): string => {
-  if (isMainStage) {
-    return `${getMainStageTabClassName(activeMode === mode)} tw-w-8`;
-  }
-  const baseClassName =
-    "tw-flex tw-h-[30px] tw-w-[30px] tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-solid tw-transition-[color,background-color,border-color,box-shadow] tw-duration-200 tw-ease-out focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400/70 focus-visible:tw-ring-offset-1 focus-visible:tw-ring-offset-iron-900 motion-reduce:tw-transition-none";
-
-  if (activeMode === mode) {
-    return `${baseClassName} tw-border-primary-500/25 tw-bg-primary-500/10 tw-text-primary-300 tw-shadow-sm tw-shadow-black/30`;
-  }
-
-  return `${baseClassName} tw-border-transparent tw-bg-transparent tw-text-iron-500 desktop-hover:hover:tw-bg-iron-800/50 desktop-hover:hover:tw-text-iron-200`;
+  return getConnectedTabButtonClasses({
+    isActive: activeMode === mode,
+    size: isMainStage ? "sm" : "xs",
+    presentation: "icon",
+  });
 };
 
 const getViewModeIcon = (mode: LeaderboardViewMode): React.ReactNode => {
@@ -248,11 +296,7 @@ export const HeaderViewModeTabs: React.FC<HeaderViewModeTabsProps> = ({
     ref={refObject}
     role="tablist"
     aria-label="Leaderboard view modes"
-    className={
-      isMainStage
-        ? MAIN_STAGE_TABLIST_CLASS_NAME
-        : "tw-box-border tw-flex tw-h-[38px] tw-flex-shrink-0 tw-items-center tw-gap-0.5 tw-whitespace-nowrap tw-rounded-lg tw-border tw-border-solid tw-border-white/[0.06] tw-bg-iron-900/75 tw-p-1 tw-shadow-sm tw-shadow-black/30 tw-backdrop-blur"
-    }
+    className={`tw-box-border tw-flex ${isMainStage ? "tw-h-[38px]" : "tw-h-9 md:tw-h-[38px]"} tw-flex-shrink-0 tw-items-center tw-whitespace-nowrap ${CONNECTED_TAB_LIST_CLASSES} ${isMainStage ? "" : "tw-backdrop-blur"}`}
   >
     {viewModes.map((mode) => {
       const label = getViewModeLabel(mode);
@@ -301,60 +345,75 @@ export const HeaderViewModeTabs: React.FC<HeaderViewModeTabsProps> = ({
   </div>
 );
 
-interface PriceActionsProps {
-  readonly createLabel: string;
+interface PriceFilterToggleProps {
   readonly isCompactActions: boolean;
   readonly isPriceFiltersOpen: boolean;
   readonly hasActivePriceFilters: boolean;
-  readonly showCreateAction: boolean;
   readonly waveId: string;
-  readonly onCreateDrop?: (() => void) | undefined;
   readonly onTogglePriceFilters: () => void;
+  readonly className?: string | undefined;
+  readonly testId?: string | undefined;
+}
+
+export const PriceFilterToggle: React.FC<PriceFilterToggleProps> = ({
+  isCompactActions,
+  isPriceFiltersOpen,
+  hasActivePriceFilters,
+  waveId,
+  onTogglePriceFilters,
+  className,
+  testId = "leaderboard-price-toggle",
+}) => (
+  <button
+    type="button"
+    data-testid={testId}
+    aria-label="Toggle filters"
+    aria-expanded={isPriceFiltersOpen}
+    aria-controls={`leaderboard-price-panel-${waveId}`}
+    onClick={onTogglePriceFilters}
+    className={`tw-inline-flex tw-h-9 tw-items-center tw-rounded-lg tw-border tw-border-solid tw-text-meta tw-font-medium tw-transition ${
+      isCompactActions
+        ? "tw-w-9 tw-justify-center tw-px-0"
+        : "tw-gap-2 tw-px-3.5"
+    } ${
+      isPriceFiltersOpen || hasActivePriceFilters
+        ? "tw-border-white/15 tw-bg-white/10 tw-text-iron-100"
+        : "tw-border-white/10 tw-bg-iron-950 tw-text-iron-200 desktop-hover:hover:tw-border-white/15 desktop-hover:hover:tw-bg-white/5"
+    } ${className ?? ""}`}
+  >
+    <AdjustmentsHorizontalIcon className="tw-size-4 tw-flex-shrink-0" />
+    {isCompactActions ? (
+      <span className="tw-sr-only">Filters</span>
+    ) : (
+      <span>Filters</span>
+    )}
+  </button>
+);
+
+interface PriceActionsProps extends PriceFilterToggleProps {
+  readonly createLabel: string;
+  readonly showCreateAction: boolean;
+  readonly onCreateDrop?: (() => void) | undefined;
 }
 
 export const PriceActions: React.FC<PriceActionsProps> = ({
   createLabel,
-  isCompactActions,
-  isPriceFiltersOpen,
-  hasActivePriceFilters,
   showCreateAction,
-  waveId,
   onCreateDrop,
-  onTogglePriceFilters,
+  ...filterProps
 }) => (
   <>
-    <button
-      type="button"
-      data-testid="leaderboard-price-toggle"
-      aria-label="Toggle filters"
-      aria-expanded={isPriceFiltersOpen}
-      aria-controls={`leaderboard-price-panel-${waveId}`}
-      onClick={onTogglePriceFilters}
-      className={`tw-inline-flex tw-h-9 tw-items-center tw-rounded-lg tw-border tw-border-solid tw-text-xs tw-font-semibold tw-transition ${
-        isCompactActions
-          ? "tw-w-9 tw-justify-center tw-px-0"
-          : "tw-gap-2 tw-px-3.5"
-      } ${
-        isPriceFiltersOpen || hasActivePriceFilters
-          ? "tw-border-white/15 tw-bg-white/10 tw-text-iron-100"
-          : "tw-border-white/10 tw-bg-iron-950 tw-text-iron-200 desktop-hover:hover:tw-border-white/15 desktop-hover:hover:tw-bg-white/5"
-      }`}
-    >
-      <AdjustmentsHorizontalIcon className="tw-size-4 tw-flex-shrink-0" />
-      {isCompactActions ? (
-        <span className="tw-sr-only">Filters</span>
-      ) : (
-        <span>Filters</span>
-      )}
-    </button>
+    <PriceFilterToggle {...filterProps} />
     {showCreateAction && (
       <Button
         onClick={() => onCreateDrop?.()}
         variant="primary"
         size="sm"
-        className={isCompactActions ? "tw-w-9 tw-px-0" : "tw-px-3.5"}
+        className={
+          filterProps.isCompactActions ? "tw-w-9 tw-px-0" : "tw-px-3.5"
+        }
       >
-        {isCompactActions ? (
+        {filterProps.isCompactActions ? (
           <>
             <DropModeGlyphIcon />
             <span className="tw-sr-only">{createLabel}</span>
@@ -404,7 +463,7 @@ export const MeasurementProbes: React.FC<MeasurementProbesProps> = ({
       {sortItems.map((item) => (
         <div
           key={item.key}
-          className="tw-flex tw-items-center tw-justify-center tw-whitespace-nowrap tw-rounded-lg tw-border-0 tw-px-3 tw-py-2.5 tw-text-xs tw-font-semibold"
+          className="tw-flex tw-items-center tw-justify-center tw-whitespace-nowrap tw-rounded-lg tw-border-0 tw-px-3 tw-py-2.5 tw-text-meta tw-font-medium"
         >
           {item.label}
         </div>
@@ -413,7 +472,7 @@ export const MeasurementProbes: React.FC<MeasurementProbesProps> = ({
 
     <div
       ref={sortDropdownProbeRef}
-      className="tailwind-scope tw-inline-flex tw-whitespace-nowrap tw-rounded-lg tw-py-2.5 tw-pl-2 tw-pr-6 tw-text-xs tw-font-semibold tw-ring-1 tw-ring-inset tw-ring-iron-700"
+      className="tailwind-scope tw-inline-flex tw-whitespace-nowrap tw-rounded-lg tw-py-2.5 tw-pl-2 tw-pr-6 tw-text-meta tw-font-medium tw-ring-1 tw-ring-inset tw-ring-iron-700"
     >
       {activeSortLabel}
     </div>
@@ -424,7 +483,7 @@ export const MeasurementProbes: React.FC<MeasurementProbesProps> = ({
           ref={actionsFullProbeRef}
           className="tw-inline-flex tw-items-center tw-gap-2"
         >
-          <div className="tw-inline-flex tw-h-9 tw-items-center tw-gap-2 tw-rounded-lg tw-border tw-border-solid tw-border-white/10 tw-bg-iron-950 tw-px-3.5 tw-text-xs tw-font-semibold tw-text-iron-200">
+          <div className="tw-inline-flex tw-h-9 tw-items-center tw-gap-2 tw-rounded-lg tw-border tw-border-solid tw-border-white/10 tw-bg-iron-950 tw-px-3.5 tw-text-meta tw-font-medium tw-text-iron-200">
             <AdjustmentsHorizontalIcon className="tw-size-4 tw-flex-shrink-0" />
             <span>Filters</span>
           </div>

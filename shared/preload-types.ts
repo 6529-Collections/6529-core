@@ -1,9 +1,9 @@
 import type {
   LogLine,
-  PaginatedResponseLocal,
-  ScheduledWorkerStatus,
   SeedWalletRequest,
+  SeedWalletRequestResult,
 } from "./types";
+import type { LegacyStorageResult } from "./legacy-storage";
 import type { NativeAuthResult } from "./native-auth-result";
 import type { DesktopProfileState } from "./desktop-profile-state";
 import type { DesktopValidatorStatus } from "./desktop-validator";
@@ -32,6 +32,18 @@ export type SanitizedProfilePicture =
     }
   | { readonly ok: false; readonly error: string };
 
+export interface BrowserWalletRequestInput {
+  readonly browser: string;
+  readonly method: string;
+  readonly params: readonly unknown[];
+  readonly address: string;
+  readonly chainId: number;
+}
+
+export type BrowserWalletRequestOutcome =
+  | { readonly ok: true; readonly value: string }
+  | { readonly ok: false; readonly code: string; readonly message: string };
+
 export interface ElectronAPI {
   on: (channel: string, callback: Function) => void;
   send: (channel: string, ...args: any[]) => void;
@@ -56,6 +68,7 @@ export interface ElectronAPI {
   getDesktopValidatorVisible: () => Promise<boolean>;
   setDesktopValidatorVisible: (visible: boolean) => Promise<boolean>;
   getDesktopValidatorStatus: () => Promise<DesktopValidatorStatus>;
+  isDesktopValidatorInstalled: () => Promise<boolean>;
   openDesktopValidator: () => Promise<void>;
   sanitizeProfilePicture: (bytes: ArrayBuffer) => Promise<SanitizedProfilePicture>;
   getLocalIpfsPreferences: () => Promise<LocalIpfsPreferencesSnapshot>;
@@ -64,9 +77,15 @@ export interface ElectronAPI {
   onIpfsStatusChange: (callback: (status: IpfsStatus) => void) => () => void;
   onLocalIpfsFrameFailed: (callback: (url: string) => void) => () => void;
   getMainWorker: () => Promise<any>;
-  getScheduledWorkers: () => Promise<any>;
+  getLegacyStorage: () => Promise<LegacyStorageResult["status"]>;
+  exportLegacyStorage: () => Promise<LegacyStorageResult["export"] | null>;
+  clearLegacyStorage: () => Promise<LegacyStorageResult["clear"] | null>;
   getCrashReports: () => Promise<any>;
   onWalletConnection: (connectionData: any) => void;
+  /** Has 6529 Desktop issue a browser wallet request and wait for its checked result. */
+  browserWalletRequest: (
+    request: BrowserWalletRequestInput
+  ) => Promise<BrowserWalletRequestOutcome>;
   handleWalletResponse: (response: any) => void;
   onNavigate: (url: any) => void;
   navigationReady: () => Promise<void>;
@@ -76,24 +95,6 @@ export interface ElectronAPI {
   ) => void;
   offNotificationNavigate: (
     callback: (event: any, payload: NotificationNavigatePayload) => void
-  ) => void;
-  onWorkerUpdate: (
-    callback: (
-      namespace: string,
-      status: ScheduledWorkerStatus,
-      message: string,
-      action?: string,
-      statusPercentage?: number
-    ) => void
-  ) => void;
-  offWorkerUpdate: (
-    callback: (
-      namespace: string,
-      status: ScheduledWorkerStatus,
-      message: string,
-      action?: string,
-      statusPercentage?: number
-    ) => void
   ) => void;
   getLastLines: (
     filePath: string,
@@ -148,6 +149,7 @@ export interface ElectronNativeLegacyDesktopConnectionShareResponse {
 
 export interface ElectronNativeAuth {
   profilesReady: () => Promise<void>;
+  restartProfileRestore: () => Promise<void>;
   restoreProfiles: (current: DesktopProfileState) => Promise<DesktopProfileState>;
   saveProfiles: (state: DesktopProfileState) => Promise<void>;
   isAvailable: () => Promise<boolean>;
@@ -220,63 +222,14 @@ export interface ElectronUpdater {
 }
 
 export interface ElectronSeedConnector {
-  initRequest: (request: SeedWalletRequest) => void;
-  onInitRequest: (callback: any) => void;
-  offInitRequest: (callback: any) => void;
+  initRequest: (request: SeedWalletRequest) => Promise<SeedWalletRequestResult>;
+  onInitRequest: (callback: (request: SeedWalletRequest) => void) => () => void;
+  onSettled: (callback: (requestId: string) => void) => () => void;
+  onWalletInvalidated: (callback: (address: string) => void) => () => void;
   showToast: (toast: { type: string; message: string }) => void;
-  onShowToast: (callback: any) => void;
-  offShowToast: (callback: any) => void;
-  confirm: (request: SeedWalletRequest) => void;
-  onConfirm: (callback: any) => void;
-  offConfirm: (callback: any) => void;
-  reject: (request: SeedWalletRequest) => void;
-  onReject: (callback: any) => void;
-  offReject: (callback: any) => void;
-  disconnect: () => void;
-  onDisconnect: (callback: any) => void;
-  offDisconnect: (callback: any) => void;
-}
-
-export interface RawTransaction {
-  readonly created_at: Date;
-  readonly transaction: string;
-  readonly block: number;
-  readonly transaction_date: number;
-  readonly from_address: `0x${string}`;
-  readonly from_display?: string;
-  readonly to_address: `0x${string}`;
-  readonly to_display?: string;
-  readonly contract: string;
-  readonly token_id: number;
-  readonly token_count: number;
-  readonly value: number;
-  readonly royalties: number;
-  readonly gas_gwei: number;
-  readonly gas_price: number;
-  readonly gas_price_gwei: number;
-  readonly gas: number;
-}
-
-export type RawTransactionResponse = PaginatedResponseLocal<RawTransaction>;
-
-export interface ElectronLocalDB {
-  getTdhInfo: () => Promise<any>;
-  getTdhInfoForKey: (key: string) => Promise<any>;
-  getTransactions: (
-    startDate?: number,
-    endDate?: number,
-    page?: number,
-    limit?: number,
-    contractAddress?: string,
-    transactionHash?: string,
-    sortDirection?: string
-  ) => Promise<RawTransactionResponse>;
-  getNfts: (
-    page?: number,
-    limit?: number,
-    contractAddress?: string,
-    search?: string,
-    season?: number,
-    sortDirection?: string
-  ) => Promise<any>;
+  onShowToast: (callback: (toast: { type: "success" | "error"; message: string }) => void) => () => void;
+  confirm: (requestId: string) => void;
+  reject: (requestId: string) => void;
+  disconnect: () => Promise<void>;
+  onDisconnect: (callback: () => void) => () => void;
 }

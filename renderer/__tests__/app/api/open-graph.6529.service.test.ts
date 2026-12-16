@@ -1,5 +1,9 @@
+import {
+  memeLabCard,
+  memeLabStats,
+} from "@/__tests__/fixtures/memeLabFixtures";
 import { createFirstParty6529Plan } from "@/app/api/open-graph/6529/service";
-import { MEMELAB_CONTRACT, MEMES_CONTRACT } from "@/constants/constants";
+import { MEMES_CONTRACT } from "@/constants/constants";
 import { publicEnv } from "@/config/env";
 import { getStagingApiKey } from "@/config/serverEnv";
 
@@ -257,7 +261,8 @@ describe("createFirstParty6529Plan", () => {
 
     const { data } = await plan!.execute();
 
-    expect(claimAuthHeader).toBe("secret");
+    // Previews read public data only; the admin-only claim lookup is not made.
+    expect(claimAuthHeader).toBeNull();
     const fetchUrls = mockFetch.mock.calls.map((call) =>
       readFetchUrl(call[0]).toString()
     );
@@ -265,8 +270,10 @@ describe("createFirstParty6529Plan", () => {
       expect.arrayContaining([
         `https://api.test/api/nfts?contract=${MEMES_CONTRACT}&id=509`,
         "https://api.test/api/memes_extended_data?id=509",
-        `https://api.test/api/minting-claims/${MEMES_CONTRACT}/claims/509`,
       ])
+    );
+    expect(fetchUrls).not.toContain(
+      `https://api.test/api/minting-claims/${MEMES_CONTRACT}/claims/509`
     );
     expect(fetchUrls).not.toContain(
       "https://api.test/api/memes-mint-stats/509"
@@ -561,7 +568,7 @@ describe("createFirstParty6529Plan", () => {
         headers: { accept: "application/json" },
       })
     );
-    expect(productionFallbackAuthHeaders).toEqual([null, null, null]);
+    expect(productionFallbackAuthHeaders).toEqual([null, null]);
     expect(data).toMatchObject({
       type: "6529.collection",
       kind: "the-memes",
@@ -695,7 +702,7 @@ describe("createFirstParty6529Plan", () => {
     const fetchHosts = mockFetch.mock.calls.map(
       (call) => readFetchUrl(call[0]).host
     );
-    expect(fetchHosts).toEqual(["api.6529.io", "api.6529.io", "api.6529.io"]);
+    expect(fetchHosts).toEqual(["api.6529.io", "api.6529.io"]);
   });
 
   it("tries the production fallback for primary server errors", async () => {
@@ -934,24 +941,19 @@ describe("createFirstParty6529Plan", () => {
     mockFetch.mockImplementation(async (input: RequestInfo | URL) => {
       const url = readFetchUrl(input);
 
-      if (url.pathname === "/api/nfts_memelab") {
+      if (url.pathname === "/api/meme-labs") {
         return jsonResponse({
           data: [
-            {
+            memeLabCard({
               id: 71,
               name: "The Outsiders Companion",
               artist: "Artist 6529",
               artist_seize_handle: "artist6529",
-              mint_date: "2025-03-02T00:00:00.000Z",
-              thumbnail: "https://cdn.6529.io/memelab/71.png",
-            },
+              mint_date: Date.UTC(2025, 2, 2),
+              media: { thumbnail: "https://cdn.6529.io/memelab/71.png" },
+              stats: memeLabStats({ edition_size: 420 }),
+            }),
           ],
-        });
-      }
-
-      if (url.pathname === "/api/lab_extended_data") {
-        return jsonResponse({
-          data: [{ id: 71, edition_size: 420 }],
         });
       }
 
@@ -966,12 +968,9 @@ describe("createFirstParty6529Plan", () => {
     const fetchUrls = mockFetch.mock.calls.map((call) =>
       readFetchUrl(call[0]).toString()
     );
-    expect(fetchUrls).toEqual(
-      expect.arrayContaining([
-        `https://api.test/api/nfts_memelab?contract=${MEMELAB_CONTRACT}&id=71`,
-        "https://api.test/api/lab_extended_data?id=71",
-      ])
-    );
+    expect(fetchUrls).toEqual([
+      "https://api.test/api/meme-labs?id=71&include_stats=true&include_metadata=true",
+    ]);
     expect(data).toMatchObject({
       type: "6529.collection",
       kind: "meme-lab",
@@ -983,6 +982,31 @@ describe("createFirstParty6529Plan", () => {
       { label: "Edition size", value: "420" },
       { label: "Mint date", value: "2 Mar 2025" },
     ]);
+  });
+
+  it("falls back to token metadata for Meme Lab cards without a media object", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse({
+        data: [
+          {
+            id: 72,
+            name: "Meme Lab art",
+            supply: 20,
+            metadata: { image: "https://cdn.6529.io/memelab/72.png" },
+          },
+        ],
+      })
+    );
+    const plan = createFirstParty6529Plan(
+      new URL("https://6529.io/meme-lab/72")
+    );
+    const { data } = await plan!.execute();
+
+    expect(data).toMatchObject({
+      title: "Meme Lab art",
+      image: { url: "https://cdn.6529.io/memelab/72.png" },
+      facts: [{ label: "Edition size", value: "20" }],
+    });
   });
 
   it("builds Gradient previews with artist, collector, TDH, and mint date", async () => {

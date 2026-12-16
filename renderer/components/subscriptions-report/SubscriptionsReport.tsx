@@ -1,5 +1,6 @@
 "use client";
 
+import { getDropdownTriggerClasses } from "@/components/utils/select/dropdown/dropdownTriggerStyles";
 import styles from "./SubscriptionsReport.module.css";
 import {
   ACTIVE_REPORT_GRID_CLASS_NAME,
@@ -20,7 +21,7 @@ import CircleLoader, {
   CircleLoaderSize,
 } from "@/components/distribution-plan-tool/common/CircleLoader";
 import { getApiBase } from "@/services/api/api-endpoints";
-import type { MemeSeason } from "@/entities/ISeason";
+import type { MemeSeason, MemeSeasonResponse } from "@/entities/ISeason";
 import type { SeasonMintRow } from "@/components/meme-calendar/meme-calendar.helpers";
 import {
   getCardsRemainingUntilEndOf,
@@ -39,10 +40,13 @@ import { sanitizeErrorForUser } from "@/utils/error-sanitizer";
 import Link from "next/link";
 import useDownloader from "@/hooks/useDownloader";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import useCapacitor from "@/hooks/useCapacitor";
 import { t } from "@/i18n/messages";
+import "@/i18n/namespaces/save-to-device";
 import {
   ArrowDownTrayIcon,
   ChevronDownIcon,
+  ShareIcon,
 } from "@heroicons/react/24/outline";
 import {
   ABOUT_DOCUMENTATION_PAGE_TITLE_CLASS_NAME,
@@ -162,6 +166,7 @@ async function fetchReportActiveMintNumber(now: Date) {
 
 export default function SubscriptionsReportComponent() {
   const locale = useBrowserLocale();
+  const { isCapacitor } = useCapacitor();
   const { setToast } = useAuth();
   const pastDropsTarget = useRef<HTMLDivElement>(null);
   const upcomingToggleRef = useRef<HTMLDivElement>(null);
@@ -247,7 +252,7 @@ export default function SubscriptionsReportComponent() {
   }
 
   async function fetchSeasons() {
-    return await commonApiFetch<MemeSeason[]>({
+    return await commonApiFetch<MemeSeasonResponse[]>({
       endpoint: "new_memes_seasons",
     });
   }
@@ -401,6 +406,8 @@ export default function SubscriptionsReportComponent() {
 
   const {
     download,
+    share,
+    canSaveToDevice,
     error: csvDownloadError,
     isInProgress: isDownloadingCsv,
   } = useDownloader({ headers: buildDownloadHeaders() });
@@ -434,13 +441,15 @@ export default function SubscriptionsReportComponent() {
     });
   }, [csvDownloadError, setToast]);
 
-  const onDownloadCsv = async () => {
+  const runCsvAction = async (action: typeof download) => {
     if (isDownloadingCsv) {
       return;
     }
 
-    await download(csvDownloadUrl, getRedeemedCsvFilename(selectedSeason));
+    await action(csvDownloadUrl, getRedeemedCsvFilename(selectedSeason));
   };
+  const onDownloadCsv = () => runCsvAction(download);
+  const onShareCsv = () => runCsvAction(share);
 
   const shouldShowDownloadSection =
     !upcomingLoading && !redeemedLoading && seasonOptionsLoaded;
@@ -669,7 +678,7 @@ export default function SubscriptionsReportComponent() {
                       <select
                         id="redeemed-meme-subscription-season"
                         aria-label="Redeemed meme subscription counts season"
-                        className={`tw-h-11 tw-w-full tw-appearance-none tw-rounded-lg tw-border-0 tw-bg-iron-800 tw-py-0 tw-pl-4 tw-pr-11 tw-text-sm tw-font-medium tw-text-iron-50 tw-ring-1 tw-ring-inset tw-ring-iron-700 tw-transition tw-duration-300 focus:tw-outline-none focus:tw-ring-1 focus:tw-ring-inset focus:tw-ring-primary-400 ${isDownloadingCsv ? "tw-pointer-events-none tw-opacity-50" : ""}`}
+                        className={`${getDropdownTriggerClasses({ variant: "regular", metrics: { height: 44, y: 0, left: 16, right: 44, text: "sm" } })} tw-w-full tw-appearance-none ${isDownloadingCsv ? "tw-pointer-events-none tw-opacity-50" : ""} `}
                         value={selectedSeasonId}
                         onChange={(e) => {
                           setSelectedSeasonId(e.currentTarget.value);
@@ -697,17 +706,37 @@ export default function SubscriptionsReportComponent() {
                     className="tw-self-start"
                   >
                     {isDownloadingCsv ? (
-                      "Downloading"
+                      t(locale, "media.downloading")
                     ) : (
                       <>
                         <ArrowDownTrayIcon
                           className="tw-size-4"
                           aria-hidden="true"
                         />
-                        Download
+                        {/* The phone apps hand the file to the share panel,
+                            unless they save it and offer Share as well. */}
+                        {t(
+                          locale,
+                          isCapacitor && !canSaveToDevice
+                            ? "media.saveOrShare"
+                            : "media.download"
+                        )}
                       </>
                     )}
                   </Button>
+                  {canSaveToDevice && (
+                    <Button
+                      type="button"
+                      onClick={onShareCsv}
+                      disabled={isDownloadingCsv}
+                      variant="secondary"
+                      size="lg"
+                      className="tw-self-start"
+                    >
+                      <ShareIcon className="tw-size-4" aria-hidden="true" />
+                      {t(locale, "saveToDevice.share")}
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

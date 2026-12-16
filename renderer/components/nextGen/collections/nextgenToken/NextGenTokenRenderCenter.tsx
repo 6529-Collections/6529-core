@@ -1,10 +1,12 @@
 "use client";
 
+import NativeSelect from "@/components/utils/select/NativeSelect";
 import Button from "@/components/utils/button/Button";
 import { NEXTGEN_CHAIN_ID } from "@/components/nextGen/nextgen_contracts";
 import { NEXTGEN_GENERATOR_BASE_URL } from "@/constants/constants";
 import type { NextGenToken } from "@/entities/INextgen";
 import { numberWithCommas } from "@/helpers/Helpers";
+import { openUrlInNewTab } from "@/helpers/open-url.helpers";
 import { useState } from "react";
 import { mainnet } from "wagmi/chains";
 import NextGenTokenDownload, { Resolution } from "./NextGenTokenDownload";
@@ -105,7 +107,7 @@ function CustomRender(props: Readonly<{ token: NextGenToken }>) {
     if (params.toString()) {
       url += `?${params.toString()}`;
     }
-    window.open(url, "_blank");
+    openUrlInNewTab(url);
   }
 
   return (
@@ -118,12 +120,13 @@ function CustomRender(props: Readonly<{ token: NextGenToken }>) {
           <span className="tw-text-sm tw-font-medium tw-text-iron-400">
             Render Type
           </span>
-          <select
+          <NativeSelect
             value={renderType}
             onChange={(event) => {
               setRenderType(event.target.value as RenderType);
             }}
-            className="tw-[color-scheme:dark] tw-min-h-11 tw-cursor-pointer tw-rounded-lg tw-border tw-border-solid tw-border-white/10 tw-bg-black/20 tw-px-3 tw-py-2 tw-text-base tw-text-white focus:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400"
+            metrics={{ text: "base" }}
+            className="tw-[color-scheme:dark]"
           >
             {Object.values(RenderType).map((type) => (
               <option
@@ -134,18 +137,19 @@ function CustomRender(props: Readonly<{ token: NextGenToken }>) {
                 {type}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="tw-grid tw-gap-2">
           <span className="tw-text-sm tw-font-medium tw-text-iron-400">
             Script Version
           </span>
-          <select
+          <NativeSelect
             value={scriptVersion}
             onChange={(event) => {
               setScriptVersion(event.target.value as ScriptVersion);
             }}
-            className="tw-[color-scheme:dark] tw-min-h-11 tw-cursor-pointer tw-rounded-lg tw-border tw-border-solid tw-border-white/10 tw-bg-black/20 tw-px-3 tw-py-2 tw-text-base tw-text-white focus:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400"
+            metrics={{ text: "base" }}
+            className="tw-[color-scheme:dark]"
           >
             {Object.values(ScriptVersion).map((version) => (
               <option
@@ -156,7 +160,7 @@ function CustomRender(props: Readonly<{ token: NextGenToken }>) {
                 {version}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="tw-grid tw-gap-2">
           <span className="tw-text-sm tw-font-medium tw-text-iron-400">

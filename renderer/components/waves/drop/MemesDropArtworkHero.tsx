@@ -3,11 +3,21 @@
 import artworkStyles from "@/components/drops/view/item/content/media/ArtworkFrame.module.css";
 import DropListItemContentMedia from "@/components/drops/view/item/content/media/DropListItemContentMedia";
 import videoFrameStyles from "@/components/drops/view/item/content/media/SeizeVideoFrame.module.css";
+import { isUploadedDropGif } from "@/helpers/gif-preview.helpers";
 import { ImageScale } from "@/helpers/image.helpers";
-import { useIsMobileDeviceStatus } from "@/hooks/isMobileDevice";
-import useDeviceInfo from "@/hooks/useDeviceInfo";
 import clsx from "clsx";
+import {
+  useRef,
+  useState,
+  type CSSProperties,
+  type SyntheticEvent,
+} from "react";
+import {
+  getCachedMediaAspectRatio,
+  rememberMediaAspectRatio,
+} from "@/components/drops/view/item/content/media/mediaAspectRatioCache";
 import type { MemesDropMedia } from "./memesDropPanelTypes";
+import { useAutomaticSubmissionGifOriginal } from "./useAutomaticSubmissionGifOriginal";
 
 interface MemesDropArtworkHeroProps {
   readonly artworkMedia?: MemesDropMedia | null | undefined;
@@ -16,29 +26,78 @@ interface MemesDropArtworkHeroProps {
 export function MemesDropArtworkHero({
   artworkMedia,
 }: MemesDropArtworkHeroProps) {
-  const { isMobileDevice, isDeviceDetectionResolved } =
-    useIsMobileDeviceStatus();
-  const device = useDeviceInfo();
-  // Wait for device detection so hydration cannot start an original download
-  // on a phone, tablet (including desktop-UA iPads), or native mobile app.
-  const allowAutomaticOriginal =
-    isDeviceDetectionResolved &&
-    !isMobileDevice &&
-    !device.isMobileDevice &&
-    !device.isApp &&
-    !device.isAppleMobile &&
-    !device.hasTouchScreen;
+  return (
+    <MemesDropArtwork
+      key={
+        artworkMedia
+          ? `${artworkMedia.mime_type}:${artworkMedia.url}`
+          : undefined
+      }
+      artworkMedia={artworkMedia}
+    />
+  );
+}
+
+function MemesDropArtwork({ artworkMedia }: MemesDropArtworkHeroProps) {
+  const allowAutomaticOriginal = useAutomaticSubmissionGifOriginal();
   const loadStrategy =
     artworkMedia?.mime_type === "text/html" ? "in-view" : "eager";
   const isImage = artworkMedia?.mime_type.startsWith("image/") ?? false;
   const isVideo = artworkMedia?.mime_type.includes("video") ?? false;
 
   const isArtwork = isVideo || isImage;
+  const src = artworkMedia?.url;
+  // SVGs without intrinsic dimensions can report browser default dimensions.
+  const canFitArtwork =
+    isArtwork && artworkMedia?.mime_type !== "image/svg+xml";
+  const [aspectRatio, setAspectRatio] = useState(() =>
+    src && canFitArtwork ? getCachedMediaAspectRatio(src) : undefined
+  );
+  const measuredImage = useRef(false);
+
+  const handleImageLoad = (event: SyntheticEvent<HTMLDivElement>) => {
+    const image = event.target;
+    if (
+      !src ||
+      !isImage ||
+      !canFitArtwork ||
+      !(image instanceof HTMLImageElement)
+    ) {
+      return;
+    }
+    const preview = image.closest("[data-drop-image-content]");
+    // Use the original when no preview has loaded, then keep the frame stable on HD toggles.
+    if (
+      preview?.hasAttribute("hidden") ||
+      (!preview && measuredImage.current)
+    ) {
+      return;
+    }
+    const ratio = rememberMediaAspectRatio(
+      src,
+      image.naturalWidth,
+      image.naturalHeight
+    );
+    if (ratio !== undefined) measuredImage.current = true;
+    setAspectRatio(ratio);
+  };
+
+  const handleVideoMetadata = (event: SyntheticEvent<HTMLDivElement>) => {
+    const video = event.target;
+    if (!src || !canFitArtwork || !(video instanceof HTMLVideoElement)) return;
+    setAspectRatio(
+      rememberMediaAspectRatio(src, video.videoWidth, video.videoHeight)
+    );
+  };
 
   return (
     <div
       data-image-artwork={isImage || undefined}
       data-video-artwork={isVideo || undefined}
+      data-mobile-fit-artwork={aspectRatio !== undefined || undefined}
+      style={{ "--submission-media-ratio": aspectRatio } as CSSProperties}
+      onLoadCapture={handleImageLoad}
+      onLoadedMetadataCapture={handleVideoMetadata}
       className={clsx(
         "tw-flex tw-w-full tw-flex-col",
         isArtwork ? videoFrameStyles["artworkStage"] : "lg:tw-min-h-screen"
@@ -53,7 +112,12 @@ export function MemesDropArtworkHero({
         )}
       >
         {artworkMedia && (
-          <div className="tw-mx-auto tw-flex tw-w-full tw-items-center tw-justify-center md:tw-max-w-4xl">
+          <div
+            className={clsx(
+              "tw-mx-auto tw-flex tw-w-full tw-items-center tw-justify-center md:tw-max-w-4xl",
+              isImage && artworkStyles["submissionImageContainer"]
+            )}
+          >
             <div
               data-artwork-image-frame={isImage || undefined}
               className={clsx(
@@ -71,8 +135,9 @@ export function MemesDropArtworkHero({
                 showOriginalQualityToggle={isImage}
                 preferHighQualityImage={isImage}
                 autoAnimateGif={
-                  allowAutomaticOriginal &&
-                  artworkMedia.mime_type === "image/gif"
+                  artworkMedia.mime_type === "image/gif" &&
+                  (allowAutomaticOriginal ||
+                    isUploadedDropGif(artworkMedia.url))
                 }
                 imageLoadingLayout="artwork"
                 loadStrategy={loadStrategy}

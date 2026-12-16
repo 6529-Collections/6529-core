@@ -9,6 +9,7 @@ interface LogsViewerProps {
   name?: string;
   height?: number;
   width?: number | string;
+  compactTrigger?: boolean;
   extraActions?: {
     name: string;
     content: React.ReactNode;
@@ -62,6 +63,7 @@ export default function LogsViewer({
   name,
   height = 30,
   width = 250,
+  compactTrigger = false,
   extraActions,
 }: LogsViewerProps) {
   const [selectedText, setSelectedText] = useState<string>("");
@@ -93,11 +95,11 @@ export default function LogsViewer({
 
   const logsKey = (extraActions?.length ?? 0).toString();
 
-  const summaryOnly = !extraActions?.length;
+  const summaryStyle = !compactTrigger && !extraActions?.length;
   return (
     <div className="tw-rounded-xl tw-border tw-border-iron-800 tw-bg-iron-950 tw-text-iron-100 [color-scheme:dark]">
       <div
-        className={`tw-flex tw-items-center tw-gap-2 tw-bg-iron-950 ${summaryOnly ? "tw-flex-nowrap tw-rounded-t-xl" : "tw-flex-wrap"}`}
+        className={`tw-flex tw-items-center tw-gap-2 tw-bg-iron-950 ${summaryStyle ? "tw-flex-nowrap tw-rounded-t-xl" : "tw-flex-wrap"}`}
       >
         {extraActions?.map((action, index) => (
           <LogsViewerTrigger
@@ -119,7 +121,7 @@ export default function LogsViewer({
           onSelect={() =>
             setSelectedAccordionKey((k) => (k === logsKey ? "" : logsKey))
           }
-          summaryStyle={!extraActions?.length}
+          summaryStyle={summaryStyle}
         >
           <b>{name ?? "Logs"}</b>
         </LogsViewerTrigger>

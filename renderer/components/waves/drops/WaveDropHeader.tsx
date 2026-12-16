@@ -18,6 +18,9 @@ import { useCompactMode } from "@/contexts/CompactModeContext";
 import type { DropTimestampLayout } from "./drop.types";
 import { isAnonymousAuthor } from "@/helpers/anonymous-author.helpers";
 import { AnonymousAuthorName } from "./AnonymousDropAuthor";
+import WaveDropStormIndicator from "./WaveDropStormIndicator";
+import { Capacitor } from "@capacitor/core";
+import { withProfileFeedReturn } from "@/helpers/waves/profile-feed-navigation";
 
 interface WaveDropHeaderProps {
   readonly drop: ApiDrop;
@@ -55,7 +58,11 @@ const WaveDropHeader: React.FC<WaveDropHeaderProps> = ({
   const compact = useCompactMode();
   const identityRowHeightClass = compact ? "tw-min-h-8" : "tw-min-h-10";
   const authorIdentity = drop.author.handle ?? drop.author.primary_address;
-  const isStackedTimestamp = timestampLayout === "stacked";
+  const isStackedTimestamp = timestampLayout !== "inline";
+  const stackedAlignmentClass =
+    timestampLayout === "stacked-compact"
+      ? `${identityRowHeightClass} tw-justify-center tw-gap-y-2`
+      : "tw-gap-y-1.5";
 
   // Memoize event handlers to prevent unnecessary re-renders
   const handleNavigation = useCallback(
@@ -74,14 +81,16 @@ const WaveDropHeader: React.FC<WaveDropHeaderProps> = ({
           <div
             className={
               isStackedTimestamp
-                ? "tw-flex tw-min-w-0 tw-flex-col tw-items-start tw-gap-y-1.5"
+                ? `tw-flex tw-min-w-0 tw-flex-col tw-items-start ${stackedAlignmentClass}`
                 : "tw-flex tw-flex-wrap tw-items-center tw-gap-x-1.5 tw-gap-y-1"
             }
           >
             <div
-              className={`tw-flex tw-min-w-0 tw-max-w-full tw-flex-wrap tw-items-center tw-gap-x-1.5 tw-gap-y-1 ${isStackedTimestamp ? identityRowHeightClass : ""}`}
+              className={`tw-flex tw-min-w-0 tw-max-w-full tw-flex-wrap tw-items-center tw-gap-x-1.5 tw-gap-y-1 ${timestampLayout === "stacked" ? identityRowHeightClass : ""}`}
             >
               <p
+                data-wave-drop-author-name
+                data-wave-typography="preserve"
                 className={`tw-m-0 tw-min-w-0 tw-max-w-full tw-font-semibold tw-leading-5 [overflow-wrap:anywhere] ${compact ? "tw-text-sm" : "tw-text-md"}`}
               >
                 {isAnonymousAuthor(drop.author) ? (
@@ -173,7 +182,15 @@ const WaveDropHeader: React.FC<WaveDropHeaderProps> = ({
             });
             return (
               <Link
-                onClick={(e) => handleNavigation(e, waveHref)}
+                onClick={(e) =>
+                  handleNavigation(
+                    e,
+                    withProfileFeedReturn(
+                      waveHref,
+                      Capacitor.isNativePlatform()
+                    )
+                  )
+                }
                 href={waveHref}
                 className="tw-block tw-rounded-sm tw-text-xs tw-leading-4 tw-text-iron-400 tw-no-underline tw-transition tw-duration-300 tw-ease-out [overflow-wrap:anywhere] hover:tw-text-iron-300 focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400 focus-visible:tw-ring-offset-2 focus-visible:tw-ring-offset-iron-950"
               >
@@ -183,12 +200,10 @@ const WaveDropHeader: React.FC<WaveDropHeaderProps> = ({
           })()}
       </div>
       {isStorm && (
-        <div className="tw-relative tw-mt-2 tw-inline-flex">
-          <span className="tw-mb-1.5 tw-text-xs tw-text-iron-50">
-            {currentPartIndex + 1} /{" "}
-            <span className="tw-text-iron-400">{partsCount}</span>
-          </span>
-        </div>
+        <WaveDropStormIndicator
+          currentPartIndex={currentPartIndex}
+          partsCount={partsCount}
+        />
       )}
     </>
   );

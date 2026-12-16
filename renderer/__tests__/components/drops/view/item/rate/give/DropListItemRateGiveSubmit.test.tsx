@@ -42,6 +42,13 @@ jest.mock("@tanstack/react-query", () => ({
   useQueryClient: jest.fn(),
 }));
 
+const mockChainVote = jest.fn();
+let mockChainActive = false;
+jest.mock("@/components/chain-waves/useChainWavesWriters", () => ({
+  useChainWavesWriters: () =>
+    mockChainActive ? { vote: mockChainVote } : null,
+}));
+
 jest.mock("@/contexts/wave/MyStreamContext", () => ({
   useMyStreamActions: jest.fn(() => ({
     applyOptimisticDropUpdate: jest.fn(() => ({ rollback: jest.fn() })),
@@ -61,6 +68,10 @@ const setQueriesData = jest.fn();
 });
 
 const auth = {
+  isAuthenticated: true,
+  isDirectProfileSession: true,
+  fetchingProfile: false,
+  activeProfileProxy: null,
   requestAuth: jest.fn().mockResolvedValue({ success: true }),
   setToast: jest.fn(),
   connectedProfile: { handle: "me" },
@@ -109,13 +120,14 @@ describe("DropListItemRateGiveSubmit", () => {
       { wrapper }
     );
     fireEvent.click(screen.getByTestId("clap"));
+    fireEvent.click(screen.getByTestId("clap"));
 
     await act(async () => {
       jest.advanceTimersByTime(400);
     });
 
     expect(auth.requestAuth).toHaveBeenCalled();
-    expect(mutateAsync).toHaveBeenCalled();
+    expect(mutateAsync).toHaveBeenCalledWith({ rate: 2, category: "Rep" });
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: [QueryKey.WAVE, { wave_id: "wave-1" }],
     });
@@ -135,6 +147,89 @@ describe("DropListItemRateGiveSubmit", () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: [QueryKey.DROP_VOTE_LOGS, { dropId: "1" }],
     });
+  });
+
+  it.each(["different profile", "recovered session"])(
+    "discards queued clicks after a %s and accepts a fresh click",
+    async (transition) => {
+      const renderSession = (overrides = {}) => (
+        <AuthContext.Provider value={{ ...auth, ...overrides }}>
+          <DropListItemRateGiveSubmit
+            rate={1}
+            drop={drop}
+            canVote
+            onSuccessfulRateChange={() => {}}
+          />
+        </AuthContext.Provider>
+      );
+      const { rerender } = render(renderSession(), { wrapper });
+      fireEvent.click(screen.getByTestId("clap"));
+      act(() => jest.advanceTimersByTime(100));
+
+      if (transition === "different profile") {
+        rerender(renderSession({ connectedProfile: { handle: "other" } }));
+      } else {
+        rerender(renderSession({ fetchingProfile: true }));
+        rerender(renderSession());
+      }
+
+      await act(async () => jest.advanceTimersByTime(400));
+      expect(auth.requestAuth).not.toHaveBeenCalled();
+      expect(mutateAsync).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId("clap"));
+      await act(async () => jest.advanceTimersByTime(400));
+      expect(mutateAsync).toHaveBeenCalledTimes(1);
+      expect(mutateAsync).toHaveBeenCalledWith({ rate: 1, category: "Rep" });
+    }
+  );
+
+  it("votes on the 6529 Network, without a 6529.io sign-in, and refetches only once the index has the block", async () => {
+    mockChainActive = true;
+    mockChainVote.mockResolvedValue(undefined);
+    useMutationMock.mockImplementation((config: any) => ({
+      mutateAsync: async (variables: any) => {
+        const updated = await config.mutationFn(variables);
+        config.onSuccess?.(updated, variables);
+        config.onSettled?.();
+        return updated;
+      },
+    }));
+    try {
+      render(
+        <DropListItemRateGiveSubmit
+          rate={2}
+          drop={drop}
+          canVote
+          onSuccessfulRateChange={() => {}}
+        />,
+        { wrapper }
+      );
+      fireEvent.click(screen.getByTestId("clap"));
+      await act(async () => {
+        jest.advanceTimersByTime(400);
+      });
+      expect(mockChainVote).toHaveBeenCalledWith({ dropId: "1", amount: 2 });
+      expect(auth.requestAuth).not.toHaveBeenCalled();
+      expect(invalidateQueries).not.toHaveBeenCalledWith({
+        queryKey: [QueryKey.DROP_VOTERS, { dropId: "1" }],
+      });
+      // The index reads final blocks once a minute: not before then.
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(74_000);
+      });
+      expect(invalidateQueries).not.toHaveBeenCalledWith({
+        queryKey: [QueryKey.DROP_VOTERS, { dropId: "1" }],
+      });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+      expect(invalidateQueries).toHaveBeenCalledWith({
+        queryKey: [QueryKey.DROP_VOTERS, { dropId: "1" }],
+      });
+    } finally {
+      mockChainActive = false;
+    }
   });
 
   it("does not invalidate approval status when auth fails", async () => {

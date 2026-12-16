@@ -1,5 +1,6 @@
 import { createSignedMessagesGrantRequest } from "@/components/auth/authSignedMessagesGrant";
 import type { ApiSessionNonceResponse } from "@/generated/models/ApiSessionNonceResponse";
+import { storeLoginDeviceGrant } from "@/lib/device-signing/login-grant";
 
 const ADDRESS = "0x1111111111111111111111111111111111111111";
 const SIGNATURE = `0x${"ab".repeat(65)}`;
@@ -7,12 +8,18 @@ const SIGNATURE = `0x${"ab".repeat(65)}`;
 const mockPersistSessionResponse = jest.fn();
 const mockLoginWithSessionV2 = jest.fn();
 jest.mock("@/services/auth/session-v2.utils", () => ({
+  getSessionClientType: () => "web",
   loginWithSessionV2: (...args: unknown[]) => mockLoginWithSessionV2(...args),
   persistSessionResponse: (...args: unknown[]) =>
     mockPersistSessionResponse(...args),
 }));
 jest.mock("@/services/auth/auth.utils", () => ({
   canStoreAnotherWalletAccount: () => true,
+}));
+// The challenge format has its own tests (authRequestSignIn.challenge.test.ts);
+// the grant parsing is stubbed here too.
+jest.mock("@/components/auth/authNonce", () => ({
+  getSignInChallengeProblem: () => null,
 }));
 
 const GRANT = {
@@ -117,6 +124,16 @@ const createSubject = ({
 };
 
 describe("turn on signed messages", () => {
+  it("reports failure when the signed approval cannot be saved in this browser", async () => {
+    jest.mocked(storeLoginDeviceGrant).mockResolvedValueOnce(false);
+    const { getSignature, request } = createSubject();
+    await expect(request({ silent: true })).resolves.toEqual({
+      success: false,
+      reason: "sign-in-failed",
+    });
+    expect(getSignature).toHaveBeenCalledTimes(1);
+  });
+
   beforeEach(() => {
     mockPreparedGrant = GRANT;
     mockIsGrantChallenge = true;

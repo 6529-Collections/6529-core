@@ -130,6 +130,7 @@ function httpClient(token: string): E2eeApiClient {
       await post(`e2ee/devices/${enc(key)}/welcomes/${enc(id)}/ack`, {});
     },
     getDeviceGroups: (key) => get(`e2ee/devices/${enc(key)}/groups`),
+    getDeviceInboxStatus: (key) => get(`e2ee/devices/${enc(key)}/inbox-status`),
     createBlob: (body) => post("e2ee/blobs", body),
     putBlobChunk: (id, index, body) =>
       request("PUT", `e2ee/blobs/${enc(id)}/chunks/${index}`, body),
@@ -466,7 +467,8 @@ describeStack("E2EE engine against a real backend", () => {
         blob: expect.stringMatching(/^0x[0-9a-f]{32}$/),
         mime: "image/png",
         size: bytes.length,
-        name: "photo.png",
+        // Images travel under a neutral name, not the picked file's.
+        name: "image.png",
       },
     ]);
     const blobId = at(message!.attachments, 0).blob;

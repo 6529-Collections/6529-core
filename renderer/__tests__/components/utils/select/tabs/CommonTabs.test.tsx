@@ -33,14 +33,16 @@ describe("CommonTabs", () => {
       expect(high).toBeDisabled();
       expect(low).toBeDisabled();
       expect(recent).toBeEnabled();
-      expect(recent).toHaveClass("tw-text-xs");
+      expect(recent).toHaveClass(
+        variant === "sub-view" ? "tw-text-meta" : "tw-text-xs"
+      );
 
       fireEvent.click(high);
       expect(setSelected).not.toHaveBeenCalled();
     }
   );
 
-  it.each(["default", "filter", "sub-view"] as const)(
+  it.each(["default", "filter", "sub-view", "connected"] as const)(
     "skips disabled tabs during arrow-key navigation (%s)",
     (variant) => {
       const setSelected = jest.fn();

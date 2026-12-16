@@ -82,6 +82,16 @@ Multipart drops ("storms") stay in one card while users switch parts.
   still require the whole file before pages appear.
 - Desktop previews use the browser's PDF viewer. **Download** and **Copy link**
   remain in the attachment options menu.
+- The eye button appears only for PDFs served by 6529's own media host. Other
+  PDF links keep **Download** and **Copy link** without an inline preview.
+- In the phone apps the attachment menu's download item reads **Save or
+  share** and opens the share panel. Android app versions that can save to the
+  phone keep **Download**, which saves the file to Downloads (images and
+  videos to the gallery), and add **Share** for the share panel.
+- Markdown images from other sites display as before. Images on 6529.io itself
+  display only when the path is an image file (for example `/6529.png`) with
+  no query string; `/api/...` and `/_next/image` paths are not loaded as
+  images.
 - Drop-author profile pictures first request a scaled image variant when supported by the media host.
 - If that optimized avatar load fails, the card retries with an unoptimized load of the same source.
 - If both avatar attempts fail (or no avatar source exists), the card keeps layout with a neutral profile placeholder.
@@ -93,9 +103,8 @@ Multipart drops ("storms") stay in one card while users switch parts.
 - Quote-card expansion is depth-limited and cycle-guarded; guarded links fall back to plain links.
 - Selecting text in the body blocks card click-through so copy actions do not open drop detail.
 - Link and button interactions in the body stop propagation to avoid accidental parent-card navigation.
-- Expanding or collapsing a body keeps the reader's current place in the
-  reverse-scrolling thread. If the reader is already at the latest drop, the
-  thread remains pinned there.
+- `Show more` keeps the text you were reading in place and reveals the rest
+  below it. This also works at the latest drop.
 - Marketplace preview-card click events are contained within the preview so
   curation marketplace clicks do not trigger parent-card navigation.
 

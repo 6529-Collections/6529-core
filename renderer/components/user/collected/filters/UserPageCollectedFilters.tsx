@@ -1,5 +1,7 @@
 "use client";
 
+import IconButton from "@/components/utils/button/IconButton";
+
 import TransferToggle from "@/components/nft-transfer/TransferToggle";
 import UserAddressesSelectDropdown from "@/components/user/utils/addresses-select/UserAddressesSelectDropdown";
 import DropdownToolbar from "@/components/utils/select/dropdown/DropdownToolbar";
@@ -152,8 +154,8 @@ export default function UserPageCollectedFilters({
 
   return (
     <DropdownToolbar
-      size="sm"
-      className="tw-relative tw-w-full [&_button[aria-haspopup]>:last-child>svg]:!tw-size-4 [&_button[aria-haspopup]]:tw-font-medium desktop-hover:[&_button[role=tab]:hover]:tw-border-iron-700 desktop-hover:[&_button[role=tab]:hover]:tw-bg-iron-900 desktop-hover:[&_button[role=tab]:hover]:tw-text-iron-100 desktop-hover:[&_button[role=tab][aria-selected=true]:hover]:tw-border-iron-600 desktop-hover:[&_button[role=tab][aria-selected=true]:hover]:tw-bg-iron-700 [&_button[role=tab][aria-selected=true]]:tw-border-iron-600 [&_button[role=tab][aria-selected=true]]:tw-bg-iron-800 [&_button[role=tab][aria-selected=true]]:tw-font-semibold [&_button[role=tab][aria-selected=true]]:tw-text-iron-50 [&_button[role=tab]]:tw-border-iron-800 [&_button[role=tab]]:tw-bg-iron-950 [&_button[role=tab]]:tw-font-medium [&_button[role=tab]]:tw-text-iron-400"
+      variant="compact"
+      className="tw-relative -tw-mx-4 sm:-tw-mx-6 md:tw-mx-0 md:tw-w-full"
     >
       <div
         ref={scrollContainerRef}
@@ -161,7 +163,7 @@ export default function UserPageCollectedFilters({
       >
         <div
           ref={contentContainerRef}
-          className="tw-nowrap tw-flex tw-w-full tw-min-w-max tw-items-center tw-justify-between tw-gap-x-2 lg:tw-gap-x-3"
+          className="tw-nowrap tw-flex tw-w-max tw-min-w-full tw-items-center tw-gap-x-2 tw-px-4 md:tw-w-full md:tw-min-w-max md:tw-justify-between md:tw-px-0 lg:tw-gap-x-3"
         >
           <div className="tw-nowrap tw-flex tw-flex-shrink-0 tw-items-center tw-gap-x-2 lg:tw-gap-x-3">
             {showTransfer && <TransferToggle />}
@@ -175,6 +177,9 @@ export default function UserPageCollectedFilters({
               )}
               size="sm"
               variant="filter"
+              tabsVariant="connected"
+              connectedSize="sm"
+              fill={false}
             />
 
             {activeMainTab === MainTab.NATIVE && (
@@ -228,38 +233,40 @@ export default function UserPageCollectedFilters({
       </div>
       {canScrollLeft && (
         <>
-          <div className="tw-pointer-events-none tw-absolute tw-bottom-0 tw-left-0 tw-top-0 tw-z-10 tw-w-12 tw-bg-gradient-to-r tw-from-black tw-via-black/40 tw-to-black/0" />
-          <button
+          <div className="tw-pointer-events-none tw-absolute tw-bottom-0 tw-left-0 tw-top-0 tw-z-10 tw-hidden tw-w-12 tw-bg-gradient-to-r tw-from-black tw-via-black/40 tw-to-black/0 md:tw-block" />
+          <IconButton
             type="button"
             onClick={scrollLeft}
             aria-label={getCollectedFilterMessage(
               "user.collected.filters.scrollLeft"
             )}
-            className="tw-group tw-absolute tw-left-0 tw-top-1/2 tw-z-20 tw-inline-flex tw-h-10 tw-w-10 tw--translate-y-1/2 tw-cursor-pointer tw-items-center tw-justify-start tw-rounded-lg tw-border-none tw-bg-transparent tw-p-0 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400"
+            layout="scroll-filter-left"
+            className="tw-left-0 tw-hidden md:tw-flex"
           >
             <FontAwesomeIcon
               icon={faChevronLeft}
               className="tw-h-4 tw-w-4 tw-text-iron-200 tw-transition tw-duration-300 tw-ease-out group-hover:tw-text-iron-300"
             />
-          </button>
+          </IconButton>
         </>
       )}
       {canScrollRight && (
         <>
-          <div className="tw-pointer-events-none tw-absolute tw-bottom-0 tw-right-0 tw-top-0 tw-z-10 tw-w-12 tw-bg-gradient-to-l tw-from-black tw-via-black/40 tw-to-black/0" />
-          <button
+          <div className="tw-pointer-events-none tw-absolute tw-bottom-0 tw-right-0 tw-top-0 tw-z-10 tw-hidden tw-w-12 tw-bg-gradient-to-l tw-from-black tw-via-black/40 tw-to-black/0 md:tw-block" />
+          <IconButton
             type="button"
             onClick={scrollRight}
             aria-label={getCollectedFilterMessage(
               "user.collected.filters.scrollRight"
             )}
-            className="tw-group tw-absolute tw-right-0 tw-top-1/2 tw-z-20 tw-inline-flex tw-h-10 tw-w-10 tw--translate-y-1/2 tw-cursor-pointer tw-items-center tw-justify-end tw-rounded-lg tw-border-none tw-bg-transparent tw-p-0 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400"
+            layout="scroll-filter-right"
+            className="tw-right-0 tw-hidden md:tw-flex"
           >
             <FontAwesomeIcon
               icon={faChevronRight}
               className="tw-h-4 tw-w-4 tw-text-iron-200 tw-transition tw-duration-300 tw-ease-out group-hover:tw-text-iron-300"
             />
-          </button>
+          </IconButton>
         </>
       )}
     </DropdownToolbar>

@@ -1,4 +1,5 @@
 "use client";
+import "@/i18n/namespaces/wave-sidebar";
 import { useWaveSidebarSearch } from "@/hooks/useWaveSidebarSearch";
 import { useWaveDiscoveryViewer } from "@/hooks/useWaveDiscoveryViewer";
 import { useWaveSidebarCollection } from "@/hooks/useWaveSidebarCollection";
@@ -80,7 +81,9 @@ const WebUnifiedWavesList: React.FC<WebUnifiedWavesListProps> = (props) => {
   );
 
   return (
-    <div className="tw-h-full tw-bg-black tw-py-4">
+    <div
+      className={`tw-h-full tw-bg-black ${isCollapsed ? "tw-pb-4" : "tw-py-4"}`}
+    >
       <div className="tw-w-full">
         {/* Unified Waves List */}
         <WebUnifiedWavesListWaves
@@ -100,8 +103,9 @@ const WebUnifiedWavesList: React.FC<WebUnifiedWavesListProps> = (props) => {
         />
 
         {/* Empty state */}
-        {!isSearching && !isCollapsed && collection === "joined" && (
+        {!isSearching && !isCollapsed && collection !== "pinned" && (
           <JoinedWavesListRecovery
+            collection={collection}
             hasError={hasLoadingError}
             hasNextPage={hasNextPage === true}
             isFetching={collectionFetching || isFetchingNextPage}

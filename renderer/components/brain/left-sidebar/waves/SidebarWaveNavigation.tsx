@@ -1,5 +1,10 @@
 "use client";
+
+import "@/i18n/namespaces/wave-sidebar";
+import IconButton from "@/components/utils/button/IconButton";
+
 import useDeviceInfo from "@/hooks/useDeviceInfo";
+import { COMPACT_ACTION_TOUCH_TARGET_CLASS } from "@/components/utils/button/compactActionButtonStyles";
 
 import { MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
@@ -14,6 +19,10 @@ import { formatInteger } from "@/i18n/format";
 import { t } from "@/i18n/messages";
 import { useWaveFeatureUsage } from "@/hooks/useWaveFeatureUsage";
 import { waveFeatureAttributes } from "@/services/analytics/waveFeatureUsage";
+import {
+  CONNECTED_TAB_LIST_CLASSES,
+  getConnectedTabButtonClasses,
+} from "@/components/utils/select/tabs/connectedTabStyles";
 
 const COLLECTION_LABELS = {
   pinned: "waves.sidebar.pinned",
@@ -29,6 +38,7 @@ export function SidebarWaveNavigationControls({
   readonly isCollectionLoading?: boolean;
 }) {
   const locale = useBrowserLocale();
+  const { isApp } = useDeviceInfo();
   const inputId = useId();
   const { ref: featureUsageRef } = useWaveFeatureUsage("sidebar");
   const hasHydrated = useHasHydrated();
@@ -50,12 +60,14 @@ export function SidebarWaveNavigationControls({
   const searchLoading =
     navigation.searching &&
     navigation.queryText.trim().length >= 3 &&
-    (!navigation.queryEnabled || navigation.results.isFetching);
+    (!navigation.hasMatchingSearch ||
+      navigation.results.isPending ||
+      navigation.results.isFetching);
   return (
     <>
       <div
         ref={featureUsageRef}
-        className="tailwind-scope tw-sticky tw-top-0 tw-z-30 tw-bg-[var(--wave-sidebar-background,#000)] tw-px-4 tw-py-2"
+        className={`tailwind-scope tw-sticky tw-top-0 tw-z-30 tw-bg-[var(--wave-sidebar-background,#000)] tw-py-2 ${isApp ? "tw-px-2 sm:tw-px-4" : "tw-px-4"}`}
       >
         {searchOpen ? (
           <>
@@ -94,14 +106,16 @@ export function SidebarWaveNavigationControls({
                 autoComplete="off"
                 className="tw-w-full tw-min-w-0 tw-border-0 tw-bg-transparent tw-py-1.5 tw-text-xs tw-leading-5 tw-text-white tw-outline-none tw-ring-0 placeholder:tw-text-iron-400 focus:tw-ring-0 touch-only:tw-text-base [&::-webkit-search-cancel-button]:tw-appearance-none"
               />
-              <button
+              <IconButton
                 type="button"
                 onClick={closeSearch}
                 aria-label={t(locale, "waves.sidebar.closeSearch")}
-                className="tw-flex tw-size-8 tw-shrink-0 tw-cursor-pointer tw-items-center tw-justify-center tw-rounded-md tw-border-0 tw-bg-transparent tw-text-iron-300 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400 desktop-hover:hover:tw-text-white"
+                size={32}
+                variant="ghost"
+                expandTouchTarget
               >
                 <XMarkIcon className="tw-size-4" />
-              </button>
+              </IconButton>
             </div>
           </>
         ) : (
@@ -109,7 +123,7 @@ export function SidebarWaveNavigationControls({
             {navigation.canUseCollections ? (
               <fieldset
                 aria-label={t(locale, "waves.sidebar.filterAriaLabel")}
-                className="tw-m-0 tw-flex tw-h-9 tw-min-w-0 tw-flex-1 tw-rounded-lg tw-border tw-border-solid tw-border-iron-800 tw-bg-iron-950 tw-p-0.5 touch-only:tw-h-10"
+                className={`${CONNECTED_TAB_LIST_CLASSES} tw-m-0 tw-flex tw-h-9 tw-min-w-0 tw-flex-1 touch-only:tw-h-10`}
               >
                 {(["all", "pinned", "joined"] as const).map((tab) => (
                   <button
@@ -119,18 +133,25 @@ export function SidebarWaveNavigationControls({
                     aria-label={t(locale, COLLECTION_LABELS[tab])}
                     aria-pressed={navigation.collection === tab}
                     onClick={() => navigation.setCollection(tab)}
-                    className={`tw-inline-flex tw-min-h-7 tw-min-w-0 tw-flex-1 tw-items-center tw-justify-center tw-gap-1.5 tw-rounded-md tw-border-0 tw-px-2 tw-text-xs focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400 ${navigation.collection === tab ? "tw-bg-iron-800 tw-font-semibold tw-text-white" : "tw-bg-transparent tw-text-iron-400"}`}
+                    className={`${COMPACT_ACTION_TOUCH_TARGET_CLASS} ${tab !== "pinned" || navigation.collection === tab ? "!tw-font-medium" : ""} ${getConnectedTabButtonClasses(
+                      {
+                        isActive: navigation.collection === tab,
+                        fill: true,
+                        size: "xs",
+                        presentation: "sidebar",
+                      }
+                    )}`}
                   >
                     {t(locale, COLLECTION_LABELS[tab])}
                   </button>
                 ))}
               </fieldset>
             ) : (
-              <span className="tw-min-w-0 tw-text-sm tw-font-semibold tw-text-iron-300">
+              <span className="tw-min-w-0 tw-text-sm tw-font-semibold tw-text-iron-300 [@media(any-hover:none)]:tw-text-[13px] [@media(any-hover:none)]:tw-font-medium">
                 {t(locale, "waves.sidebar.allWaves")}
               </span>
             )}
-            <button
+            <IconButton
               ref={toggleRef}
               {...waveFeatureAttributes("sidebar_entry", "search")}
               type="button"
@@ -139,12 +160,11 @@ export function SidebarWaveNavigationControls({
               title={findWaveLabel}
               aria-expanded={false}
               onClick={() => setSearchOpen(true)}
-              className="tw-group tw-ml-auto tw-flex tw-size-9 tw-shrink-0 tw-items-center tw-justify-center tw-rounded-lg tw-border-0 tw-bg-transparent tw-p-0 tw-text-iron-300 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400 desktop-hover:hover:tw-text-white touch-only:tw-size-11 touch-only:tw-rounded-none"
+              layout="sidebar-search"
+              className="tw-ml-auto"
             >
-              <span className="tw-flex tw-size-full tw-items-center tw-justify-center tw-rounded-lg tw-border tw-border-solid tw-border-iron-800 tw-bg-iron-950 desktop-hover:group-hover:tw-bg-iron-800 touch-only:tw-size-10">
-                <MagnifyingGlassIcon className="tw-size-4" aria-hidden="true" />
-              </span>
-            </button>
+              <MagnifyingGlassIcon className="tw-size-4" aria-hidden="true" />
+            </IconButton>
           </div>
         )}
       </div>
@@ -170,8 +190,8 @@ export function SidebarWaveSearchResults({
   const { isApp } = useDeviceInfo();
   const locale = useBrowserLocale();
   const { activeWave } = useMyStream();
-  const { queryText, queryEnabled, results, resultWaves } = navigation;
-  const loading = !queryEnabled || results.isPending;
+  const { queryText, hasMatchingSearch, results, resultWaves } = navigation;
+  const loading = !hasMatchingSearch || results.isPending;
   const showResults = queryText.trim().length >= 3 && !loading;
   let feedback = t(locale, "waves.sidebar.searchHint");
   if (queryText.trim().length >= 3) {

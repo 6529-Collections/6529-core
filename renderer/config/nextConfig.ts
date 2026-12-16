@@ -2,8 +2,10 @@ import { createSecurityHeaders } from "./securityHeaders";
 import { e2eeAssetCacheHeaders } from "./e2eeAssetCacheHeaders";
 import { isE2eeFlagEnabled } from "./e2eeFlag";
 import { meebits445Headers } from "./meebits445Headers";
+import { openGraphProxyImageHeaders } from "./openGraphProxyImageHeaders";
 import { profileCmsAssetProxyHeaders } from "./profileCmsAssetProxyHeaders";
 import { staticAssetCacheHeaders } from "./staticAssetCacheHeaders";
+import { validatorCloudInitHeaders } from "./validatorCloudInitHeaders";
 import {
   versionReloadImageHeaders,
   versionUpdateRocketImageHeaders,
@@ -15,6 +17,7 @@ import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-b
 import { ARWEAVE_GATEWAY_REMOTE_PATTERN_HOSTNAMES } from "../lib/media/arweave-gateways";
 import {
   DEFAULT_MEDIA_RESOLVER_ENDPOINT,
+  FIRST_PARTY_MEDIA_RESOLVER_HOSTS,
   IPFS_PATH_GATEWAY_HOSTS,
   getMediaResolverHostname,
 } from "../lib/media/decentralized-media";
@@ -32,7 +35,6 @@ const OG_IMAGE_SHARP_TRACE_INCLUDES = [
   "node_modules/@img/sharp-libvips-*/**/*",
   "node_modules/.pnpm/@img+sharp-libvips-*/node_modules/@img/sharp-libvips-*/**/*",
 ];
-const MUSEUM_PUBLICATION_TRACE_INCLUDES = [".museum-publication/current.json"];
 
 // Upstream size ceiling for the built-in image optimizer. This equals the Next
 // 16.3.8 default and is pinned so an upgrade cannot change it silently. It stays
@@ -52,11 +54,39 @@ const IPFS_PATH_GATEWAY_HOSTNAMES = new Set<string>(IPFS_PATH_GATEWAY_HOSTS);
 const SINGLE_LABEL_WILDCARD = "+([^.])";
 // An omitted port matches any port, so pin the default HTTPS port explicitly.
 const HTTPS_DEFAULT_PORT = { protocol: "https" as const, port: "" };
+// The app never passes a first-party absolute image URL with a query string
+// to the optimizer, and a query there could only reach a dynamic route.
+const FIRST_PARTY_IMAGE_HOSTNAMES = new Set<string>([
+  "6529.io",
+  "seize.io",
+  "staging.6529.io",
+]);
+
+/**
+ * The configured user-media CDN host (staging sets its own), if https on the
+ * default port. Keep in step with lib/media/first-party-media.ts.
+ */
+function getConfiguredMediaHostname(publicEnv: PublicEnv): string | null {
+  const value = publicEnv.NEXT_PUBLIC_CLOUDFRONT_DOMAIN;
+  if (!value) {
+    return null;
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.port === "" ? url.hostname : null;
+  } catch {
+    return null;
+  }
+}
 
 function getImageRemotePatterns(publicEnv: PublicEnv): RemotePattern[] {
+  const configuredMediaHostname = getConfiguredMediaHostname(publicEnv);
+  // Both media resolver hosts (6529.io and the separate content domain) stay
+  // allowed whichever one the endpoint selects, so stored URLs keep working.
   const resolverHostnames = new Set([
     getMediaResolverHostname(DEFAULT_MEDIA_RESOLVER_ENDPOINT),
     getMediaResolverHostname(publicEnv.MEDIA_RESOLVER_ENDPOINT),
+    ...FIRST_PARTY_MEDIA_RESOLVER_HOSTS,
   ]);
   const gatewayHostnames = new Set([
     ...ARWEAVE_GATEWAY_REMOTE_PATTERN_HOSTNAMES,
@@ -64,9 +94,25 @@ function getImageRemotePatterns(publicEnv: PublicEnv): RemotePattern[] {
   ]);
 
   return [
+    ...(configuredMediaHostname &&
+    !(STATIC_ALLOWED_IMAGE_HOSTNAMES as readonly string[]).includes(
+      configuredMediaHostname
+    )
+      ? [
+          {
+            ...HTTPS_DEFAULT_PORT,
+            hostname: configuredMediaHostname,
+            search: "",
+          },
+        ]
+      : []),
     ...STATIC_ALLOWED_IMAGE_HOSTNAMES.filter(
       (hostname) => !IPFS_PATH_GATEWAY_HOSTNAMES.has(hostname)
-    ).map((hostname) => ({ ...HTTPS_DEFAULT_PORT, hostname })),
+    ).map((hostname) => ({
+      ...HTTPS_DEFAULT_PORT,
+      hostname,
+      ...(FIRST_PARTY_IMAGE_HOSTNAMES.has(hostname) ? { search: "" } : {}),
+    })),
     ...Array.from(resolverHostnames, (hostname) => ({
       ...HTTPS_DEFAULT_PORT,
       hostname,
@@ -84,6 +130,15 @@ function getImageRemotePatterns(publicEnv: PublicEnv): RemotePattern[] {
           : {}),
       })),
   ];
+}
+
+/**
+ * Set by 6529 Desktop's web build (`DESKTOP_APP_BUILD=true`) for the bundle
+ * its local server runs. Headers are compiled into the build, so no request
+ * can change this, and the 6529.io build never sets it.
+ */
+function isDesktopAppBuild(): boolean {
+  return process.env["DESKTOP_APP_BUILD"] === "true";
 }
 
 function getAllowedDevOrigins(): string[] {
@@ -108,6 +163,9 @@ export function sharedConfig(
     allowedDevOrigins: getAllowedDevOrigins(),
     images: {
       loader: "default",
+      // localPatterns stays unset: Next then allows local sources only
+      // without a query string, so a route that reads its input from the
+      // query cannot be an optimizer source.
       remotePatterns: [
         {
           protocol: "https",
@@ -176,11 +234,32 @@ export function sharedConfig(
           destination: "/waves/:wave/decisions/:path*",
           permanent: true,
         },
+        // Devices and encrypted backup moved to Preferences → Devices &
+        // security. A config redirect is a real 308 before rendering; the
+        // page's own redirect would stream as a meta refresh under the
+        // messages loading boundary. Only where encrypted messages exist:
+        // otherwise the page answers 404, as every encrypted route does.
+        ...(isE2eeFlagEnabled(publicEnv.NEXT_PUBLIC_E2EE_DM_ENABLED)
+          ? [
+              {
+                source: "/messages/encrypted/devices",
+                destination: "/preferences?tab=security",
+                permanent: true,
+              },
+            ]
+          : []),
         // The 6529 Stream public contract review was removed; its section is
         // being rebuilt at /stream.
         {
           source: "/reviews/6529-stream/:path*",
           destination: "/stream",
+          permanent: true,
+        },
+        // Prenodes were retired and their servers shut down; the 6529
+        // validator replaces them.
+        {
+          source: "/network/prenodes",
+          destination: "/validator",
           permanent: true,
         },
       ]);
@@ -189,7 +268,6 @@ export function sharedConfig(
       incomingRequests: false,
     },
     outputFileTracingIncludes: {
-      "/*": MUSEUM_PUBLICATION_TRACE_INCLUDES,
       "/api/og-metadata/image": OG_IMAGE_SHARP_TRACE_INCLUDES,
     },
     async headers() {
@@ -216,6 +294,9 @@ export function sharedConfig(
                   publicEnv.NEXT_PUBLIC_E2EE_DM_ENABLED
                 ),
                 webSocketEndpoint: publicEnv["WS_ENDPOINT"],
+                chainGatewayEndpoint: publicEnv.NEXT_PUBLIC_CHAIN_GATEWAY_URL,
+                userMediaEndpoint: publicEnv.NEXT_PUBLIC_CLOUDFRONT_DOMAIN,
+                allowDesktopIpc: isDesktopAppBuild(),
                 // Local development violations are expected noise; only
                 // deployed builds report CSP violations to Sentry.
                 sentryDsn: isLocalTooling ? undefined : publicEnv.SENTRY_DSN,
@@ -231,9 +312,11 @@ export function sharedConfig(
         },
         meebits445Headers,
         profileCmsAssetProxyHeaders,
+        openGraphProxyImageHeaders,
         versionReloadImageHeaders,
         versionUpdateRocketImageHeaders,
         e2eeAssetCacheHeaders,
+        validatorCloudInitHeaders,
         {
           // Connection links carry one-time credentials in the query string.
           // Later entries override the site-wide same-origin policy above.
@@ -244,6 +327,16 @@ export function sharedConfig(
           // The validator download pages stay out of search engines, the
           // public release feed included.
           source: "/validator/:path*",
+          headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+        },
+        {
+          // So do the 6529 AI download pages, which no menu links yet.
+          source: "/ai/:path*",
+          headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+        },
+        {
+          // And the 6529 Desktop download pages, also linked from no menu.
+          source: "/desktop/:path*",
           headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
         },
       ];
@@ -287,6 +380,12 @@ export function sharedConfig(
       // TypeScript API checker keeps the previous behavior of skipping test
       // files; tests are typechecked by the Jest ratchet, not by the build.
       useTypeScriptCli: false,
+      // Next 16.4 defaults this to "security": `next dev` and `next build`
+      // look up advisories for the installed version and, when they detect a
+      // coding agent, stop on the first reminder. Dependency updates go
+      // through Dependabot and the weekly Dependency Audit workflow instead,
+      // so builds and dev servers keep running without that lookup.
+      agentUpgrade: false,
     },
   };
 }

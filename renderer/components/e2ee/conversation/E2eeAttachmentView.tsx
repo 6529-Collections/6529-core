@@ -1,15 +1,26 @@
 "use client";
 
-import { ArrowDownTrayIcon, DocumentIcon } from "@heroicons/react/24/outline";
+import IconButton from "@/components/utils/button/IconButton";
+
+import {
+  ArrowDownTrayIcon,
+  DocumentIcon,
+  ShareIcon,
+} from "@heroicons/react/24/outline";
 import { useEffect, useRef, useState } from "react";
 import CircleLoader from "@/components/distribution-plan-tool/common/CircleLoader";
 import useCapacitor from "@/hooks/useCapacitor";
-import { downloadMediaUrl } from "@/helpers/media-download.helpers";
+import {
+  downloadMediaUrl,
+  type NativeFileAction,
+} from "@/helpers/media-download.helpers";
+import useNativeSaveToDevice from "@/hooks/useNativeSaveToDevice";
 import { useNearViewport } from "@/hooks/useNearViewport";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { formatNumber } from "@/i18n/format";
 import type { SupportedLocale } from "@/i18n/locales";
 import { t } from "@/i18n/messages";
+import "@/i18n/namespaces/save-to-device";
 import { isSafeInlineImageMime } from "@/lib/e2ee/media";
 import type { E2eeAttachment, E2eeEngine } from "@/lib/e2ee/types";
 import { attachmentDisplayName } from "../e2eeFormat";
@@ -198,18 +209,31 @@ function DownloadableFile({
 }: AttachmentProps & { readonly note?: string }) {
   const locale = useBrowserLocale();
   const { isCapacitor } = useCapacitor();
+  const { canSaveToDevice, saveWithFeedback } = useNativeSaveToDevice();
   const name = attachmentDisplayName(locale, attachment.name);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const download = async () => {
+  const download = async (nativeAction: NativeFileAction) => {
     setPending(true);
     setFailed(false);
     try {
       const blob = await engine.getAttachment(g, messageId, attachment.blob);
       const objectUrl = URL.createObjectURL(blob);
+      const request = { url: objectUrl, fileName: name, isCapacitor };
       try {
-        await downloadMediaUrl({ url: objectUrl, fileName: name, isCapacitor });
+        if (nativeAction === "save") {
+          // Reports where the file went, or that saving failed, in a toast.
+          await saveWithFeedback(async () => {
+            const result = await downloadMediaUrl({ ...request, nativeAction });
+            if (!result) {
+              throw new Error("The file was not saved.");
+            }
+            return result;
+          });
+        } else {
+          await downloadMediaUrl(request);
+        }
       } finally {
         URL.revokeObjectURL(objectUrl);
       }
@@ -240,19 +264,38 @@ function DownloadableFile({
           </span>
         ) : null}
       </span>
-      <button
+      <IconButton
         type="button"
-        onClick={() => void download()}
+        // Apps that save to the device download for real; Share is separate.
+        onClick={() => void download(canSaveToDevice ? "save" : "share")}
         disabled={pending}
-        aria-label={t(locale, "e2ee.message.attachment.download", { name })}
-        className="tw-flex tw-size-9 tw-flex-shrink-0 tw-items-center tw-justify-center tw-rounded-lg tw-border-0 tw-bg-transparent tw-text-iron-300 hover:tw-bg-iron-800 hover:tw-text-iron-50 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400 disabled:tw-opacity-50"
+        aria-label={
+          // The other phone apps hand the file to the system share panel.
+          isCapacitor && !canSaveToDevice
+            ? t(locale, "media.saveOrShareNamed", { name })
+            : t(locale, "e2ee.message.attachment.download", { name })
+        }
+        size={36}
+        variant="ghost"
       >
         {pending ? (
           <CircleLoader />
         ) : (
           <ArrowDownTrayIcon aria-hidden="true" className="tw-size-4" />
         )}
-      </button>
+      </IconButton>
+      {canSaveToDevice && (
+        <IconButton
+          type="button"
+          onClick={() => void download("share")}
+          disabled={pending}
+          aria-label={t(locale, "saveToDevice.shareNamed", { name })}
+          size={36}
+          variant="ghost"
+        >
+          <ShareIcon aria-hidden="true" className="tw-size-4" />
+        </IconButton>
+      )}
     </span>
   );
 }

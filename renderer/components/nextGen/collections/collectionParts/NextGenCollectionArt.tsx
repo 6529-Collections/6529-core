@@ -1,7 +1,15 @@
 "use client";
 
 import {
+  DROPDOWN_CHECKMARK_CLASSES,
+  DROPDOWN_PANEL_SURFACE_CLASSES,
+  getDropdownOptionStateClasses,
+  getDropdownTriggerClasses,
+} from "@/components/utils/select/dropdown/dropdownTriggerStyles";
+
+import {
   faArrowCircleRight,
+  faCheck,
   faChevronDown,
   faChevronRight,
   faChevronUp,
@@ -24,7 +32,14 @@ import { commonApiFetch } from "@/services/api/common-api";
 import DotLoader from "@/components/dotLoader/DotLoader";
 import NextGenLoadError from "@/components/nextGen/NextGenLoadError";
 import CollectEntryLink from "@/components/collect/CollectEntryLink";
+import IconButton from "@/components/utils/button/IconButton";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { useNftPurchasingVisibility } from "@/hooks/useNftPurchasingVisibility";
+import {
+  CONNECTED_TAB_INTERACTION_CLASSES,
+  CONNECTED_TAB_SURFACE_CLASSES,
+  getConnectedTabStateClasses,
+} from "@/components/utils/select/tabs/connectedTabStyles";
 import { formatInteger } from "@/i18n/format";
 import {
   NextGenListFilters,
@@ -39,6 +54,28 @@ interface Props {
   show_view_all?: boolean | undefined;
 }
 
+function parseSelectedTraits(
+  query: string,
+  traits: TraitValues[]
+): TraitValuePair[] {
+  const selectedTraits: TraitValuePair[] = [];
+  for (const pair of query.split(",")) {
+    const [trait, value] = pair.split(":");
+    if (
+      trait !== undefined &&
+      value !== undefined &&
+      traits.some(
+        (entry) =>
+          areEqualAddresses(entry.trait, trait) &&
+          entry.values.some((candidate) => areEqualAddresses(candidate, value))
+      )
+    ) {
+      selectedTraits.push({ trait, value });
+    }
+  }
+  return selectedTraits;
+}
+
 export default function NextGenCollectionArt(props: Readonly<Props>) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -46,6 +83,8 @@ export default function NextGenCollectionArt(props: Readonly<Props>) {
   const initializedTraitFilterOpen = useRef(false);
 
   const locale = useBrowserLocale();
+  const { hideNftPurchasing, reservesNftPurchasingSpace } =
+    useNftPurchasingVisibility();
 
   useEffect(() => {
     if (globalThis.innerWidth <= 750) {
@@ -86,74 +125,51 @@ export default function NextGenCollectionArt(props: Readonly<Props>) {
     ].includes(s);
   }
 
-  function setTraitsQuery(q: string) {
-    if (q) {
-      const traitValues = q.split(",");
-      const selectedTraits: TraitValuePair[] = [];
-      traitValues.forEach((tv) => {
-        const [t, v] = tv.split(":");
-        if (
-          traits.some(
-            (tr) =>
-              areEqualAddresses(tr.trait, t) &&
-              tr.values.some((vl) => areEqualAddresses(vl, v))
-          )
-        ) {
-          selectedTraits.push({
-            trait: t!,
-            value: v!,
-          });
+  // Adopt the starting URL once the traits and native purchase policy are known.
+  if (traitsLoaded && !routerLoaded && !reservesNftPurchasingSpace) {
+    setSelectedTraitValues(
+      parseSelectedTraits(searchParams.get("traits") ?? "", traits)
+    );
+    const sortParam = searchParams.get("sort")?.toUpperCase();
+    if (sortParam) {
+      const requestedSort =
+        Object.entries(NextGenListFilters).find(
+          ([key]) => key === sortParam
+        )?.[1] ?? NextGenListFilters.ID;
+      const newSort =
+        hideNftPurchasing && requestedSort === NextGenListFilters.LISTED_PRICE
+          ? NextGenListFilters.ID
+          : requestedSort;
+      setSort(newSort);
+      if (isRaritySort(newSort)) {
+        const showNorm = searchParams.get("show_normalised");
+        if (showNorm) {
+          setShowNormalised(showNorm === "true");
         }
-      });
-      setSelectedTraitValues(selectedTraits);
-    } else {
-      setSelectedTraitValues([]);
+        const showCount = searchParams.get("show_trait_count");
+        if (showCount) {
+          setShowTraitCount(showCount === "true");
+        }
+      }
     }
+    const sortDirParam = searchParams.get("sort_direction")?.toUpperCase();
+    if (sortDirParam) {
+      setSortDir(
+        Object.entries(SortDirection).find(
+          ([key]) => key === sortDirParam
+        )?.[1] ?? SortDirection.DESC
+      );
+    }
+    const listedParam = searchParams.get("listed");
+    if (!hideNftPurchasing && listedParam) {
+      setListedType(
+        listedParam === "true"
+          ? NextGenTokenListedType.LISTED
+          : NextGenTokenListedType.NOT_LISTED
+      );
+    }
+    setRouterLoaded(true);
   }
-
-  useEffect(() => {
-    if (traitsLoaded && !routerLoaded) {
-      setTraitsQuery(searchParams?.get("traits") ?? "");
-      const sortParam = searchParams?.get("sort");
-      if (sortParam) {
-        const sortQuery = sortParam as string;
-        const newSort =
-          NextGenListFilters[
-            sortQuery?.toUpperCase() as keyof typeof NextGenListFilters
-          ] || NextGenListFilters.ID;
-        setSort(newSort);
-        if (isRaritySort(newSort)) {
-          const showNorm = searchParams?.get("show_normalised");
-          if (showNorm) {
-            setShowNormalised(showNorm === "true");
-          }
-          const showCount = searchParams?.get("show_trait_count");
-          if (showCount) {
-            setShowTraitCount(showCount === "true");
-          }
-        }
-      }
-      const sortDirParam = searchParams?.get("sort_direction");
-      if (sortDirParam) {
-        const sortDirQuery = sortDirParam as string;
-        setSortDir(
-          SortDirection[
-            sortDirQuery?.toUpperCase() as keyof typeof SortDirection
-          ] || SortDirection.DESC
-        );
-      }
-      const listedParam = searchParams?.get("listed");
-      if (listedParam) {
-        const listedQuery = listedParam as string;
-        setListedType(
-          listedQuery === "true"
-            ? NextGenTokenListedType.LISTED
-            : NextGenTokenListedType.NOT_LISTED
-        );
-      }
-      setRouterLoaded(true);
-    }
-  }, [searchParams, traitsLoaded, routerLoaded]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -307,12 +323,9 @@ export default function NextGenCollectionArt(props: Readonly<Props>) {
     );
   }
 
-  const selectClassName =
-    "tw-cursor-pointer tw-appearance-none tw-border-0 tw-bg-transparent tw-p-0 tw-pr-6 tw-text-sm tw-font-semibold tw-text-white focus:tw-outline-none";
-  const sortButtonClassName =
-    "tw-inline-flex tw-min-h-10 tw-items-center tw-gap-2 tw-rounded-lg tw-border tw-border-solid tw-border-white/10 tw-bg-iron-900 tw-px-3 tw-py-2 tw-text-sm tw-font-semibold tw-text-iron-200 tw-transition hover:tw-border-white/20 hover:tw-bg-iron-800 hover:tw-text-white focus:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400";
+  const sortButtonClassName = `${getDropdownTriggerClasses({ variant: "form", metrics: { minHeight: 40, x: 12, y: 8, text: "sm" } })} tw-inline-flex tw-items-center tw-gap-2 `;
   const sortMenuItemClassName =
-    "tw-w-full tw-rounded-md tw-border-0 tw-bg-transparent tw-px-3 tw-py-2 tw-text-left tw-text-sm tw-text-white tw-transition hover:tw-bg-iron-800 focus:tw-outline-none focus:tw-ring-1 focus:tw-ring-primary-400";
+    "tw-flex tw-w-full tw-items-center tw-justify-between tw-gap-2 tw-rounded-lg tw-border-0 tw-px-3 tw-py-2 tw-text-left tw-text-sm tw-transition-colors tw-duration-150 focus:tw-outline-none focus-visible:tw-ring-1 focus-visible:tw-ring-primary-400 motion-reduce:tw-transition-none";
   const sortMenuId = `nextgen-collection-art-sort-${props.collection.id}`;
 
   return (
@@ -332,7 +345,7 @@ export default function NextGenCollectionArt(props: Readonly<Props>) {
           )}
         </div>
         <div
-          className={`tw-flex tw-items-center tw-gap-3 ${
+          className={`tw-relative tw-flex tw-items-center tw-gap-2 ${
             props.show_view_all
               ? "tw-ml-auto"
               : "tw-w-full tw-flex-wrap tw-justify-start md:tw-w-auto md:tw-justify-end"
@@ -344,6 +357,7 @@ export default function NextGenCollectionArt(props: Readonly<Props>) {
               intent="pebbles_set"
               locale={locale}
               complete
+              size="md"
             />
           )}
           {props.show_view_all ? (
@@ -362,22 +376,23 @@ export default function NextGenCollectionArt(props: Readonly<Props>) {
             </Link>
           ) : (
             <>
-              <button
+              <IconButton
                 type="button"
+                variant="surface"
+                size={40}
                 onClick={() => setShowFilters(!showFilters)}
                 aria-label={`${showFilters ? "Hide" : "Show"} filters`}
-                className="tw-inline-flex tw-h-10 tw-w-10 tw-items-center tw-justify-center tw-rounded-lg tw-border-0 tw-bg-iron-900 tw-text-white tw-ring-1 tw-ring-inset tw-ring-white/10 hover:tw-bg-iron-800 focus:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400"
                 data-tooltip-id={`nextgen-collection-art-filters-${props.collection.id}`}
               >
                 <FontAwesomeIcon
                   icon={showFilters ? faFilterCircleXmark : faFilter}
-                  className={`tw-h-[22px] ${
+                  className={`tw-size-4 ${
                     selectedTraitValues.length > 0
                       ? "tw-text-success"
                       : "tw-text-white"
                   }`}
                 />
-              </button>
+              </IconButton>
               <Tooltip
                 id={`nextgen-collection-art-filters-${props.collection.id}`}
                 className="!tw-bg-iron-800 !tw-px-2 !tw-py-1 !tw-text-white"
@@ -390,11 +405,29 @@ export default function NextGenCollectionArt(props: Readonly<Props>) {
                     : ""
                 }`}
               </Tooltip>
-              <label className="tw-flex tw-min-h-10 tw-items-center tw-gap-2 tw-rounded-lg tw-border tw-border-solid tw-border-white/10 tw-bg-iron-900 tw-px-3 tw-py-2 tw-text-sm focus-within:tw-ring-2 focus-within:tw-ring-primary-400">
-                <span className="tw-font-semibold tw-text-iron-300">
-                  Listing status
-                </span>
-                <span className="tw-relative tw-flex tw-items-center">
+              {!hideNftPurchasing && (
+                <label
+                  className={`${getDropdownTriggerClasses({ variant: "form", metrics: { minHeight: 40, x: 12, y: 8, text: "sm" } })} tw-relative tw-flex tw-min-w-0 tw-max-w-full tw-items-center tw-gap-2 focus-within:tw-ring-2 focus-within:tw-ring-primary-400 desktop-hover:hover:tw-bg-iron-800`}
+                >
+                  <span className="tw-min-w-0 tw-truncate">Listing status</span>
+                  <span
+                    aria-hidden="true"
+                    className="tw-relative tw-grid tw-shrink-0 tw-items-center tw-pr-6"
+                  >
+                    {Object.values(NextGenTokenListedType).map((lt) => (
+                      <span
+                        key={`listed-value-${lt}`}
+                        className={`tw-col-start-1 tw-row-start-1 ${listedType === lt ? "" : "tw-invisible"}`}
+                      >
+                        {lt}
+                      </span>
+                    ))}
+                    <FontAwesomeIcon
+                      icon={faChevronDown}
+                      className="tw-pointer-events-none tw-absolute tw-right-0 tw-h-3 tw-w-3 tw-text-iron-400"
+                      aria-hidden="true"
+                    />
+                  </span>
                   <select
                     value={listedType}
                     onChange={(event) =>
@@ -402,7 +435,7 @@ export default function NextGenCollectionArt(props: Readonly<Props>) {
                         event.target.value as NextGenTokenListedType
                       )
                     }
-                    className={`${selectClassName} tw-[color-scheme:dark]`}
+                    className="tw-[color-scheme:dark] tw-absolute tw-inset-0 tw-h-full tw-w-full tw-cursor-pointer tw-opacity-0"
                   >
                     {Object.values(NextGenTokenListedType).map((lt) => (
                       <option
@@ -414,113 +447,117 @@ export default function NextGenCollectionArt(props: Readonly<Props>) {
                       </option>
                     ))}
                   </select>
-                  <FontAwesomeIcon
-                    icon={faChevronDown}
-                    className="tw-pointer-events-none tw-absolute tw-right-0 tw-h-3 tw-w-3 tw-text-iron-400"
-                    aria-hidden="true"
-                  />
-                </span>
-              </label>
-              <div className="tw-relative" ref={sortMenuRef}>
-                <button
-                  type="button"
-                  className={sortButtonClassName}
-                  aria-haspopup="true"
-                  aria-controls={isSortMenuOpen ? sortMenuId : undefined}
-                  aria-expanded={isSortMenuOpen}
-                  onClick={() => setIsSortMenuOpen((isOpen) => !isOpen)}
-                >
-                  <span>Sort: {sort}</span>
-                  <FontAwesomeIcon
-                    icon={faChevronDown}
-                    className={`tw-h-3 tw-w-3 tw-transition-transform ${
-                      isSortMenuOpen ? "tw-rotate-180" : ""
-                    }`}
-                    aria-hidden="true"
-                  />
-                </button>
-                {isSortMenuOpen && (
-                  <div
-                    id={sortMenuId}
-                    className="tw-[margin-top:0.5rem] tw-absolute tw-right-0 tw-top-full tw-z-50 tw-min-w-[240px] tw-rounded-md tw-bg-iron-900 tw-p-1 tw-shadow-lg tw-ring-1 tw-ring-white/10"
+                </label>
+              )}
+              <div className="tw-flex tw-items-center tw-gap-2">
+                <div className="md:tw-relative" ref={sortMenuRef}>
+                  <button
+                    type="button"
+                    className={sortButtonClassName}
+                    aria-haspopup="true"
+                    aria-controls={isSortMenuOpen ? sortMenuId : undefined}
+                    aria-expanded={isSortMenuOpen}
+                    onClick={() => setIsSortMenuOpen((isOpen) => !isOpen)}
                   >
-                    <div>
-                      {Object.values(NextGenListFilters).map((lf) => (
-                        <Fragment key={`sort-filter-${lf}`}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSort(lf);
-                              setIsSortMenuOpen(false);
-                            }}
-                            className={sortMenuItemClassName}
-                          >
-                            {lf}
-                          </button>
-                          {(lf === NextGenListFilters.ID ||
-                            lf === NextGenListFilters.HIGHEST_SALE) && (
-                            <div className="tw-my-1 tw-h-px tw-bg-white/10" />
-                          )}
-                        </Fragment>
-                      ))}
+                    <span>Sort: {sort}</span>
+                    <FontAwesomeIcon
+                      icon={faChevronDown}
+                      className={`tw-h-3 tw-w-3 tw-transition-transform ${
+                        isSortMenuOpen ? "tw-rotate-180" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {isSortMenuOpen && (
+                    <div
+                      id={sortMenuId}
+                      className={`tw-[margin-top:0.5rem] tw-absolute tw-left-0 tw-top-full tw-z-50 tw-w-60 tw-max-w-full tw-p-1 md:tw-left-auto md:tw-right-0 md:tw-max-w-none ${DROPDOWN_PANEL_SURFACE_CLASSES}`}
+                    >
+                      <div className="tw-flex tw-flex-col tw-gap-0.5">
+                        {Object.values(NextGenListFilters)
+                          .filter(
+                            (filter) =>
+                              !hideNftPurchasing ||
+                              filter !== NextGenListFilters.LISTED_PRICE
+                          )
+                          .map((lf) => (
+                            <Fragment key={`sort-filter-${lf}`}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSort(lf);
+                                  setIsSortMenuOpen(false);
+                                }}
+                                className={`${sortMenuItemClassName} ${getDropdownOptionStateClasses(sort === lf)}`}
+                              >
+                                <span>{lf}</span>
+                                {sort === lf && (
+                                  <FontAwesomeIcon
+                                    icon={faCheck}
+                                    className={`tw-h-3.5 tw-w-3.5 tw-shrink-0 ${DROPDOWN_CHECKMARK_CLASSES}`}
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                              {(lf === NextGenListFilters.ID ||
+                                lf === NextGenListFilters.HIGHEST_SALE) && (
+                                <div className="tw-my-1 tw-h-px tw-bg-white/10" />
+                              )}
+                            </Fragment>
+                          ))}
+                      </div>
+                      <div className="tw-[margin-top:0.25rem] tw-space-y-2 tw-border-0 tw-border-t tw-border-solid tw-border-white/10 tw-px-2 tw-py-2">
+                        <span className="tw-flex tw-items-center tw-gap-2">
+                          <NextgenRarityToggle
+                            disabled={!isRaritySort(sort)}
+                            title={"Trait Normalization"}
+                            show={showNormalised}
+                            setShow={setShowNormalised}
+                          />
+                        </span>
+                        <span className="tw-flex tw-items-center tw-gap-2">
+                          <NextgenRarityToggle
+                            title={"Trait Count"}
+                            show={showTraitCount}
+                            disabled={!isRaritySort(sort)}
+                            setShow={setShowTraitCount}
+                          />
+                        </span>
+                      </div>
                     </div>
-                    <div className="tw-[margin-top:0.25rem] tw-space-y-2 tw-border-0 tw-border-t tw-border-solid tw-border-white/10 tw-px-2 tw-py-2">
-                      <span className="tw-flex tw-items-center tw-gap-2">
-                        <NextgenRarityToggle
-                          disabled={!isRaritySort(sort)}
-                          title={"Trait Normalization"}
-                          show={showNormalised}
-                          setShow={setShowNormalised}
-                        />
-                      </span>
-                      <span className="tw-flex tw-items-center tw-gap-2">
-                        <NextgenRarityToggle
-                          title={"Trait Count"}
-                          show={showTraitCount}
-                          disabled={!isRaritySort(sort)}
-                          setShow={setShowTraitCount}
-                        />
-                      </span>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
+                <span
+                  className={`${CONNECTED_TAB_SURFACE_CLASSES} tw-inline-flex tw-shrink-0 tw-items-center tw-gap-1 tw-border-0 tw-p-0.5 tw-ring-1 tw-ring-inset`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSortDir(SortDirection.ASC)}
+                    aria-label="Sort ascending"
+                    aria-pressed={sortDir === SortDirection.ASC}
+                    className={`tw-inline-flex tw-h-9 tw-w-9 tw-items-center tw-justify-center tw-rounded-md tw-border-0 ${CONNECTED_TAB_INTERACTION_CLASSES} ${getConnectedTabStateClasses({ isActive: sortDir === SortDirection.ASC })}`}
+                  >
+                    <FontAwesomeIcon
+                      icon={faChevronUp}
+                      className="tw-h-4 tw-w-4"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSortDir(SortDirection.DESC)}
+                    aria-label="Sort descending"
+                    aria-pressed={sortDir === SortDirection.DESC}
+                    className={`tw-inline-flex tw-h-9 tw-w-9 tw-items-center tw-justify-center tw-rounded-md tw-border-0 ${CONNECTED_TAB_INTERACTION_CLASSES} ${getConnectedTabStateClasses({ isActive: sortDir === SortDirection.DESC })}`}
+                  >
+                    <FontAwesomeIcon
+                      icon={faChevronDown}
+                      className="tw-h-4 tw-w-4"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </span>
               </div>
-              <span className="tw-inline-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-border-solid tw-border-white/10 tw-bg-iron-900 tw-p-1">
-                <button
-                  type="button"
-                  onClick={() => setSortDir(SortDirection.ASC)}
-                  aria-label="Sort ascending"
-                  aria-pressed={sortDir === SortDirection.ASC}
-                  className={`tw-inline-flex tw-h-9 tw-w-9 tw-items-center tw-justify-center tw-rounded-md tw-border-0 tw-transition focus:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400 ${
-                    sortDir === SortDirection.ASC
-                      ? "tw-bg-iron-700 tw-text-white"
-                      : "tw-bg-transparent tw-text-iron-400 hover:tw-bg-iron-800 hover:tw-text-white"
-                  }`}
-                >
-                  <FontAwesomeIcon
-                    icon={faChevronUp}
-                    className="tw-h-4 tw-w-4"
-                    aria-hidden="true"
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSortDir(SortDirection.DESC)}
-                  aria-label="Sort descending"
-                  aria-pressed={sortDir === SortDirection.DESC}
-                  className={`tw-inline-flex tw-h-9 tw-w-9 tw-items-center tw-justify-center tw-rounded-md tw-border-0 tw-transition focus:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400 ${
-                    sortDir === SortDirection.DESC
-                      ? "tw-bg-iron-700 tw-text-white"
-                      : "tw-bg-transparent tw-text-iron-400 hover:tw-bg-iron-800 hover:tw-text-white"
-                  }`}
-                >
-                  <FontAwesomeIcon
-                    icon={faChevronDown}
-                    className="tw-h-4 tw-w-4"
-                    aria-hidden="true"
-                  />
-                </button>
-              </span>
             </>
           )}
         </div>
@@ -642,6 +679,7 @@ export default function NextGenCollectionArt(props: Readonly<Props>) {
               show_normalised={showNormalised}
               show_trait_count={showTraitCount}
               listed_type={listedType}
+              hideMarketListings={hideNftPurchasing}
               setTotalResults={(totalResults: number) => {
                 setTotalResults(totalResults);
                 setTotalResultsSet(true);

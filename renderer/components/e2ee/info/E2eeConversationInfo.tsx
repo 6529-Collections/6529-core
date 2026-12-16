@@ -1,5 +1,7 @@
 "use client";
 
+import { faThumbtack } from "@fortawesome/free-solid-svg-icons";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   BellIcon,
   BellSlashIcon,
@@ -12,6 +14,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { type FormEvent, useId, useState } from "react";
 import Button from "@/components/utils/button/Button";
+import { isE2eeReadSyncEnabled } from "@/config/e2eeReadSyncEnv";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import type { SupportedLocale } from "@/i18n/locales";
 import { t, type MessageKey } from "@/i18n/messages";
@@ -25,6 +28,7 @@ import {
   formatE2eeWallet,
   formatSafetyCode,
   getMemberName,
+  isUnpairedDm,
   tCount,
 } from "../e2eeFormat";
 import { setE2eeChatMuted, useMutedE2eeChats } from "../e2eeMutedChats";
@@ -35,17 +39,34 @@ import { E2eeAddMembers } from "./E2eeAddMembers";
 
 const GROUP_NAME_MAX = 100;
 
+type MemberDevice = E2eeMember["devices"][number];
+
+/** Signature checked here and its wallet trusted for the member here. */
+const isVerifiedForMember = (device: MemberDevice): boolean =>
+  device.verified && device.walletPinned !== false;
+
+function deviceStatus(
+  locale: SupportedLocale,
+  device: MemberDevice,
+  name: string
+): string {
+  if (!device.verified) {
+    return t(locale, "e2ee.devices.unverified");
+  }
+  return device.walletPinned === false
+    ? t(locale, "e2ee.info.deviceNotPinned", { name })
+    : t(locale, "e2ee.devices.verified");
+}
+
 /** One translatable line per device: label, check status and wallet. */
 function deviceLine(
   locale: SupportedLocale,
-  device: E2eeMember["devices"][number]
+  device: MemberDevice,
+  name: string
 ): string {
   const params = {
     device: device.label,
-    status: t(
-      locale,
-      device.verified ? "e2ee.devices.verified" : "e2ee.devices.unverified"
-    ),
+    status: deviceStatus(locale, device, name),
   };
   const wallet = formatE2eeWallet(device.wallet);
   return wallet
@@ -155,6 +176,65 @@ function MuteSetting({
         {t(locale, "e2ee.info.muteHelp")}
       </p>
     </section>
+  );
+}
+
+function PinSetting({
+  conversation,
+  engine,
+}: {
+  readonly conversation: E2eeConversation;
+  readonly engine: E2eeEngine;
+}) {
+  const locale = useBrowserLocale();
+  const helpId = useId();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const pinned = conversation.pinned === true;
+  const togglePin = async () => {
+    setPending(true);
+    setFailed(false);
+    try {
+      await engine.setConversationPinned(conversation.g, !pinned);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <div>
+      <Button
+        variant="secondary"
+        size="sm"
+        aria-describedby={helpId}
+        loading={pending}
+        onClick={() => void togglePin()}
+      >
+        <FontAwesomeIcon
+          aria-hidden="true"
+          icon={faThumbtack}
+          className="tw-size-4"
+        />
+        {t(locale, pinned ? "e2ee.info.unpin" : "e2ee.info.pin")}
+      </Button>
+      <p
+        id={helpId}
+        className="tw-mb-0 tw-mt-2 tw-text-xs tw-leading-5 tw-text-iron-400"
+      >
+        {t(
+          locale,
+          isE2eeReadSyncEnabled()
+            ? "e2ee.info.pinSyncHelp"
+            : "e2ee.info.pinLocalHelp"
+        )}
+      </p>
+      {failed ? (
+        <p role="alert" className="tw-mb-0 tw-mt-2 tw-text-sm tw-text-rose-300">
+          {t(locale, "e2ee.info.pinFailed")}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -285,7 +365,7 @@ function MemberRow({
               key={device.deviceKey}
               className="tw-flex tw-items-start tw-gap-1.5"
             >
-              {device.verified ? (
+              {isVerifiedForMember(device) ? (
                 <CheckBadgeIcon
                   aria-hidden="true"
                   className="tw-size-4 tw-text-emerald-300"
@@ -300,7 +380,11 @@ function MemberRow({
                 className="tw-text-iron-300"
                 title={device.wallet ?? undefined}
               >
-                {deviceLine(locale, device)}
+                {deviceLine(
+                  locale,
+                  device,
+                  isSelf ? t(locale, "e2ee.youObject") : name
+                )}
               </span>
             </li>
           ))}
@@ -339,6 +423,7 @@ function MemberRow({
 
 interface E2eeConversationInfoProps {
   readonly open: boolean;
+  readonly phone: boolean;
   readonly onClose: () => void;
   readonly conversation: E2eeConversation;
   readonly engine: E2eeEngine;
@@ -348,6 +433,7 @@ interface E2eeConversationInfoProps {
 /** Members, admin actions, safety code, report help and leave. */
 export function E2eeConversationInfo({
   open,
+  phone,
   onClose,
   conversation,
   engine,
@@ -385,6 +471,7 @@ export function E2eeConversationInfo({
   return (
     <E2eeDialog
       open={open}
+      phoneSheet={phone}
       onClose={onClose}
       size="md"
       title={t(locale, "e2ee.info.title")}
@@ -399,7 +486,9 @@ export function E2eeConversationInfo({
             <span className="tw-font-semibold tw-text-iron-200">
               {t(
                 locale,
-                isGroup ? "e2ee.info.kind.group" : "e2ee.info.kind.dm"
+                isGroup || isUnpairedDm(conversation, selfProfileId)
+                  ? "e2ee.info.kind.group"
+                  : "e2ee.info.kind.dm"
               )}
             </span>
             <span>{t(locale, "e2ee.info.encryptedNote")}</span>
@@ -408,6 +497,11 @@ export function E2eeConversationInfo({
       }
     >
       <div className="tw-flex tw-flex-col tw-gap-6">
+        <PinSetting
+          key={conversation.g}
+          conversation={conversation}
+          engine={engine}
+        />
         {canManage ? (
           <RenameForm engine={engine} conversation={conversation} />
         ) : null}

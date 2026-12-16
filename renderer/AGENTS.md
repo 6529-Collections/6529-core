@@ -39,7 +39,7 @@
 
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
@@ -153,6 +153,36 @@ All project commands must go through the repo-local `6529` wrapper.
 - If generated files, lockfiles, package metadata, or docs change unexpectedly,
   stop and understand why before committing.
 
+## Writing
+
+Before writing or editing any text, run `6529-writer guide --voice <voice>` and
+follow it; run `6529-writer check --diff origin/main` before you hand over.
+
+6529 Writer is the writing guide, checker and language judge that 6529
+repositories share. `.6529-writer.json` maps each file to a voice. This
+repository uses four:
+
+- `technical`, the default: product docs under `ops/docs/` and `ops/help/`,
+  and any page no other pattern names.
+- `developer`: `AGENTS.md`, `CONTRIBUTING.md`, `README.md`, the engineering
+  pages under `ops/` (skills, standards, workstreams, roadmap, specs and
+  developer docs), `pr-reports/`, READMEs in code folders, commit messages,
+  PR descriptions and code comments.
+- `interface`: the strings in `i18n/messages/*.en-US.json`.
+- `curatorial`: the strings in `i18n/messages/museum*.en-US.json`.
+
+- Install the release that `.github/workflows/writing.yml` pins:
+  `pip install "git+https://github.com/6529-Collections/6529-writer@v0.10.0"`.
+  It needs Python 3.10 or later and git.
+- The check reads Markdown pages and the JSON catalogs above. It does not read
+  TypeScript dictionaries such as `i18n/messages/en-US.ts`, code comments,
+  commit messages or PR text. Write those in their voice and name them in your
+  hand-over so a person reads them.
+- The Writing workflow checks the lines a pull request changes. It is not a
+  required check. Fix every strict hit on a line you changed, or opt out with
+  the reason, as the guide describes.
+- Claude Code loads the same steps from `.claude/skills/6529-writer/SKILL.md`.
+
 ## Frontend Standards
 
 - New and touched user-facing UI should follow
@@ -229,9 +259,9 @@ is available, use it; otherwise read the relevant files in
 - Guard direct routes as well as inbound navigation. Collect returns to the
   corresponding collection, The Memes and NextGen mint routes return to their
   collections, and About Minting and Subscriptions return to `/about`.
-- Preserve Android and web behavior, ordinary user posts and links, NFT
-  browsing and history, and open-data reports. The existing regional rule still
-  controls access to profile subscription history and read-only reports.
+- Preserve Android and web behavior, user-shared Wave links, and NFT browsing.
+  Hide Orders and profile Subscriptions in the iOS app in every country.
+  Read-only reports remain reachable through their direct URLs.
 - Check US, non-US, and unknown-country iOS, Android, web, and direct links
   in focused tests.
 

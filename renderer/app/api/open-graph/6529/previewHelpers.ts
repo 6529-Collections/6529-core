@@ -8,7 +8,7 @@ import type {
 } from "@/services/api/link-preview-api";
 import { fetchOptionalApiJson, type ApiContext } from "./apiClient";
 
-export type AttributeRecord = {
+type AttributeRecord = {
   readonly trait_type?: string | null | undefined;
   readonly value?: string | number | null | undefined;
 };
@@ -157,8 +157,8 @@ export function formatDecimal(value: number): string {
 }
 
 export function formatMintDate(value: unknown): string | undefined {
-  const raw = readString(value);
-  if (!raw) {
+  const raw = typeof value === "number" ? value : readString(value);
+  if (raw === undefined) {
     return undefined;
   }
 

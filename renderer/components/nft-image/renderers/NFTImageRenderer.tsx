@@ -18,14 +18,14 @@ function getSrc(
   showOriginal: boolean
 ): string {
   if (showThumbnail) {
-    return nft.thumbnail;
+    return nft.thumbnail ?? "";
   }
 
   if (!showOriginal && nft.scaled) {
     return nft.scaled;
   }
 
-  return nft.image;
+  return nft.image ?? "";
 }
 
 function getMetadataImage(nft: BaseRendererProps["nft"]): string | undefined {
@@ -77,11 +77,11 @@ function getArtworkImageDimensions(props: Readonly<BaseRendererProps>) {
 
 export default function NFTImageRenderer(props: Readonly<BaseRendererProps>) {
   const src = getSrc(props.nft, !!props.showThumbnail, !!props.showOriginal);
-  const thumbnailSrc = getPublicArtworkImageUrl(props.nft.thumbnail);
+  const thumbnailSrc = getPublicArtworkImageUrl(props.nft.thumbnail ?? "");
   const scaledSrc = props.nft.scaled
     ? getPublicArtworkImageUrl(props.nft.scaled)
     : null;
-  const originalSrc = getPublicArtworkImageUrl(props.nft.image);
+  const originalSrc = getPublicArtworkImageUrl(props.nft.image ?? "");
   const shouldLazyLoad = !!props.showThumbnail || props.height === 300;
   const imageWrapperClassName = styles["imageWrapper"] ?? "";
   const dimensions = getArtworkImageDimensions(props);
@@ -122,7 +122,7 @@ export default function NFTImageRenderer(props: Readonly<BaseRendererProps>) {
         }}
         id={props.id ?? `image-${props.nft.id}`}
         src={getPublicArtworkImageUrl(src)}
-        alt={props.nft.name}
+        alt={props.nft.name ?? `#${props.nft.id}`}
         onError={withArweaveFallback(({ currentTarget }) => {
           const baseUrl = currentTarget.baseURI;
           const thumbnailUrl = normalizeImageUrl(thumbnailSrc, baseUrl);

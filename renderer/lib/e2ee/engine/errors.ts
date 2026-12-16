@@ -1,5 +1,16 @@
+import { asE2eeApiError } from "../api-errors";
+
+/** The API rejected this browser's sign-in, rather than its encryption key. */
+export const E2EE_SESSION_EXPIRED = "E2EE_SESSION_EXPIRED";
+
 /** Code used when the user declines the device-grant wallet signature. */
 export const E2EE_SIGNATURE_REJECTED = "E2EE_SIGNATURE_REJECTED";
+
+/**
+ * This device is listed as revoked but the revocation does not verify here:
+ * it stops (no sync, no sends) and its local data is kept.
+ */
+export const E2EE_REVOCATION_UNVERIFIED = "E2EE_REVOCATION_UNVERIFIED";
 
 interface ErrorLike {
   readonly name?: unknown;
@@ -42,6 +53,7 @@ type E2eeErrorCode =
   | "E2EE_UNSUPPORTED"
   | "E2EE_NO_CONVERSATION"
   | "E2EE_CONVERSATION_INACTIVE"
+  | "E2EE_PIN_INVALID"
   | "E2EE_SUPERSEDED"
   | "E2EE_NOT_ADMIN"
   | "E2EE_NOT_ALLOWED"
@@ -58,10 +70,12 @@ type E2eeErrorCode =
   | "E2EE_DEVICE_LIMIT"
   | typeof E2EE_SIGNATURE_REJECTED
   | "E2EE_SIGNATURE_FAILED"
+  | typeof E2EE_REVOCATION_UNVERIFIED
   | "E2EE_LOGIN_GRANT_REJECTED"
   | "E2EE_DEVICE_MISMATCH"
   | "E2EE_ACCOUNT_MISMATCH"
   | "E2EE_COMMIT_FAILED"
+  | "E2EE_SEND_FAILED"
   | "E2EE_DISPOSED";
 
 export class E2eeError extends Error {
@@ -83,6 +97,9 @@ export class RetryableError extends Error {
 }
 
 export const errorMessage = (error: unknown): string => {
+  if (asE2eeApiError(error)?.status === 401) {
+    return E2EE_SESSION_EXPIRED;
+  }
   if (error instanceof E2eeError) {
     return error.code;
   }

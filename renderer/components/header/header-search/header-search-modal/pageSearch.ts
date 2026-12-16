@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE } from "@/i18n/locales";
+import { t } from "@/i18n/messages";
 import {
   DROP_FORGE_PATH,
   DROP_FORGE_SECTIONS,
@@ -13,6 +15,15 @@ export interface RankedPageMatch {
 }
 
 export const PAGE_SEARCH_ALIASES_BY_HREF: Record<string, string[]> = {
+  "/validator": [t(DEFAULT_LOCALE, "apps.validator.title")],
+  "/ai": [
+    "6529 AI",
+    "AI",
+    "local AI",
+    "open-weights models",
+    "run models",
+    "chat with a model",
+  ],
   "/safe-collecting": ["delegation", "delegations", "Delegation Center"],
   "/safe-collecting/tap-guide": [
     "delegation",
@@ -28,12 +39,12 @@ export const PAGE_SEARCH_ALIASES_BY_HREF: Record<string, string[]> = {
     "Start a wave",
     "Start a chat wave",
   ],
+  "/desktop": ["Desktop app", "Desktop download", "Download 6529 Desktop"],
   "/about/6529-apps": [
     "6529 Apps",
-    "6529 Desktop",
+    "6529 Desktop Classic",
     "6529 Mobile",
     "Apps",
-    "Desktop",
     "Mobile",
     "iOS app",
     "Android app",

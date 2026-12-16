@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { E2eeRenewalBanner } from "@/components/e2ee/gate/E2eeRenewalBanner";
 import { E2eeConversationListPage } from "@/components/e2ee/list/E2eeConversationListPage";
@@ -7,6 +14,7 @@ import { setE2eeChatMuted } from "@/components/e2ee/e2eeMutedChats";
 import { useE2eeUnreadSummary } from "@/hooks/e2ee/useE2ee";
 import {
   ALICE_ID,
+  BOB_ID,
   contextFor,
   conversation,
   createFakeE2eeEngine,
@@ -24,7 +32,7 @@ const emojiSource = "data:image/webp;base64,UklGRg==";
 const mockEmojiSources = new Map([["gm", emojiSource]]);
 jest.mock("@/components/e2ee/conversation/E2eeEmojiProvider", () => ({
   E2eeEmojiProvider: ({ children }: { children: ReactNode }) => children,
-  useE2eeEmojis: () => ({ sources: mockEmojiSources }),
+  useE2eeEmojis: () => ({ sources: mockEmojiSources, native: new Map() }),
 }));
 const mockSearch = jest.fn(() => new URLSearchParams());
 jest.mock("@/components/device-signing/DeviceSecurityStatus", () => ({
@@ -32,6 +40,12 @@ jest.mock("@/components/device-signing/DeviceSecurityStatus", () => ({
 }));
 jest.mock("@/hooks/device-signing/useEnableSignedMessages", () => ({
   useEnableSignedMessages: () => ({ canEnable: false, isEnabling: false }),
+}));
+
+const mockOpenComposer = jest.fn();
+jest.mock("@/hooks/useCreateModalState", () => ({
+  __esModule: true,
+  default: () => ({ isApp: false, openDirectMessage: mockOpenComposer }),
 }));
 
 const mockPathname = jest.fn(() => "/messages");
@@ -154,7 +168,47 @@ describe("encrypted conversation list", () => {
   it.each([
     { name: "inbox", Component: E2eeConversationListPage },
     { name: "sidebar", Component: E2eeMessagesSection },
-  ])("renders compact custom emojis in $name previews", ({ Component }) => {
+  ])(
+    "formats Markdown in $name previews without nested links or resources",
+    async ({ Component }) => {
+      const chats = [
+        conversation({
+          lastMessage: message({
+            id: "markdown-preview",
+            senderProfileId: SELF_ID,
+            text: "**Bold** *italic* ~~struck~~ [Link](https://preview.invalid)\n\n```js\nconsole.log('hi');\n```\n\n- first\n- second\n\n![Photo](https://preview.invalid/image.png)",
+          }),
+        }),
+      ];
+      render(
+        <E2eeTestProvider
+          value={contextFor(createFakeE2eeEngine({ conversations: chats }))}
+        >
+          <Component />
+        </E2eeTestProvider>
+      );
+      const row = within(
+        await screen.findByRole("list", { name: "Encrypted chats" })
+      ).getByRole("link");
+      expect(row).toHaveTextContent(
+        "You: Bold italic struck Link console.log('hi'); first second Photo"
+      );
+      expect(row.querySelector("strong")).toHaveTextContent("Bold");
+      expect(row.querySelector("em")).toHaveTextContent("italic");
+      expect(row.querySelector("del")).toHaveTextContent("struck");
+      expect(row.querySelector("code")).toHaveTextContent("console.log('hi');");
+      expect(
+        row.querySelector("a, img, input, pre, p, ul, li, div")
+      ).toBeNull();
+      expect(row).not.toHaveTextContent("https://preview.invalid");
+      expect(row).not.toHaveTextContent("```");
+    }
+  );
+
+  it.each([
+    { name: "inbox", Component: E2eeConversationListPage },
+    { name: "sidebar", Component: E2eeMessagesSection },
+  ])("renders compact emojis in $name previews", async ({ Component }) => {
     const chats = [
       conversation({
         lastMessage: message({
@@ -172,7 +226,7 @@ describe("encrypted conversation list", () => {
       </E2eeTestProvider>
     );
     const row = within(
-      screen.getByRole("list", { name: "Encrypted chats" })
+      await screen.findByRole("list", { name: "Encrypted chats" })
     ).getByRole("link");
     const emoji = within(row).getByRole("img", { name: ":gm:" });
     expect(emoji).toHaveAttribute("src", emojiSource);
@@ -182,6 +236,115 @@ describe("encrypted conversation list", () => {
     expect(row).toHaveTextContent("You: gm 😀 :unknown:");
     expect(row).toHaveAttribute("href", `/messages/encrypted/${GROUP_G}`);
   });
+
+  it("lists a DM holding someone else as its own chat, by its members", () => {
+    const pair = {
+      kind: "dm" as const,
+      name: null,
+      admins: [SELF_ID, ALICE_ID],
+    };
+    const real = conversation({
+      ...pair,
+      g: DM_G,
+      members: [member(SELF_ID, "me"), member(ALICE_ID, "alice")],
+    });
+    // Sorts first by g, so it would have been the current chat with alice.
+    const crowded = conversation({
+      ...pair,
+      g: GROUP_G,
+      lastMessage: message({ id: "m3", senderProfileId: BOB_ID, text: "hi" }),
+    });
+    render(
+      <E2eeTestProvider
+        value={contextFor(
+          createFakeE2eeEngine({ conversations: [real, crowded] })
+        )}
+      >
+        <E2eeConversationListPage />
+      </E2eeTestProvider>
+    );
+    const list = screen.getByRole("list", { name: "Encrypted chats" });
+    const rows = within(list).getAllByRole("link");
+    expect(rows.map((row) => row.getAttribute("href")).sort()).toEqual(
+      [`/messages/encrypted/${DM_G}`, `/messages/encrypted/${GROUP_G}`].sort()
+    );
+    const crowdedRow = rows.find((row) =>
+      row.getAttribute("href")?.endsWith(GROUP_G)
+    );
+    expect(crowdedRow).toHaveTextContent("alice and bob");
+    expect(crowdedRow).toHaveTextContent("bob: hi");
+    const realRow = rows.find((row) =>
+      row.getAttribute("href")?.endsWith(DM_G)
+    );
+    expect(realRow).toHaveTextContent("alice");
+    expect(realRow).not.toHaveTextContent("bob");
+  });
+
+  it("links chats on Messages with their way back, and nowhere else", () => {
+    mockPathname.mockReturnValue("/messages");
+    const engine = createFakeE2eeEngine({ conversations });
+    const view = render(
+      <E2eeTestProvider value={contextFor(engine)}>
+        <E2eeMessagesSection variant="app" />
+      </E2eeTestProvider>
+    );
+    const messagesRow = within(
+      screen.getByRole("list", { name: "Encrypted chats" })
+    ).getByRole("link", { name: /Collectors/ });
+    expect(messagesRow).toHaveAttribute(
+      "href",
+      `/messages/encrypted/${GROUP_G}?from=messages`
+    );
+    view.unmount();
+
+    // The encrypted list page and the side pane beside a chat keep plain links.
+    mockPathname.mockReturnValue(`/messages/encrypted/${DM_G}`);
+    render(
+      <E2eeTestProvider value={contextFor(engine)}>
+        <E2eeMessagesSection />
+        <E2eeConversationListPage />
+      </E2eeTestProvider>
+    );
+    for (const list of screen.getAllByRole("list", {
+      name: "Encrypted chats",
+    })) {
+      expect(
+        within(list).getByRole("link", { name: /Collectors/ })
+      ).toHaveAttribute("href", `/messages/encrypted/${GROUP_G}`);
+    }
+  });
+
+  it.each([E2eeConversationListPage, E2eeMessagesSection])(
+    "keeps an older pinned chat above newer chats in %p",
+    async (List) => {
+      const chatList = [
+        conversation({ updatedAt: 100_000 }),
+        conversation({
+          g: DM_G,
+          name: "Pinned earlier",
+          pinned: true,
+          updatedAt: 0,
+        }),
+      ];
+      render(
+        <E2eeTestProvider
+          value={contextFor(createFakeE2eeEngine({ conversations: chatList }))}
+        >
+          <List />
+        </E2eeTestProvider>
+      );
+      const rows = within(
+        await screen.findByRole("list", { name: "Encrypted chats" })
+      ).getAllByRole("link");
+      expect(rows[0]).toHaveAttribute("href", `/messages/encrypted/${DM_G}`);
+      expect(
+        within(rows[0]!).getByText("Pinned", { exact: true })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { pressed: true })
+      ).toHaveAccessibleName("Pin Pinned earlier to top");
+    }
+  );
 
   it("marks a chat muted on this device and leaves it out of the badge", () => {
     setE2eeChatMuted(SELF_ID, GROUP_G, true);
@@ -205,7 +368,7 @@ describe("encrypted conversation list", () => {
     expect(summaries.at(-1)).toMatchObject({ unread: 0, hasUnread: false });
   });
 
-  it("shows one DM row for ended and concurrent chats, preserving unread counts and the active history", () => {
+  it("shows one DM row for ended and concurrent chats, preserving unread counts and the active history", async () => {
     const pair = {
       kind: "dm" as const,
       admins: [SELF_ID, ALICE_ID],
@@ -235,8 +398,11 @@ describe("encrypted conversation list", () => {
         <E2eeMessagesSection />
       </E2eeTestProvider>
     );
-    const lists = screen.getAllByRole("list", { name: "Encrypted chats" });
-    expect(lists).toHaveLength(2);
+    const lists = await waitFor(() => {
+      const rendered = screen.getAllByRole("list", { name: "Encrypted chats" });
+      expect(rendered).toHaveLength(2);
+      return rendered;
+    });
     const [inbox, sidebar] = lists;
     for (const [list, href] of [
       [inbox!, `/messages/encrypted/${currentG}`],
@@ -247,10 +413,12 @@ describe("encrypted conversation list", () => {
       expect(links[0]).toHaveAttribute("href", href);
       expect(links[0]).toHaveTextContent("2 unread messages");
     }
-    expect(within(sidebar!).getByRole("link", { current: "page" })).toBeVisible();
+    expect(
+      within(sidebar!).getByRole("link", { current: "page" })
+    ).toBeVisible();
   });
 
-  it("opens the history with unread incoming messages when concurrent chats share a row", () => {
+  it("pins the thread while opening the session with unread incoming messages", async () => {
     const pair = {
       kind: "dm" as const,
       admins: [SELF_ID, ALICE_ID],
@@ -258,20 +426,20 @@ describe("encrypted conversation list", () => {
     };
     const current = conversation({ ...pair, g: "a" });
     const incoming = conversation({ ...pair, g: "b", unread: 1 });
+    const engine = createFakeE2eeEngine({ conversations: [current, incoming] });
     render(
-      <E2eeTestProvider
-        value={contextFor(
-          createFakeE2eeEngine({ conversations: [current, incoming] })
-        )}
-      >
+      <E2eeTestProvider value={contextFor(engine)}>
         <E2eeConversationListPage />
       </E2eeTestProvider>
     );
-    const row = within(
-      screen.getByRole("list", { name: "Encrypted chats" })
-    ).getByRole("link");
-    expect(row).toHaveAttribute("href", "/messages/encrypted/b");
-    expect(row).toHaveTextContent("1 unread message");
+    const list = within(screen.getByRole("list", { name: "Encrypted chats" }));
+    const link = list.getByRole("link");
+    const pin = list.getByRole("button", { name: "Pin alice to top" });
+    expect(link).toHaveAttribute("href", "/messages/encrypted/b");
+    expect(link).toHaveTextContent("1 unread message");
+    expect(link).not.toContainElement(pin);
+    await act(async () => fireEvent.click(pin));
+    expect(engine.setConversationPinned).toHaveBeenCalledWith(current.g, true);
   });
 
   it("keeps unread histories unread until viewed and previews the history it opens", () => {
@@ -403,8 +571,10 @@ describe("encrypted conversation list", () => {
       </E2eeTestProvider>
     );
     expect(screen.getByText("No encrypted chats yet")).toBeInTheDocument();
-    const links = screen.getAllByRole("link", { name: "New encrypted chat" });
-    expect(links[0]).toHaveAttribute("href", "/messages/encrypted/new");
+    const compose = screen.getByRole("button", { name: "New message" });
+    expect(compose).toHaveClass("lg:tw-hidden");
+    fireEvent.click(compose);
+    expect(mockOpenComposer).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -424,9 +594,9 @@ describe("E2eeMessagesSection", () => {
         <E2eeMessagesSection />
       </E2eeTestProvider>
     );
-    expect(
-      screen.getByRole("link", { name: /Encrypted messages/ })
-    ).toHaveAttribute("href", "/messages/encrypted");
+    const entry = screen.getByRole("link", { name: /Encrypted messages/ });
+    expect(entry).toHaveAttribute("href", "/messages/encrypted");
+    expect(entry).toHaveTextContent("End-to-end encrypted chats");
     expect(
       screen.getByRole("heading", { name: "Direct messages" })
     ).toBeInTheDocument();
@@ -434,7 +604,7 @@ describe("E2eeMessagesSection", () => {
 
   it.each([false, true])(
     "links the selected chat back to the inbox (collapsed: %s)",
-    (collapsed) => {
+    async (collapsed) => {
       mockPathname.mockReturnValue(`/messages/encrypted/${GROUP_G}`);
       render(
         <E2eeTestProvider
@@ -443,7 +613,9 @@ describe("E2eeMessagesSection", () => {
           <E2eeMessagesSection collapsed={collapsed} />
         </E2eeTestProvider>
       );
-      const list = within(screen.getByRole("list", { name: "Encrypted chats" }));
+      const list = within(
+        await screen.findByRole("list", { name: "Encrypted chats" })
+      );
       expect(list.getByRole("link", { current: "page" })).toHaveAttribute(
         "href",
         "/messages/encrypted"

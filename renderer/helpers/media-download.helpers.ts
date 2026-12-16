@@ -1,7 +1,20 @@
 import {
+  downloadAndSaveToDeviceInNativeApp,
   downloadAndShareInNativeApp,
+  saveFetchedBlobToDeviceInNativeApp,
   shareFetchedBlobInNativeApp,
 } from "@/helpers/capacitorBlobDownload.helpers";
+import {
+  getDownloadFileDecision,
+  prepareBlobForDownload,
+} from "@/helpers/download-file-type.helpers";
+import type { MediaSaveResult } from "@/helpers/native-media-save.helpers";
+
+/**
+ * What a phone app does with the file: hand it to the share panel, or save
+ * it to the device (only where canSaveToDeviceInNativeApp() is true).
+ */
+export type NativeFileAction = "share" | "save";
 
 const DOWNLOAD_URL_PROTOCOLS = new Set(["blob:", "http:", "https:"]);
 const MEDIA_DOWNLOAD_FETCH_TIMEOUT_MS = 120_000;
@@ -37,11 +50,26 @@ export function getDownloadFilenameFromUrl(url: string, fallback = "media") {
   }
 }
 
-export function triggerDirectDownload(url: string, fileName: string) {
+/**
+ * Saves `url` through a temporary link. The saved name keeps an inert
+ * extension; active or unknown extensions become `.bin`.
+ */
+export function triggerDirectDownload(
+  url: string,
+  fileName: string,
+  declaredType?: string
+) {
   const safeUrl = getSafeDownloadUrl(url);
   const anchor = document.createElement("a");
   anchor.href = safeUrl;
-  anchor.download = fileName;
+  anchor.download = getDownloadFileDecision({
+    fileName,
+    declaredTypes: [declaredType],
+  }).fileName;
+  if (!safeUrl.startsWith("blob:")) {
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+  }
   // A modal's focus trap blocks clicks outside it, including synthetic links.
   const container =
     document.activeElement?.closest("dialog[open], [role='dialog']") ??
@@ -58,35 +86,57 @@ export function triggerDirectDownload(url: string, fileName: string) {
   anchor.remove();
 }
 
+/**
+ * Downloads `url` for the user. In the phone apps the file goes to the share
+ * panel, or, with `nativeAction: "save"`, to the device; that case resolves
+ * where it was saved.
+ */
 export async function downloadMediaUrl({
   url,
   fileName,
   isCapacitor,
   dialogTitle = "Save file",
+  mimeType,
+  nativeAction = "share",
 }: {
   readonly url: string;
   readonly fileName: string;
   readonly isCapacitor: boolean;
   readonly dialogTitle?: string | undefined;
-}) {
+  /** The type the caller expects; the saved type is still decided here. */
+  readonly mimeType?: string | undefined;
+  readonly nativeAction?: NativeFileAction | undefined;
+}): Promise<MediaSaveResult | undefined> {
   const safeUrl = getSafeDownloadUrl(url);
   if (isCapacitor && !safeUrl.startsWith("blob:")) {
-    await downloadAndShareInNativeApp(safeUrl, fileName, dialogTitle);
-    return;
+    // Written straight to disk, so the declared type and name decide.
+    const decision = getDownloadFileDecision({
+      fileName,
+      declaredTypes: [mimeType],
+    });
+    if (nativeAction === "save") {
+      return downloadAndSaveToDeviceInNativeApp(
+        safeUrl,
+        decision.fileName,
+        decision.type
+      );
+    }
+    await downloadAndShareInNativeApp(safeUrl, decision.fileName, dialogTitle);
+    return undefined;
   }
 
   const controller = new AbortController();
   const timeoutId = globalThis.window.setTimeout(() => {
     controller.abort();
   }, MEDIA_DOWNLOAD_FETCH_TIMEOUT_MS);
-  let blob: Blob;
+  let fetched: Blob;
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(safeUrl, { signal: controller.signal });
     if (!response.ok) {
       throw new Error("Unable to download media.");
     }
 
-    blob = await response.blob();
+    fetched = await response.blob();
   } catch (error) {
     if (controller.signal.aborted) {
       throw new Error("Media download timed out.");
@@ -96,14 +146,32 @@ export async function downloadMediaUrl({
     globalThis.window.clearTimeout(timeoutId);
   }
 
+  const download = await prepareBlobForDownload({
+    blob: fetched,
+    fileName,
+    declaredType: mimeType,
+  });
   if (isCapacitor) {
-    await shareFetchedBlobInNativeApp(blob, fileName, { dialogTitle });
-    return;
+    if (nativeAction === "save") {
+      return saveFetchedBlobToDeviceInNativeApp(
+        download.blob,
+        download.fileName
+      );
+    }
+    await shareFetchedBlobInNativeApp(download.blob, download.fileName, {
+      dialogTitle,
+    });
+    return undefined;
   }
 
-  const objectUrl = URL.createObjectURL(blob);
-  triggerDirectDownload(objectUrl, fileName);
-  globalThis.window.setTimeout(() => {
-    URL.revokeObjectURL(objectUrl);
-  }, 1000);
+  const objectUrl = URL.createObjectURL(download.blob);
+  try {
+    triggerDirectDownload(objectUrl, download.fileName);
+  } finally {
+    // Electron may consume the object URL after the click returns.
+    globalThis.window.setTimeout(() => {
+      URL.revokeObjectURL(objectUrl);
+    }, 1000);
+  }
+  return undefined;
 }

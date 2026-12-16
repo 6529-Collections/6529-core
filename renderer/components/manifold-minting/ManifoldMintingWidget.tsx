@@ -1,5 +1,7 @@
 "use client";
 
+import DesktopWalletTransactionGate from "@/components/desktop/DesktopWalletTransactionGate";
+import { getDropdownTriggerClasses } from "@/components/utils/select/dropdown/dropdownTriggerStyles";
 import { useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useId, useReducer, useState } from "react";
 import {
@@ -550,7 +552,7 @@ export default function ManifoldMintingWidget(
     return (
       <select
         id={mintCountControlId}
-        className="tw-h-11 tw-rounded-xl tw-border tw-border-white/10 tw-bg-iron-950 tw-px-3 tw-text-sm tw-text-white focus:tw-border-primary-500 focus:tw-outline-none focus:tw-ring-2 focus:tw-ring-primary-500/30"
+        className={`${getDropdownTriggerClasses({ variant: "form", metrics: { height: 44, x: 12, text: "sm" } })}`}
         value={safeMintCount}
         onChange={(e) => setMintCount(normalizeMintCount(e.target.value))}
       >
@@ -608,7 +610,7 @@ export default function ManifoldMintingWidget(
             )}
           </div>
         </div>
-        <div className="tw-pt-3">
+        <DesktopWalletTransactionGate forwardable className="tw-pt-3">
           <Button
             variant="action"
             size="md"
@@ -623,7 +625,7 @@ export default function ManifoldMintingWidget(
           >
             {getButtonText()}
           </Button>
-        </div>
+        </DesktopWalletTransactionGate>
         {mintError && !hasOnchainTransactionError && (
           <div className="tw-pt-3 tw-text-base tw-text-red">{mintError}</div>
         )}

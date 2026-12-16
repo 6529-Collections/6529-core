@@ -6,6 +6,7 @@ import type {
   ApiE2eeWelcome,
 } from "../api-types";
 import { MlsError } from "../mls-adapter";
+import { E2EE_INITIAL_INBOX_WAIT_MS } from "../types";
 import type { WasmWelcomeSummary } from "../wasm-types";
 import { discardPendingCommit } from "./commit";
 import {
@@ -17,7 +18,14 @@ import {
   rollback,
   type EngineContext,
 } from "./context";
+import {
+  dmParticipants,
+  releaseHeldWelcome,
+  retryWelcomeLater,
+  type LeafOwner,
+} from "./dm-join";
 import { RetryableError } from "./errors";
+import { requestWithDeadline } from "./runtime";
 import {
   addNotices,
   applySummary,
@@ -139,6 +147,12 @@ export async function catchUpGroup(
     }
     await afterPage(ctx, runtime, page.group, next === null);
     if (next === null) {
+      // The server read the group row before the page, so every item this
+      // device may see up to its last_seq is in what was just processed.
+      runtime.listedThrough = Math.max(
+        runtime.listedThrough ?? 0,
+        page.group.last_seq
+      );
       break;
     }
   }
@@ -164,12 +178,27 @@ export async function tryCatchUp(
 // Welcomes
 // ---------------------------------------------------------------------------
 
-async function ack(ctx: EngineContext, welcome: ApiE2eeWelcome): Promise<void> {
+/**
+ * Resolves a Welcome (joined or refused): acknowledged, then no longer held.
+ * When the acknowledgement fails the entry stays, so a redelivered Welcome
+ * keeps the time left in its window.
+ */
+async function ack(
+  ctx: EngineContext,
+  welcome: ApiE2eeWelcome
+): Promise<boolean> {
   try {
-    await ctx.api.ackWelcome(ownDeviceKey(ctx), welcome.id);
+    await requestWithDeadline(
+      ctx.scheduler,
+      E2EE_INITIAL_INBOX_WAIT_MS,
+      (signal) => ctx.api.ackWelcome(ownDeviceKey(ctx), welcome.id, signal)
+    );
   } catch {
-    // Retried with the next inbox pull.
+    // The acknowledgement is idempotent. A redelivery can retry it.
+    return false;
   }
+  releaseHeldWelcome(ctx, welcome.id);
+  return true;
 }
 
 async function senderBlocked(
@@ -192,18 +221,49 @@ async function senderBlocked(
   return false;
 }
 
-/** 2.2/2.3 checks of every member; bad leaves become STRICT removals. */
+/**
+ * A self group is joined only when this profile created it and every
+ * member is one of this profile's devices (D175, P60 §2 rule 2).
+ */
+async function selfGroupOwnedHere(
+  ctx: EngineContext,
+  summary: WasmWelcomeSummary
+): Promise<boolean> {
+  if (summary.metadata.kind !== "self") {
+    return true;
+  }
+  if (summary.metadata.created_by !== ctx.profileId) {
+    return false;
+  }
+  for (const leaf of summary.members) {
+    if ((await profileOfLeaf(ctx, leaf.device_key)) !== ctx.profileId) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * 2.2/2.3 checks of every member; bad leaves become STRICT removals. Also
+ * returns each leaf's owner per its device record and why none was found.
+ */
 async function checkWelcomeMembers(
   ctx: EngineContext,
   summary: WasmWelcomeSummary
-): Promise<{ senderOk: boolean; badGrants: string[] }> {
+): Promise<{
+  senderOk: boolean;
+  badGrants: string[];
+  owners: LeafOwner[];
+}> {
   const now = ctx.now();
   const badGrants: string[] = [];
+  const owners: LeafOwner[] = [];
   let senderOk = false;
   const sender = summary.sender.device_key.toLowerCase();
   for (const leaf of summary.members) {
     const check = await ctx.directory.checkLeaf(leaf, now);
     const key = leaf.device_key.toLowerCase();
+    owners.push(check);
     if (key === sender) {
       senderOk = check.ok;
     }
@@ -211,7 +271,7 @@ async function checkWelcomeMembers(
       badGrants.push(key);
     }
   }
-  return { senderOk, badGrants };
+  return { senderOk, badGrants, owners };
 }
 
 async function commitKeyMatches(
@@ -238,7 +298,7 @@ async function acceptJoin(
     splitView: boolean;
     senderProfileId: string | null;
   }
-): Promise<GroupRuntime> {
+): Promise<void> {
   const g = welcome.group.toLowerCase();
   const summary = requireMls(ctx).acceptWelcome(g);
   const now = ctx.now();
@@ -256,6 +316,8 @@ async function acceptJoin(
   record.splitView = checks.splitView;
   const runtime = existing ?? newRuntime(record);
   runtime.record = record;
+  // A rejoin opens a new delivery window: catch up afresh.
+  delete runtime.listedThrough;
   ctx.store.groups.set(g, runtime);
   await applySummary(ctx, runtime, summary);
   for (const member of record.members) {
@@ -280,24 +342,22 @@ async function acceptJoin(
     welcome.created_at
   );
   await checkpoint(ctx, { groups: [runtime] });
-  return runtime;
+  ctx.readSync?.joined(runtime);
 }
 
-/** Validates and joins one Welcome; returns the joined group, if any. */
+/** Resolves a Welcome by joining or rejecting it, or leaves it for a retry. */
 async function handleWelcome(
   ctx: EngineContext,
   welcome: ApiE2eeWelcome
-): Promise<GroupRuntime | null> {
+): Promise<boolean> {
   const mls = requireMls(ctx);
   const g = welcome.group.toLowerCase();
   const existing = ctx.store.groups.get(g);
   if (existing?.record.status === "active" && mls.hasGroup(g)) {
-    await ack(ctx, welcome);
-    return null;
+    return ack(ctx, welcome);
   }
   if (await senderBlocked(ctx, [welcome.added_by_profile_id])) {
-    await ack(ctx, welcome);
-    return null;
+    return ack(ctx, welcome);
   }
   let staged: WasmWelcomeSummary;
   try {
@@ -306,8 +366,7 @@ async function handleWelcome(
     if (!(error instanceof MlsError)) {
       throw error;
     }
-    await ack(ctx, welcome);
-    return null;
+    return ack(ctx, welcome);
   }
   try {
     const metadataOk =
@@ -320,38 +379,46 @@ async function handleWelcome(
     const refused =
       !metadataOk ||
       !checks.senderOk ||
+      !(await selfGroupOwnedHere(ctx, staged)) ||
       (await senderBlocked(ctx, [senderProfileId]));
-    if (refused) {
+    const participants = refused
+      ? "refused"
+      : await dmParticipants(ctx, staged, checks.owners, senderProfileId);
+    // Left unacknowledged (its KeyPackage kept) for a later sync; the
+    // Welcomes after it are still handled now.
+    if (participants === "unknown" && retryWelcomeLater(ctx, welcome.id)) {
+      return false;
+    }
+    if (participants !== "ok") {
       mls.rejectWelcome(g);
       await checkpoint(ctx);
-      await ack(ctx, welcome);
-      return null;
+      return ack(ctx, welcome);
     }
     const splitView = !(await commitKeyMatches(ctx, staged));
-    const runtime = await acceptJoin(ctx, welcome, staged, {
+    await acceptJoin(ctx, welcome, staged, {
       badGrants: checks.badGrants,
       splitView,
       senderProfileId,
     });
-    await ack(ctx, welcome);
-    return runtime;
+    return ack(ctx, welcome);
   } catch (error) {
     await rollback(ctx);
     throw error;
   }
 }
 
-/** Pulls pending Welcomes (oldest first). Must run inside the queue. */
-export async function processInbox(
-  ctx: EngineContext
-): Promise<GroupRuntime[]> {
-  const welcomes = await ctx.api.getWelcomes(ownDeviceKey(ctx));
-  const joined: GroupRuntime[] = [];
+/** Whether all pending Welcomes were resolved. Runs inside the queue. */
+export async function processInbox(ctx: EngineContext): Promise<boolean> {
+  const welcomes = await requestWithDeadline(
+    ctx.scheduler,
+    E2EE_INITIAL_INBOX_WAIT_MS,
+    (signal) => ctx.api.getWelcomes(ownDeviceKey(ctx), signal)
+  );
+  let complete = true;
   for (const welcome of welcomes) {
-    const runtime = await handleWelcome(ctx, welcome);
-    if (runtime) {
-      joined.push(runtime);
-    }
+    // Each Welcome may change the shared MLS state before the next one.
+    const resolved = await handleWelcome(ctx, welcome); // NOSONAR
+    if (!resolved) complete = false;
   }
-  return joined;
+  return complete;
 }

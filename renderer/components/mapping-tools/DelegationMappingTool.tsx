@@ -1,12 +1,14 @@
 "use client";
 
+import NativeSelect from "@/components/utils/select/NativeSelect";
+
 import {
   DELEGATION_USE_CASES,
   SUPPORTED_COLLECTIONS,
 } from "@/components/delegation/delegation-constants";
 import { apiUrl } from "@/services/api/api-endpoints";
 import { DELEGATION_ALL_ADDRESS, MEMES_CONTRACT } from "@/constants/constants";
-import type { Delegation } from "@/entities/IDelegation";
+import type { ApiDelegationPage } from "@/generated/models/ApiDelegationPage";
 import { areEqualAddresses } from "@/helpers/Helpers";
 import { fetchAllPages } from "@/services/6529api";
 import { useEffect, useState } from "react";
@@ -16,16 +18,23 @@ import {
   MappingToolSubmitButton,
   MappingToolUpload,
 } from "./MappingToolControls";
+import { buildCsv } from "@/helpers/csv-export.helpers";
 import { parseCsvFile } from "./mappingToolCsv";
 import { downloadCsvFile } from "./mappingToolDownload";
 import styles from "./MappingTool.module.css";
+
+const MAPPING_SELECT_METRICS = {
+  minHeight: 40,
+  text: "base",
+  leading: "6",
+} as const;
 
 export default function DelegationMappingTool() {
   const [file, setFile] = useState<File | undefined>();
   const [collection, setCollection] = useState<string>("0");
   const [useCase, setUseCase] = useState<number>(0);
   const [processing, setProcessing] = useState(false);
-  const [delegations, setDelegations] = useState<Delegation[]>([]);
+  const [delegations, setDelegations] = useState<ApiDelegationPage["data"]>([]);
 
   const [csvData, setCsvData] = useState<string[]>([]);
   const [error, setError] = useState<MappingToolErrorKind | null>(null);
@@ -44,7 +53,7 @@ export default function DelegationMappingTool() {
       `/api/delegations?${useCaseFilter}${collectionFilter}`
     );
 
-    fetchAllPages<Delegation>(initialUrl)
+    fetchAllPages<ApiDelegationPage["data"][number]>(initialUrl)
       .then((loadedDelegations) => {
         setDelegations(loadedDelegations);
         if (file) {
@@ -102,7 +111,7 @@ export default function DelegationMappingTool() {
         }
       });
       downloadCsvFile(
-        out.map((address) => address.toLowerCase()).join("\n"),
+        buildCsv(out.map((address) => [address.toLowerCase()])),
         "output.csv"
       );
       setProcessing(false);
@@ -119,9 +128,9 @@ export default function DelegationMappingTool() {
       </div>
       <div className="-tw-mx-3 tw-flex tw-flex-wrap tw-pt-2">
         <div className="tw-w-full tw-px-3">
-          <select
+          <NativeSelect
             id="delegation-collection"
-            className={`tw-form-select tw-block tw-w-full ${styles["formInput"]}`}
+            metrics={MAPPING_SELECT_METRICS}
             value={collection}
             onChange={(e) => {
               setCollection(e.target.value);
@@ -140,7 +149,7 @@ export default function DelegationMappingTool() {
                 </option>
               );
             })}
-          </select>
+          </NativeSelect>
         </div>
       </div>
       <div className="-tw-mx-3 tw-flex tw-flex-wrap tw-pt-4">
@@ -150,9 +159,9 @@ export default function DelegationMappingTool() {
       </div>
       <div className="-tw-mx-3 tw-flex tw-flex-wrap tw-pt-2">
         <div className="tw-w-full tw-px-3">
-          <select
+          <NativeSelect
             id="delegation-use-case"
-            className={`tw-form-select tw-block tw-w-full ${styles["formInput"]}`}
+            metrics={MAPPING_SELECT_METRICS}
             value={useCase}
             onChange={(e) => {
               const newCase = Number.parseInt(e.target.value);
@@ -172,7 +181,7 @@ export default function DelegationMappingTool() {
                 </option>
               );
             })}
-          </select>
+          </NativeSelect>
         </div>
       </div>
       <div className="-tw-mx-3 tw-flex tw-flex-wrap tw-pt-4">

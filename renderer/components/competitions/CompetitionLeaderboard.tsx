@@ -1,5 +1,6 @@
 "use client";
 import { isCompetitionSubmissionHistory } from "@/helpers/competition-lifecycle.helpers";
+import { EntryEditFormOwner } from "@/components/waves/memes/submission/edit/EntryEditFormOwner";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t } from "@/i18n/messages";
 import { ApiCompetitionLifecycle } from "@/generated/models/ApiCompetitionLifecycle";
@@ -8,9 +9,17 @@ import type { ApiCompetitionEntryContext } from "@/generated/models/ApiCompetiti
 import type { ApiCompetitionLeaderboardEntry } from "@/generated/models/ApiCompetitionLeaderboardEntry";
 import { ApiCompetitionType } from "@/generated/models/ApiCompetitionType";
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { isCompetitionAccessError } from "@/helpers/competition.helpers";
 import { useCompetition } from "@/contexts/CompetitionContext";
+import { useWavesWritesPaused } from "@/hooks/useWavesMovePhase";
 import { useCompetitionResource } from "@/hooks/competitions/useCompetitionQueries";
 import { useCompetitionEntryDrops } from "@/hooks/competitions/useCompetitionEntryDrops";
 import { useCompetitionDropNavigation } from "@/hooks/competitions/useCompetitionDropNavigation";
@@ -34,6 +43,12 @@ import { WaveLeaderboardVirtualizedRows } from "@/components/waves/leaderboard/W
 import { Time } from "@/helpers/time";
 import CompetitionMySubmissions from "./CompetitionMySubmissions";
 import WaveLeaderboardError from "@/components/waves/leaderboard/WaveLeaderboardError";
+import { useAuth } from "@/components/auth/Auth";
+import { MobileLeaderboardCreateButton } from "@/components/waves/leaderboard/header/WaveLeaderboardHeaderAuxiliary";
+import { getWaveDropEligibility } from "@/components/waves/leaderboard/dropEligibility";
+import { resolveWaveSubmissionExperience } from "@/helpers/waves/wave-submission-experience.helpers";
+import { useWaveSubmissionButtonLabel } from "@/hooks/waves/useWaveMetadata";
+import { useWave } from "@/hooks/useWave";
 
 const sorts: Partial<Record<WaveDropsLeaderboardSort, string>> = {
   RANK: "rating",
@@ -75,6 +90,8 @@ function CompetitionLeaderboardEntry({
     wave.id,
     competition.capabilities
   );
+  // Votes move to the 6529 Network: the vote action locks with the rest.
+  const votesPaused = useWavesWritesPaused("votes");
   const onDropClick = useCompetitionDropNavigation();
   const presentation = useMemo(
     () => competitionPresentationWave(wave, competition),
@@ -116,7 +133,7 @@ function CompetitionLeaderboardEntry({
     winningThresholdMinDurationMs:
       competition.winners.winning_threshold_min_duration_ms,
     isVotingClosed,
-    isVotingControlsLocked: !competition.permissions.vote,
+    isVotingControlsLocked: !competition.permissions.vote || votesPaused,
   };
   let card;
   if (viewMode === "list")
@@ -129,6 +146,7 @@ function CompetitionLeaderboardEntry({
         {...props}
         artFocused={viewMode === "grid_content_only"}
         activeSort={sort}
+        wave={presentation}
       />
     );
   else
@@ -138,7 +156,14 @@ function CompetitionLeaderboardEntry({
         mode={viewMode === "grid" ? "compact" : "content_only"}
       />
     );
-  return <div data-competition-entry={entry.entry_id}>{card}</div>;
+  return (
+    <div
+      data-competition-entry={entry.entry_id}
+      className={viewMode === "list" ? undefined : "tw-h-full"}
+    >
+      {card}
+    </div>
+  );
 }
 
 export default function CompetitionLeaderboard({
@@ -211,6 +236,27 @@ export default function CompetitionLeaderboard({
     [wave, competition]
   );
   const isApprove = competition.type === ApiCompetitionType.Approve;
+  const { connectedProfile, activeProfileProxy } = useAuth();
+  const { isMemesWave, isCurationWave, isQuorumWave, participation } =
+    useWave(presentation);
+  const { canCreateDrop } = getWaveDropEligibility({
+    isLoggedIn: Boolean(connectedProfile?.handle),
+    isProxy: Boolean(activeProfileProxy),
+    isCurationWave,
+    participation,
+  });
+  const mobileCreateAction =
+    isApprove && !isMainStage && canCreateDrop ? onCreateDrop : undefined;
+  const createLabel = useWaveSubmissionButtonLabel({
+    enabled: Boolean(mobileCreateAction),
+    submissionExperience: resolveWaveSubmissionExperience({
+      isMemesWave,
+      isCurationWave,
+      isQuorumWave,
+      submissionStrategy: presentation.participation.submission_strategy,
+    }),
+    waveId: wave.id,
+  });
   const winners = useCompetitionResource(
     identity,
     "winners",
@@ -311,13 +357,21 @@ export default function CompetitionLeaderboard({
       </>
     );
   }
-  return (
-    <div
-      className="tw-space-y-4"
-      ref={providedScrollContainer ? undefined : localScrollContainer}
-    >
+  const renderLeaderboard = (additionalActions: ReactNode) => (
+    <>
       {isApprove ? (
         <WaveApprovalStatusBar
+          mobileActions={
+            <>
+              {mobileCreateAction && (
+                <MobileLeaderboardCreateButton
+                  label={createLabel}
+                  onClick={mobileCreateAction}
+                />
+              )}
+              {!isMainStage && additionalActions}
+            </>
+          }
           wave={presentation}
           approvedCount={winners.hasNextPage ? null : approvedCount}
           closeStatus={closeStatus}
@@ -341,12 +395,27 @@ export default function CompetitionLeaderboard({
         sort={sort}
         onSortChange={setSort}
         onCreateDrop={isMainStage ? undefined : onCreateDrop}
-        additionalActions={<CompetitionMySubmissions />}
+        additionalActions={<>{additionalActions}</>}
         minPrice={priceRange.minPrice}
         maxPrice={priceRange.maxPrice}
         onPriceRangeChange={isCuration ? setPriceRange : undefined}
       />
-      {content}
+    </>
+  );
+  return (
+    <div
+      className="tw-space-y-4"
+      ref={providedScrollContainer ? undefined : localScrollContainer}
+    >
+      {/* Edit forms live above the rows: a save can move its entry. */}
+      <EntryEditFormOwner>
+        {isMainStage ? (
+          renderLeaderboard(<CompetitionMySubmissions />)
+        ) : (
+          <CompetitionMySubmissions renderLeaderboard={renderLeaderboard} />
+        )}
+        {content}
+      </EntryEditFormOwner>
     </div>
   );
 }

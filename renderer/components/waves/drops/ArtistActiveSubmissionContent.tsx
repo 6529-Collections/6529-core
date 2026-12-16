@@ -6,6 +6,7 @@ import MediaTypeBadge from "@/components/drops/media/MediaTypeBadge";
 import MediaDisplay from "@/components/drops/view/item/content/media/MediaDisplay";
 import DropVoteProgressing from "@/components/drops/view/utils/DropVoteProgressing";
 import { QueryKey } from "@/components/react-query-wrapper/ReactQueryWrapper";
+import { WavesMoveScope } from "@/components/waves-move/WavesMoveScope";
 import { useCompactMode } from "@/contexts/CompactModeContext";
 import type { ApiProfileMin } from "@/generated/models/ApiProfileMin";
 import { formatNumberWithCommas } from "@/helpers/Helpers";
@@ -102,7 +103,11 @@ export const ArtistActiveSubmissionContent: React.FC<
       {(() => {
         if (isLoading || dropsLoading) {
           return (
-            <div className="tw-flex tw-h-96 tw-items-center tw-justify-center">
+            <div
+              data-artist-preview-loading="true"
+              // The remembered panel height includes this wrapper's pt-4/pb-6.
+              className="tw-flex tw-h-[max(6rem,calc(var(--artist-preview-panel-height,26.5rem)-2.5rem))] tw-items-center tw-justify-center"
+            >
               <div className="tw-flex tw-flex-col tw-items-center tw-gap-4">
                 <div className="tw-h-8 tw-w-8 tw-animate-spin tw-rounded-full tw-border-x-0 tw-border-b tw-border-t-0 tw-border-solid tw-border-iron-400"></div>
                 <span className="tw-animate-fade-in-out tw-text-sm tw-text-iron-400">
@@ -119,7 +124,7 @@ export const ArtistActiveSubmissionContent: React.FC<
               <div
                 key={submission.id}
                 // Keep pending vote announcements accessible without a temporary card footer.
-                className="tw-flex tw-min-w-0 tw-flex-col tw-overflow-hidden tw-rounded-xl tw-border tw-border-solid tw-border-iron-800/70 tw-bg-iron-950/50 tw-shadow-sm [&>.is-mini:has(>[role=status])>fieldset]:tw-hidden [&>.is-mini:has(>[role=status])]:tw-contents [&>.is-mini>[role=status]]:tw-sr-only [&>.is-mini]:tw-rounded-none [&>.is-mini]:tw-border-x-0 [&>.is-mini]:tw-border-b-0 [&>.is-mini]:tw-border-iron-800/60 [&>[role=status]]:tw-sr-only"
+                className="tw-flex tw-min-w-0 tw-flex-col tw-overflow-hidden tw-rounded-xl tw-border tw-border-solid tw-border-iron-800/70 tw-bg-iron-950/50 tw-shadow-sm [&>.is-mini:has(>[role=status])>[data-vote-panel-header]]:tw-hidden [&>.is-mini:has(>[role=status])>fieldset]:tw-hidden [&>.is-mini:has(>[role=status])]:tw-contents [&>.is-mini>[role=status]]:tw-sr-only [&>.is-mini]:tw-rounded-none [&>.is-mini]:tw-border-x-0 [&>.is-mini]:tw-border-b-0 [&>.is-mini]:tw-border-iron-800/60 [&>[role=status]]:tw-sr-only"
               >
                 <div
                   className="tw-group tw-relative tw-flex tw-cursor-pointer tw-flex-col tw-overflow-hidden tw-bg-iron-950/50 tw-transition-colors tw-duration-300 tw-ease-out desktop-hover:hover:tw-bg-iron-900/50"
@@ -213,11 +218,19 @@ export const ArtistActiveSubmissionContent: React.FC<
                   </div>
                 </div>
                 {submission.drop && (
-                  <SingleWaveDropVote
-                    drop={submission.drop}
-                    size={SingleWaveDropVoteSize.MINI}
-                    onVoteSuccess={handleVoteSuccess}
-                  />
+                  // Each vote follows its own wave's part in the move to the
+                  // 6529 Network, not the page or wave the panel opened from.
+                  <WavesMoveScope
+                    wave={submission.drop.wave}
+                    waveId={submission.drop.wave.id}
+                    dropId={submission.drop.id}
+                  >
+                    <SingleWaveDropVote
+                      drop={submission.drop}
+                      size={SingleWaveDropVoteSize.MINI}
+                      onVoteSuccess={handleVoteSuccess}
+                    />
+                  </WavesMoveScope>
                 )}
               </div>
             ))}

@@ -136,14 +136,14 @@ async function main() {
   const [command, configPath, version, manifestPath, ...directories] =
     process.argv.slice(2);
   if (
-    !["prepare", "generate", "publish"].includes(command) ||
+    !["prepare", "generate", "publish", "stage-production"].includes(command) ||
     !configPath ||
     !version ||
     path.basename(manifestPath ?? "") !== "latest-mac.yml" ||
     !directories.length
   ) {
     throw new Error(
-      "Usage: mac-release.cjs <prepare|generate|publish> <config.json> <version> <latest-mac.yml> <artifact-directory> [...]",
+      "Usage: mac-release.cjs <prepare|generate|publish|stage-production> <config.json> <version> <latest-mac.yml> <artifact-directory> [...]",
     );
   }
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
@@ -159,6 +159,11 @@ async function main() {
   );
   if (command === "publish")
     await publish(config, manifestPath, result.artifacts);
+  if (command === "stage-production") {
+    if (path.basename(configPath) !== "electron-builder.production.json")
+      throw new Error("Deferred Mac uploads require the production configuration");
+    await require("./production-release.cjs").stageArtifacts("mac", version, manifestPath, result.artifacts);
+  }
 }
 
 if (require.main === module)

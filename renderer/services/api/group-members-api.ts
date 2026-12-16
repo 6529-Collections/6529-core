@@ -1,7 +1,7 @@
 import type { ApiCommunityMembersPage } from "@/generated/models/ApiCommunityMembersPage";
 import { ApiCommunityMembersSortOption } from "@/generated/models/ApiCommunityMembersSortOption";
 import type { ApiCreateGroupDescription } from "@/generated/models/ApiCreateGroupDescription";
-import type { ApiGroupFull } from "@/generated/models/ApiGroupFull";
+import type { ApiGroupDetails } from "@/generated/models/ApiGroupDetails";
 import type { ApiGroupMembersPreviewRequest } from "@/generated/models/ApiGroupMembersPreviewRequest";
 import { SortDirection } from "@/entities/ISort";
 import { commonApiFetch, commonApiPost } from "@/services/api/common-api";
@@ -11,12 +11,11 @@ export const GROUP_MEMBERS_SEARCH_MAX_LENGTH = 200;
 export type GroupMembersPreviewTarget =
   | {
       readonly kind: "saved";
-      readonly group: ApiGroupFull;
+      readonly group: ApiGroupDetails;
     }
   | {
       readonly kind: "draft";
       readonly group: ApiCreateGroupDescription;
-      readonly name: string;
       readonly summary: string;
     };
 
@@ -72,12 +71,6 @@ export function getGroupMembersTargetKey(
   return target.kind === "saved"
     ? [target.kind, target.group.id]
     : [target.kind, target.group];
-}
-
-export function getGroupMembersTargetName(
-  target: GroupMembersPreviewTarget
-): string {
-  return target.kind === "saved" ? target.group.name : target.name;
 }
 
 export async function fetchGroupMembersPage({

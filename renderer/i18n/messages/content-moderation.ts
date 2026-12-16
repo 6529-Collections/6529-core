@@ -216,6 +216,10 @@ export const CONTENT_MODERATION_MESSAGES = {
     "Deleted {date} unless placed on hold",
   "contentModeration.moderator.encryptedReports.hold": "Place on hold",
   "contentModeration.moderator.encryptedReports.release": "Release hold",
+  "contentModeration.moderator.encryptedReports.releaseConfirmTitle":
+    "Release this hold?",
+  "contentModeration.moderator.encryptedReports.releaseConfirmBody":
+    "Report: {category}, reported {date}. Releasing the hold returns it to its 180-day retention, so the reported message and report details may then be deleted on schedule.",
   "contentModeration.moderator.encryptedReports.holdHelp":
     "A report on hold is kept past its 180-day retention until you release it.",
   "contentModeration.moderator.encryptedReports.holdFailed":
@@ -293,13 +297,14 @@ export const CONTENT_MODERATION_MESSAGES = {
   "preferences.metaDescription":
     "Manage notification, messaging, and content preferences.",
   "preferences.description":
-    "Manage notifications, messages, and the content you see.",
+    "Manage notifications, messages, devices, and the content you see.",
   "preferences.backToProfile": "Back to profile",
   "preferences.signIn":
     "Connect an authenticated profile to manage preferences.",
   "preferences.createProfile": "Create a profile to manage preferences.",
   "preferences.tabs.ariaLabel": "Preference sections",
-  "preferences.tabs.notifications": "Notifications & Messages",
+  "preferences.tabs.notifications": "Notifications",
+  "preferences.tabs.messages": "Messages",
   "preferences.tabs.blockedProfiles": "Blocked Profiles",
   "preferences.tabs.reports": "Reports",
 } as const;

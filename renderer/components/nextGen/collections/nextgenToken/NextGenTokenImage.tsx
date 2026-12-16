@@ -9,7 +9,7 @@ import {
   ETHEREUM_ICON_TEXT,
   NEXTGEN_MEDIA_BASE_URL,
 } from "@/constants/constants";
-import type { NextGenToken } from "@/entities/INextgen";
+import type { NextGenArtworkToken } from "@/entities/INextgen";
 import { formatAddress, getRoyaltyImage } from "@/helpers/Helpers";
 import useIsMobileScreen from "@/hooks/isMobileScreen";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
@@ -22,9 +22,11 @@ import Link from "next/link";
 import { Tooltip } from "react-tooltip";
 import { TraitScore } from "./NextGenTokenAbout";
 
+const NOT_LISTED = "Not Listed";
+
 export function NextGenTokenImage(
   props: Readonly<{
-    token: NextGenToken;
+    token: NextGenArtworkToken;
     hide_link?: boolean | undefined;
     hide_info?: boolean | undefined;
     info_class?: string | undefined;
@@ -34,6 +36,7 @@ export function NextGenTokenImage(
     is_fullscreen?: boolean | undefined;
     rarity_type?: NextGenTokenRarityType | undefined;
     show_listing?: boolean | undefined;
+    hideMarketListings?: boolean;
     show_max_sale?: boolean | undefined;
     show_last_sale?: boolean | undefined;
     show_owner_info?: boolean | undefined;
@@ -42,6 +45,7 @@ export function NextGenTokenImage(
 ) {
   const isMobileScreen = useIsMobileScreen();
   const locale = useBrowserLocale();
+  const showListing = props.show_listing && !props.hideMarketListings;
   function getImageUrl() {
     if (props.show_original) {
       return props.token.image_url;
@@ -77,7 +81,7 @@ export function NextGenTokenImage(
               {handleOrWallet}
             </Link>
             <UserCICAndLevel
-              level={props.token.level}
+              level={props.token.level ?? 0}
               size={UserCICAndLevelSize.SMALL}
             />
           </div>
@@ -108,29 +112,37 @@ export function NextGenTokenImage(
             className="!tw-max-w-[min(280px,calc(100vw-24px))] !tw-rounded-lg !tw-border !tw-border-solid !tw-border-white/15 !tw-bg-iron-800 !tw-px-3 !tw-py-2.5 !tw-text-sm !tw-leading-[1.5] !tw-text-iron-50 !tw-shadow-lg"
           >
             <div className="tw-flex tw-flex-col tw-gap-1.5 tw-text-left">
-              <div className="tw-border-b tw-border-white/10 tw-pb-1.5">
+              <div
+                className={
+                  props.hideMarketListings
+                    ? undefined
+                    : "tw-border-b tw-border-white/10 tw-pb-1.5"
+                }
+              >
                 {ownerInfo}
               </div>
-              <div className="tw-flex tw-flex-col tw-gap-1 tw-font-semibold">
-                <span>
-                  Opensea:{" "}
-                  {props.token.opensea_price > 0
-                    ? `${props.token.opensea_price} ${ETHEREUM_ICON_TEXT}`
-                    : "Not Listed"}
-                </span>
-                <span>
-                  Blur:{" "}
-                  {props.token.blur_price > 0
-                    ? `${props.token.blur_price} ${ETHEREUM_ICON_TEXT}`
-                    : "Not Listed"}
-                </span>
-                <span>
-                  Magic Eden:{" "}
-                  {props.token.me_price > 0
-                    ? `${props.token.me_price} ${ETHEREUM_ICON_TEXT}`
-                    : "Not Listed"}
-                </span>
-              </div>
+              {!props.hideMarketListings && (
+                <div className="tw-flex tw-flex-col tw-gap-1 tw-font-semibold">
+                  <span>
+                    Opensea:{" "}
+                    {(props.token.opensea_price ?? 0) > 0
+                      ? `${props.token.opensea_price} ${ETHEREUM_ICON_TEXT}`
+                      : NOT_LISTED}
+                  </span>
+                  <span>
+                    Blur:{" "}
+                    {(props.token.blur_price ?? 0) > 0
+                      ? `${props.token.blur_price} ${ETHEREUM_ICON_TEXT}`
+                      : NOT_LISTED}
+                  </span>
+                  <span>
+                    Magic Eden:{" "}
+                    {(props.token.me_price ?? 0) > 0
+                      ? `${props.token.me_price} ${ETHEREUM_ICON_TEXT}`
+                      : NOT_LISTED}
+                  </span>
+                </div>
+              )}
             </div>
           </Tooltip>
         </button>
@@ -143,52 +155,51 @@ export function NextGenTokenImage(
   function getExtraInfo() {
     let rarityDisplay;
     if (props.rarity_type) {
-      const rarityType = props.rarity_type.toLowerCase();
-      const score = rarityType as keyof NextGenToken;
-      const rank = `${rarityType}_rank` as keyof NextGenToken;
-
-      rarityDisplay = (
-        <TraitScore
-          score={props.token[score] as number}
-          rank={props.token[rank] as number}
-        />
-      );
+      const rarityType =
+        props.rarity_type.toLowerCase() as Lowercase<NextGenTokenRarityType>;
+      const score = props.token[rarityType];
+      const rank = props.token[`${rarityType}_rank`];
+      if (typeof score === "number" && typeof rank === "number") {
+        rarityDisplay = <TraitScore score={score} rank={rank} />;
+      }
     }
 
     let listingDisplay;
-    if (props.show_listing) {
+    if (showListing) {
+      const openseaRoyalty = props.token.opensea_royalty ?? 0;
+      const meRoyalty = props.token.me_royalty ?? 0;
       listingDisplay = (
         <span className="tw-flex tw-items-center tw-gap-2">
           <span className="tw-flex tw-items-center">
-            {props.token.price > 0 ? (
+            {(props.token.price ?? 0) > 0 ? (
               <>
                 <span className="tw-text-sm tw-text-[#9a9a9a]">Listed for</span>
                 &nbsp;
                 {props.token.price} {ETHEREUM_ICON_TEXT}
               </>
             ) : (
-              "Not Listed"
+              NOT_LISTED
             )}
           </span>
-          {props.token.opensea_price == props.token.price &&
-            props.token.opensea_royalty > 0 && (
+          {props.token.opensea_price === props.token.price &&
+            openseaRoyalty > 0 && (
               <Image
                 unoptimized
                 width={20}
                 height={20}
                 className="tw-h-5 tw-w-auto tw-cursor-pointer"
-                src={`/${getRoyaltyImage(props.token.opensea_royalty / 100)}`}
+                src={`/${getRoyaltyImage(openseaRoyalty / 100)}`}
                 alt="Royalty indicator"
               />
             )}
-          {props.token.me_price == props.token.price &&
-            props.token.me_price > 0 && (
+          {props.token.me_price === props.token.price &&
+            (props.token.me_price ?? 0) > 0 && (
               <Image
                 unoptimized
                 width={20}
                 height={20}
                 className="tw-h-5 tw-w-auto tw-cursor-pointer"
-                src={`/${getRoyaltyImage(props.token.me_royalty / 100)}`}
+                src={`/${getRoyaltyImage(meRoyalty / 100)}`}
                 alt="Royalty indicator"
               />
             )}
@@ -198,18 +209,22 @@ export function NextGenTokenImage(
 
     let saleDisplay;
     if (props.show_max_sale || props.show_last_sale) {
-      const display = props.show_max_sale ? "Max sale" : "Last sale";
-      const value = props.show_max_sale
-        ? props.token.max_sale_value
-        : props.token.last_sale_value;
-      const date = props.show_max_sale
-        ? props.token.max_sale_date
-        : props.token.last_sale_date;
+      const { label, value, date } = props.show_max_sale
+        ? {
+            label: "Max sale",
+            value: props.token.max_sale_value,
+            date: props.token.max_sale_date,
+          }
+        : {
+            label: "Last sale",
+            value: props.token.last_sale_value,
+            date: props.token.last_sale_date,
+          };
 
       if (value && date) {
         saleDisplay = (
           <span className="tw-flex tw-items-center">
-            <span className="tw-text-sm tw-text-[#9a9a9a]">{display}</span>
+            <span className="tw-text-sm tw-text-[#9a9a9a]">{label}</span>
             &nbsp;
             <span className="tw-flex tw-gap-2">
               <span>
@@ -269,7 +284,7 @@ export function NextGenTokenImage(
           <span
             className={`tw-flex tw-w-full tw-items-center tw-pt-1 ${
               props.rarity_type ||
-              props.show_listing ||
+              showListing ||
               props.show_max_sale ||
               props.show_last_sale ||
               props.show_owner_info
@@ -312,7 +327,7 @@ export function NextGenTokenImage(
     }
   }
 
-  if (props.hide_link) {
+  if (props.hide_link || props.token.id === null) {
     return getContent();
   } else {
     return (

@@ -98,6 +98,8 @@ const useWavesList = (options: UseWavesListOptions = {}) => {
     pinnedWaves: serverPinnedWaves,
     pinWave,
     unpinWave,
+    reorderPinnedWaves,
+    isSavingPinnedWaveOrder,
     isLoading: isPinnedWavesLoadingServer,
     isError: hasPinnedWavesErrorServer,
     refetch: refetchPinnedWaves,
@@ -175,14 +177,16 @@ const useWavesList = (options: UseWavesListOptions = {}) => {
     hasNextPage: hasAllActivityWavesNextPage,
     fetchNextPage: fetchNextAllActivityWavesPage,
     status: allActivityWavesStatus,
+    hasLoadingError: hasAllActivityWavesError,
+    retryLoading: retryAllActivityWaves,
     refetch: allActivityWavesRefetch,
     refetchIfStale: allActivityWavesRefetchIfStale,
   } = useWavesV2({
+    allSnapshot: true,
     overviewType: WAVE_FOLLOWING_WAVES_PARAMS.initialWavesOverviewType,
     pageSize: WAVE_FOLLOWING_WAVES_PARAMS.limit,
     following: false,
     directMessage: false,
-    pinned: nonPinnedFilter,
     viewerIdentityKey,
     refetchInterval: isJoinedMode
       ? false
@@ -253,23 +257,13 @@ const useWavesList = (options: UseWavesListOptions = {}) => {
     allValue: hasAllActivityWavesNextPage,
     deferredValue: false,
   });
-  const fetchNextMainWavesPage = useCallback(() => {
-    if (!shouldLoadMainWaves) {
-      return;
-    }
-
-    if (isJoinedMode) {
-      fetchNextFollowedActivityWavesPage();
-      return;
-    }
-
-    fetchNextAllActivityWavesPage();
-  }, [
-    isJoinedMode,
+  const fetchNextMainWavesPage = getModeValue({
     shouldLoadMainWaves,
-    fetchNextAllActivityWavesPage,
-    fetchNextFollowedActivityWavesPage,
-  ]);
+    isJoinedMode,
+    joinedValue: fetchNextFollowedActivityWavesPage,
+    allValue: fetchNextAllActivityWavesPage,
+    deferredValue: noopListAction,
+  });
   const mainWavesStatus = getModeValue({
     shouldLoadMainWaves,
     isJoinedMode,
@@ -277,23 +271,13 @@ const useWavesList = (options: UseWavesListOptions = {}) => {
     allValue: allActivityWavesStatus,
     deferredValue: "pending",
   });
-  const mainWavesRefetch = useCallback(() => {
-    if (!shouldLoadMainWaves) {
-      return;
-    }
-
-    if (isJoinedMode) {
-      followedActivityWavesRefetch();
-      return;
-    }
-
-    allActivityWavesRefetch();
-  }, [
-    isJoinedMode,
+  const mainWavesRefetch = getModeValue({
     shouldLoadMainWaves,
-    allActivityWavesRefetch,
-    followedActivityWavesRefetch,
-  ]);
+    isJoinedMode,
+    joinedValue: followedActivityWavesRefetch,
+    allValue: allActivityWavesRefetch,
+    deferredValue: noopListAction,
+  });
   const trackedAnnouncementWave = useMemo(() => {
     if (!shouldLoadMainWaves) {
       return null;
@@ -716,8 +700,12 @@ const useWavesList = (options: UseWavesListOptions = {}) => {
       hasNextPage: hasMainWavesNextPage,
       fetchNextPage: fetchNextPageStable,
       status: mainWavesStatus,
-      hasLoadingError: isJoinedMode && hasFollowedActivityWavesError,
-      retryLoading: retryFollowedActivityWaves,
+      hasLoadingError: isJoinedMode
+        ? hasFollowedActivityWavesError
+        : hasAllActivityWavesError,
+      retryLoading: isJoinedMode
+        ? retryFollowedActivityWaves
+        : retryAllActivityWaves,
 
       recommendationsStatus: shouldLoadMainWaves
         ? recommendationsStatus
@@ -733,6 +721,10 @@ const useWavesList = (options: UseWavesListOptions = {}) => {
 
       // Pinned waves metadata - now includes ALL pinned waves with isPinned flag
       pinnedWaves: allPinnedWaves,
+      pinnedWaveOrder: pinnedIds,
+      reorderPinnedWaves,
+      isSavingPinnedWaveOrder,
+      retryPinnedWaves: refetchPinnedWaves,
       isPinnedWavesLoading,
       hasPinnedWavesError,
       trackedAnnouncementWave,
@@ -771,9 +763,15 @@ const useWavesList = (options: UseWavesListOptions = {}) => {
       mainWavesStatus,
       isJoinedMode,
       hasFollowedActivityWavesError,
+      hasAllActivityWavesError,
+      retryAllActivityWaves,
       retryFollowedActivityWaves,
       mainWaves,
       allPinnedWaves,
+      pinnedIds,
+      reorderPinnedWaves,
+      isSavingPinnedWaveOrder,
+      refetchPinnedWaves,
       isPinnedWavesLoading,
       hasPinnedWavesError,
       trackedAnnouncementWave,

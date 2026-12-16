@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 jest.mock("@/components/ipfs/IPFSContext", () => ({
   resolveIpfsUrlSync: (url: string) =>
     url.startsWith("ipfs://")
-      ? `https://ipfs.example.com/ipfs/${url.slice(7)}`
+      ? `https://media.6529.io/ipfs/${url.slice(7)}`
       : url,
 }));
 
@@ -21,6 +21,31 @@ jest.mock("@/hooks/useDeviceInfo", () => ({
     isApp: false,
     isMobileDevice: false,
   })),
+}));
+let mockIsCapacitor = false;
+jest.mock("@/hooks/useCapacitor", () => ({
+  __esModule: true,
+  default: () => ({ isCapacitor: mockIsCapacitor }),
+}));
+// Android app versions with the MediaSave plugin save to the phone.
+let mockCanSaveToDevice = false;
+const mockSaveWithFeedback = jest.fn(async (save: () => Promise<unknown>) => {
+  await save();
+  return true;
+});
+jest.mock("@/hooks/useNativeSaveToDevice", () => ({
+  __esModule: true,
+  default: () => ({
+    canSaveToDevice: mockCanSaveToDevice,
+    saveWithFeedback: (save: () => Promise<unknown>) =>
+      mockSaveWithFeedback(save),
+  }),
+}));
+const mockShare = jest.fn();
+const mockSave = jest.fn();
+jest.mock("@/helpers/capacitorBlobDownload.helpers", () => ({
+  shareFetchedBlobInNativeApp: (...args: unknown[]) => mockShare(...args),
+  saveFetchedBlobToDeviceInNativeApp: (...args: unknown[]) => mockSave(...args),
 }));
 jest.mock(
   "@/components/drops/view/item/content/attachments/PdfAttachmentPreview",
@@ -42,14 +67,19 @@ const hadCreateObjectURL = "createObjectURL" in URL;
 const hadRevokeObjectURL = "revokeObjectURL" in URL;
 
 describe("DropAttachmentDisplay", () => {
-  beforeEach(() =>
+  beforeEach(() => {
+    mockIsCapacitor = false;
+    mockCanSaveToDevice = false;
+    mockShare.mockReset();
+    mockSave.mockReset();
+    mockSaveWithFeedback.mockClear();
     jest.mocked(useDeviceInfo).mockReturnValue({
       isAppleMobile: false,
       hasTouchScreen: false,
       isApp: false,
       isMobileDevice: false,
-    })
-  );
+    });
+  });
 
   it("uses a page-aware reader on iOS and unmounts it when interaction is disabled", async () => {
     jest.mocked(useDeviceInfo).mockReturnValue({
@@ -60,7 +90,7 @@ describe("DropAttachmentDisplay", () => {
     });
     const props = {
       mimeType: "application/pdf",
-      attachmentUrl: "https://example.test/paper.pdf",
+      attachmentUrl: "https://media.6529.io/ipfs/bafypaper/paper.pdf",
     };
     const { rerender } = render(<DropAttachmentDisplay {...props} />);
     await userEvent.click(
@@ -129,7 +159,7 @@ describe("DropAttachmentDisplay", () => {
     const user = userEvent.setup();
     jest.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
-      blob: async () => new Blob(["pdf"], { type: "application/pdf" }),
+      blob: async () => new Blob(["%PDF-1.7"], { type: "application/pdf" }),
     } as Response);
     if (URL.createObjectURL === undefined) {
       (URL as { createObjectURL: (blob: Blob) => string }).createObjectURL =
@@ -145,14 +175,17 @@ describe("DropAttachmentDisplay", () => {
     const revokeObjectURLSpy = jest
       .spyOn(URL, "revokeObjectURL")
       .mockImplementation(() => {});
+    const savedNames: string[] = [];
     const clickSpy = jest
       .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => {});
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        savedNames.push(this.download);
+      });
 
     render(
       <DropAttachmentDisplay
         mimeType="application/pdf"
-        attachmentUrl="https://example.com/files/paper.pdf"
+        attachmentUrl="https://media.6529.io/ipfs/bafypaper/paper.pdf"
       />
     );
 
@@ -166,7 +199,11 @@ describe("DropAttachmentDisplay", () => {
 
     expect(screen.getByTitle("paper.pdf")).toHaveAttribute(
       "src",
-      "https://example.com/files/paper.pdf"
+      "https://media.6529.io/ipfs/bafypaper/paper.pdf"
+    );
+    expect(screen.getByTitle("paper.pdf")).toHaveAttribute(
+      "referrerpolicy",
+      "no-referrer"
     );
 
     expect(
@@ -178,9 +215,55 @@ describe("DropAttachmentDisplay", () => {
     );
     await user.click(screen.getByRole("button", { name: "Download" }));
 
+    await waitFor(() => expect(clickSpy).toHaveBeenCalled());
     expect(createObjectURLSpy).toHaveBeenCalled();
-    expect(clickSpy).toHaveBeenCalled();
+    expect(savedNames).toEqual(["paper.pdf"]);
     expect(revokeObjectURLSpy).toHaveBeenCalledWith("blob:test");
+  });
+
+  it("offers a PDF from another host for download without an inline preview", async () => {
+    const user = userEvent.setup();
+    jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      blob: async () =>
+        new Blob(["<!doctype html><title>x</title>"], { type: "text/html" }),
+    } as Response);
+    const savedTypes: string[] = [];
+    (URL as { createObjectURL: (blob: Blob) => string }).createObjectURL = (
+      blob: Blob
+    ) => {
+      savedTypes.push(blob.type);
+      return "blob:other";
+    };
+    (URL as { revokeObjectURL: (url: string) => void }).revokeObjectURL =
+      () => {};
+    const savedNames: string[] = [];
+    jest
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        savedNames.push(this.download);
+      });
+
+    render(
+      <DropAttachmentDisplay
+        mimeType="application/pdf"
+        attachmentUrl="https://files.example.com/paper.pdf"
+      />
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Render attachment preview" })
+    ).not.toBeInTheDocument();
+    expect(document.querySelector("iframe")).toBeNull();
+
+    await user.click(
+      screen.getByRole("button", { name: "Attachment options" })
+    );
+    await user.click(screen.getByRole("button", { name: "Download" }));
+
+    // An HTML document named .pdf is saved as an opaque file.
+    await waitFor(() => expect(savedNames).toEqual(["paper.bin"]));
+    expect(savedTypes).toEqual(["application/octet-stream"]);
   });
 
   it("uses the provided attachment file name instead of deriving it from the URL", () => {
@@ -357,7 +440,7 @@ describe("DropAttachmentDisplay", () => {
     await user.click(screen.getByRole("button", { name: "Copy link" }));
 
     expect(writeText).toHaveBeenCalledWith(
-      "https://ipfs.example.com/ipfs/bafybeigateway/sample.csv"
+      "https://media.6529.io/ipfs/bafybeigateway/sample.csv"
     );
   });
 
@@ -463,8 +546,78 @@ describe("DropAttachmentDisplay", () => {
     );
     await user.click(screen.getByRole("button", { name: "Copy link" }));
     expect(writeText).toHaveBeenCalledWith(
-      "https://ipfs.example.com/ipfs/bafybeigateway/sample.csv"
+      "https://media.6529.io/ipfs/bafybeigateway/sample.csv"
     );
     expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it.each([
+    { isCapacitor: false, label: "Download" },
+    // The phone apps hand the file to the share panel.
+    { isCapacitor: true, label: "Save or share" },
+  ])(
+    "labels the menu download for its platform (native=$isCapacitor)",
+    async ({ isCapacitor, label }) => {
+      mockIsCapacitor = isCapacitor;
+      const user = userEvent.setup();
+      render(
+        <DropAttachmentDisplay
+          mimeType="text/csv"
+          attachmentUrl="ipfs://bafybeigateway/sample.csv"
+          fileName="sample.csv"
+        />
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: "Attachment options" })
+      );
+      expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+    }
+  );
+
+  it("saves to the phone from Download and shares from Share where the app saves files", async () => {
+    mockIsCapacitor = true;
+    mockCanSaveToDevice = true;
+    mockSave.mockResolvedValue({
+      uri: "content://media/external/downloads/1",
+      collection: "downloads",
+    });
+    jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(["a,b"], { type: "text/csv" }),
+    } as Response);
+    const user = userEvent.setup();
+    render(
+      <DropAttachmentDisplay
+        mimeType="text/csv"
+        attachmentUrl="ipfs://bafybeigateway/sample.csv"
+        fileName="sample.csv"
+      />
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Attachment options" })
+    );
+    expect(
+      screen.queryByRole("button", { name: "Save or share" })
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    await waitFor(() =>
+      expect(mockSave).toHaveBeenCalledWith(expect.any(Blob), "sample.csv")
+    );
+    expect(mockSaveWithFeedback).toHaveBeenCalledTimes(1);
+    expect(mockShare).not.toHaveBeenCalled();
+
+    await user.click(
+      screen.getByRole("button", { name: "Attachment options" })
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Share" })).toBeEnabled()
+    );
+    await user.click(screen.getByRole("button", { name: "Share" }));
+    await waitFor(() =>
+      expect(mockShare).toHaveBeenCalledWith(expect.any(Blob), "sample.csv")
+    );
+    expect(mockSave).toHaveBeenCalledTimes(1);
   });
 });

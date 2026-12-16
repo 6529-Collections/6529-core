@@ -1,5 +1,7 @@
 "use client";
 
+import IconButton from "@/components/utils/button/IconButton";
+
 import React, { useRef } from "react";
 import WebBrainLeftSidebarWaves from "./WebBrainLeftSidebarWaves";
 import WebDirectMessagesList from "./WebDirectMessagesList";
@@ -82,24 +84,32 @@ const WebLeftSidebar: React.FC<WebLeftSidebarProps> = ({
           className={`tw-z-40 tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-overflow-y-auto tw-overflow-x-hidden tw-transition-colors tw-duration-500 ${isMessagesView ? "tw-no-scrollbar" : "desktop-hover:tw-scrollbar-thin desktop-hover:tw-scrollbar-track-iron-800 desktop-hover:tw-scrollbar-thumb-iron-500 desktop-hover:hover:tw-scrollbar-thumb-iron-300"}`}
         >
           {isCollapsed && (
-            <div className="tw-sticky tw-top-2 tw-z-20 tw-flex tw-justify-center tw-py-2">
+            <div
+              className={`tw-sticky tw-z-20 tw-flex tw-justify-center ${
+                isMessagesView
+                  ? "tw-top-2 tw-py-2"
+                  : "tw-top-0 tw-h-11 tw-shrink-0 tw-items-center"
+              }`}
+            >
               <div
                 aria-hidden="true"
-                className="tw-pointer-events-none tw-absolute tw-inset-x-0 -tw-top-2 tw-h-[76px] tw-bg-[linear-gradient(180deg,rgba(0,0,0,1)_0%,rgba(0,0,0,0.96)_45%,rgba(0,0,0,0)_100%)]"
+                className="tw-pointer-events-none tw-absolute tw-inset-x-0 -tw-top-2.5 tw-h-[76px] tw-bg-[linear-gradient(180deg,rgba(0,0,0,1)_0%,rgba(0,0,0,1)_60%,rgba(0,0,0,0)_100%)]"
               />
-              <button
+              <IconButton
                 type="button"
                 onClick={closeRightSidebar}
                 onMouseDown={(event) => event.preventDefault()}
                 aria-label={expandLabel}
                 title={expandLabel}
-                className="tw-relative tw-z-10 tw-flex tw-h-6 tw-w-6 tw-items-center tw-justify-center tw-rounded-lg tw-border tw-border-solid tw-border-iron-700 tw-bg-iron-800 tw-shadow-[0_12px_28px_rgba(0,0,0,0.35)] desktop-hover:hover:tw-border-iron-600 desktop-hover:hover:tw-bg-iron-700 desktop-hover:hover:tw-shadow-[0_16px_34px_rgba(0,0,0,0.4)]"
+                layout="toolbar"
+                className={`tw-relative tw-z-10 ${isMessagesView ? "" : "tw-translate-y-2"}`}
               >
                 <ChevronDoubleRightIcon
                   strokeWidth={2}
-                  className="tw-h-4 tw-w-4 tw-flex-shrink-0 tw-text-iron-200 tw-transition-all tw-duration-300 tw-ease-in-out group-hover:desktop-hover:hover:tw-text-white"
+                  aria-hidden="true"
+                  className="tw-size-4 tw-flex-shrink-0"
                 />
-              </button>
+              </IconButton>
             </div>
           )}
           {!isMessagesView && (

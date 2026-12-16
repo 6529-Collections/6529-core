@@ -1,3 +1,4 @@
+import { getDropdownTriggerClasses } from "@/components/utils/select/dropdown/dropdownTriggerStyles";
 import { faTimesCircle } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type {
@@ -226,7 +227,10 @@ function FormControl({ as, className, ...props }: Readonly<FormControlProps>) {
     return (
       <select
         {...(props as ComponentPropsWithoutRef<"select">)}
-        className={controlClassName}
+        className={adminClassName(
+          `${getDropdownTriggerClasses({ variant: "form", metrics: { x: 12, y: 6, text: "base" } })} tw-block tw-w-full`,
+          className
+        )}
       />
     );
   }
@@ -248,7 +252,7 @@ function FormSelect({
     <select
       {...props}
       className={adminClassName(
-        "tw-block tw-w-full tw-rounded-none tw-border tw-border-iron-200 tw-bg-white tw-px-3 tw-py-1.5 tw-text-base tw-text-iron-800 focus:tw-border-iron-700 focus:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400",
+        `${getDropdownTriggerClasses({ variant: "form", metrics: { x: 12, y: 6, text: "base" } })} tw-block tw-w-full`,
         className
       )}
     >

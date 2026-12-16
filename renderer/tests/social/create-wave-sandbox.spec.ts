@@ -392,6 +392,10 @@ test.describe("Create wave local sandbox @auth @medium @local-only", () => {
       baseURL
     );
     await gotoCreateWave(page);
+    // Measure the loaded app header, not its taller dynamic-import placeholder.
+    await expect(
+      page.getByRole("button", { name: "Share page", exact: true })
+    ).toBeVisible();
     const flow = page
       .getByLabel(/Wave Name/)
       .locator("xpath=ancestor::*[@data-flow-title]/div[1]");
@@ -478,6 +482,16 @@ test.describe("Create wave local sandbox @auth @medium @local-only", () => {
         name: "xTDH Grant Beneficiary",
         exact: true,
       });
+      const statusTabs = selection.getByRole("tablist", {
+        name: "Filter by status",
+        exact: true,
+      });
+      await expect(statusTabs.getByRole("tab")).toHaveCount(4);
+      for (const tab of await statusTabs.getByRole("tab").all()) {
+        await expect(tab).toHaveCSS("font-size", "12px");
+        await expect(tab).toHaveCSS("height", "32px");
+        await expect(tab).toHaveCSS("padding-left", isMobile ? "4px" : "11px");
+      }
       const cards = selection.getByRole("button", {
         name: /Scroll collection /,
       });
@@ -680,6 +694,11 @@ test.describe("Create wave local sandbox @auth @medium @local-only", () => {
     const identityModes = access.getByRole("tablist", {
       name: "Identity treatment",
     });
+    await expect(identityModes.getByRole("tab")).toHaveCount(2);
+    for (const tab of await identityModes.getByRole("tab").all()) {
+      await expect(tab).toHaveCSS("font-size", "12px");
+      await expect(tab).toHaveCSS("height", "32px");
+    }
     const modesBounds = await identityModes.boundingBox();
     if (mobile) {
       expect(modesBounds!.width).toBeCloseTo(emmaBounds.width, 0);
@@ -691,7 +710,7 @@ test.describe("Create wave local sandbox @auth @medium @local-only", () => {
         .boundingBox();
       expect(includedBounds!.width).toBeCloseTo(excludedBounds!.width, 0);
       expect(excludedBounds!.x + excludedBounds!.width).toBeCloseTo(
-        modesBounds!.x + modesBounds!.width - 5,
+        modesBounds!.x + modesBounds!.width - 3,
         0
       );
       expect(
@@ -1870,9 +1889,11 @@ test.describe("Create wave mobile reachability @auth @medium @local-only", () =>
       .getByRole("button", { name: "Close editor", exact: true })
       .click();
     await expect(page).toHaveURL(
-      new RegExp(`/waves/${CREATED_COMPETITION_WAVE_ID}/decisions$`)
+      new RegExp(`/waves/${CREATED_COMPETITION_WAVE_ID}/decisions$`),
+      { timeout: LOCAL_SANDBOX_NAVIGATION_TIMEOUT_MS }
     );
-    await page.getByRole("tab", { name: "Drafts", exact: true }).click();
+    await page.getByRole("button", { name: "More tabs", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Drafts", exact: true }).click();
     await page
       .getByRole("link")
       .filter({

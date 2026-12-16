@@ -38,8 +38,6 @@ const OPTIONS_REASON =
   "Headless UI options container: focus stays on the container (or on the combobox input) while the active option draws its own data-[focus] ring, which the option highlight scan below enforces.";
 const SCROLL_TARGET_REASON =
   "Hash-navigation scroll target (tabIndex -1 when it has an id): it receives focus programmatically and is neither a tab stop nor a control.";
-const LIGHT_SURFACE_REASON =
-  "Input on the white modal panel: the iron-950 ring measures about 18:1 against white, so the dark-surface model reports it incorrectly.";
 const CHILD_RING_REASON =
   "Shared compact-action button class: every consumer renders COMPACT_ACTION_CONTENT_CLASS on the inner pill span, which draws the group-focus-visible outline. The scan cannot follow these imported constants across files; the native competition browser pack verifies the visible outline.";
 const AUDITED_EXCEPTIONS: readonly AuditedException[] = [
@@ -66,9 +64,9 @@ const AUDITED_EXCEPTIONS: readonly AuditedException[] = [
   },
   {
     file: "components/waves/specs/wave-notification-settings/WaveNotificationPreferenceButtons.tsx",
-    marker: "tw-ring-white/10 focus:tw-outline-none",
+    marker: "tw-max-w-[calc(100vw-2rem)] tw-py-1 focus:tw-outline-none",
     literalHash:
-      "a908df2dc19dfa7d6083f72e8f56f77ce69648e86ed5a5cb93d675cf2e0f429f",
+      "21e92674c459e5db2210b24dd618351b07b1fd545eea62706410675d0a7d4b71",
     reason: OPTIONS_REASON,
   },
   {
@@ -93,13 +91,6 @@ const AUDITED_EXCEPTIONS: readonly AuditedException[] = [
     reason: OPTIONS_REASON,
   },
   {
-    file: "components/collect/CollectGoalDefinitionPicker.tsx",
-    marker: "[--anchor-max-height:16rem] focus:tw-outline-none",
-    literalHash:
-      "175d8af1cac20732ec0f620107c3854dc5d71745eb0c8af464bb165d57a80d0b",
-    reason: OPTIONS_REASON,
-  },
-  {
     file: "components/collect/CollectOrderExpiryPicker.tsx",
     marker: "[--anchor-gap:0.5rem] focus:tw-outline-none",
     literalHash:
@@ -114,13 +105,6 @@ const AUDITED_EXCEPTIONS: readonly AuditedException[] = [
     reason: OPTIONS_REASON,
   },
   {
-    file: "components/compact-menu/constants.ts",
-    marker: "tw-ring-white/10 focus:tw-outline-none",
-    literalHash:
-      "fc67692f96fa47ea517e75389f640e1b72ce241bce2aa5d34ad76f70249950d0",
-    reason: OPTIONS_REASON,
-  },
-  {
     file: "components/e2ee/conversation/E2eeMessageActionsMenu.tsx",
     marker: "tw-ring-iron-700/80 focus:tw-outline-none",
     literalHash:
@@ -132,20 +116,6 @@ const AUDITED_EXCEPTIONS: readonly AuditedException[] = [
     marker: "tw-shadow-2xl focus:tw-outline-none",
     literalHash:
       "a8be3591c44d81e2b2ab577dd0c854361ed2196b3d385deaf6af14edc1262719",
-    reason: OPTIONS_REASON,
-  },
-  {
-    file: "components/searchModal/SearchModal.tsx",
-    marker: "focus:tw-ring-iron-950",
-    literalHash:
-      "d1c8e49498881149e692f89866b28f4d8cd267f6b0a2367d031769287ae02a8f",
-    reason: LIGHT_SURFACE_REASON,
-  },
-  {
-    file: "components/user/proxy/create/target/ProxyCreateTargetSearch.tsx",
-    marker: "tw-ring-opacity-5 focus:tw-outline-none",
-    literalHash:
-      "38395627062cf57de2aa5f22903407f7d1dee38db62aaded55df0f2540b7b831",
     reason: OPTIONS_REASON,
   },
 ];

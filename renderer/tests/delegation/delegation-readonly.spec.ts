@@ -120,12 +120,47 @@ async function expectWalletCanonical(page: Page, address = "") {
 
 test.describe("Delegation read-only coverage @surface @medium @large @readonly", () => {
   test("Safe Collecting exposes disconnected-safe choices and references", async ({
+    isMobile,
     page,
   }) => {
     await gotoReady(page, "/safe-collecting");
 
     await expect(page).toHaveTitle("Safe Collecting | 6529.io");
     await expectHeading(page, "Safe Collecting");
+    if (isMobile) {
+      await expect(
+        page.getByRole("button", { name: "Open menu", exact: true })
+      ).toBeEnabled();
+    } else {
+      // The desktop navigation stays disabled until hydration; SSR tab markup
+      // is visible earlier, before its keyboard handler is attached.
+      await expect(
+        page.getByRole("button", { name: "NFTs", exact: true })
+      ).toBeEnabled();
+    }
+    const setupTabs = page.getByRole("tablist", {
+      name: "Setup path",
+      exact: true,
+    });
+    await expect(setupTabs.getByRole("tab")).toHaveCount(2);
+    for (const tab of await setupTabs.getByRole("tab").all()) {
+      await expect(tab).toHaveCSS("font-size", "14px");
+      await expect(tab).toHaveCSS("height", "40px");
+    }
+    const fresh = setupTabs.getByRole("tab", {
+      name: "Starting fresh",
+      exact: true,
+    });
+    const existing = setupTabs.getByRole("tab", {
+      name: "Already collecting",
+      exact: true,
+    });
+    await fresh.press("ArrowRight");
+    await expect(existing).toHaveAttribute("aria-selected", "true");
+    await expect(existing).toBeFocused();
+    await existing.press("ArrowLeft");
+    await expect(fresh).toHaveAttribute("aria-selected", "true");
+    await expect(fresh).toBeFocused();
     await expect(
       page.getByRole("heading", { name: "All tools", exact: true })
     ).toBeVisible();
@@ -225,6 +260,54 @@ test.describe("Delegation read-only coverage @surface @medium @large @readonly",
     await back.click();
     await expect(page).toHaveURL(/\/safe-collecting\/faq$/);
     await expectHeading(page, "FAQ");
+  });
+
+  test("keeps the FAQ return link in place while the mobile app banner hydrates", async ({
+    page,
+    isMobile,
+  }) => {
+    // Desktop Chromium never renders the mobile app banner.
+    test.skip(!isMobile, "The mobile app banner only appears on mobile web.");
+    let releaseScripts: () => void = () => undefined;
+    const scriptsReady = new Promise<void>((resolve) => {
+      releaseScripts = resolve;
+    });
+    await page.route(
+      /\/_next\/static\/chunks\/[^?]+\.js(?:\?|$)/,
+      async (route) => {
+        await scriptsReady;
+        await route.continue();
+      }
+    );
+    const back = page.getByRole("link", { name: "All FAQ topics" });
+    const dismissBanner = page.getByRole("button", {
+      name: "Dismiss app banner for seven days",
+    });
+
+    try {
+      await page.goto("/safe-collecting/faq/register-delegation", {
+        waitUntil: "commit",
+        timeout: RESPONSE_TIMEOUT_MS,
+      });
+      await expect(back).toBeInViewport();
+      await expect(dismissBanner).toHaveCount(0);
+      const before = await back.boundingBox();
+      if (!before) throw new Error("The FAQ return link has no layout box");
+      await page.mouse.move(
+        before.x + before.width / 2,
+        before.y + before.height / 2
+      );
+      await page.mouse.down();
+      releaseScripts();
+      await expect(dismissBanner).toBeVisible({ timeout: RESPONSE_TIMEOUT_MS });
+      const after = await back.boundingBox();
+      expect(after?.y).toBeCloseTo(before.y, 0);
+      await page.mouse.up();
+      await expect(page).toHaveURL(/\/safe-collecting\/faq$/);
+      await expectHeading(page, "FAQ");
+    } finally {
+      releaseScripts();
+    }
   });
 
   for (const article of ARTICLE_ROUTES) {
@@ -503,6 +586,9 @@ for (const guide of [
       fresh: "Partir de zéro",
       existing: "Déjà collectionneur",
       airdrops: "Choisir la destination des airdrops",
+      airdropsHeading: "Vérifier où arrivent les airdrops",
+      identityHeading: "Créer votre identité depuis votre portefeuille social",
+      networkAirdrops: "Ouvrir Délégations sur le 6529 Network",
     },
   },
   {
@@ -514,6 +600,9 @@ for (const guide of [
       fresh: "Neu anfangen",
       existing: "Du sammelst bereits",
       airdrops: "Airdrop-Ziel wählen",
+      airdropsHeading: "Airdrop-Ziel prüfen",
+      identityHeading: "Deine Identität mit deiner Social-Wallet erstellen",
+      networkAirdrops: "Delegationen im 6529 Network öffnen",
     },
   },
   {
@@ -570,14 +659,41 @@ for (const guide of [
       }
       await expectNoHorizontalOverflow(page);
       if ("setup" in guide) {
-        const airdrops = page.getByRole("link", {
-          name: guide.setup.airdrops,
+        const freshSetup = main.getByRole("tabpanel", {
+          name: guide.setup.fresh,
+          exact: true,
+        });
+        await expect(freshSetup).toBeVisible();
+        // This heading and the action share SafeCollectingSetupPaths' render.
+        // Do not infer the mode from the separate, lazy ChainDelegations panel.
+        const networkActive =
+          (await freshSetup
+            .getByRole("heading", {
+              level: 3,
+              name: guide.setup.identityHeading,
+              exact: true,
+            })
+            .count()) > 0;
+        const airdropStep = freshSetup.getByRole("listitem").filter({
+          has: page.getByRole("heading", {
+            level: 3,
+            name: guide.setup.airdropsHeading,
+            exact: true,
+          }),
+        });
+        await expect(airdropStep).toHaveCount(1);
+        const airdrops = airdropStep.getByRole("link", {
+          name: networkActive
+            ? guide.setup.networkAirdrops
+            : guide.setup.airdrops,
           exact: true,
         });
         await expect(airdrops).toBeVisible();
         await expect(airdrops).toHaveAttribute(
           "href",
-          "/safe-collecting/register-delegation?collection=MEMES&use_case=3"
+          networkActive
+            ? "/safe-collecting#chain-delegations"
+            : "/safe-collecting/register-delegation?collection=MEMES&use_case=3"
         );
         await page
           .getByRole("tab", { name: guide.setup.existing, exact: true })

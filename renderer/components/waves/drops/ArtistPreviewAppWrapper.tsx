@@ -1,5 +1,6 @@
 "use client";
 
+import useDialogKeyboard from "@/hooks/useDialogKeyboard";
 import { observeFocusedField } from "@/helpers/focused-field-visibility";
 import {
   Dialog,
@@ -7,10 +8,11 @@ import {
   Transition,
   TransitionChild,
 } from "@headlessui/react";
-import { XMarkIcon } from "@heroicons/react/24/outline";
 import type { CSSProperties, ReactNode } from "react";
 import { Fragment, useCallback, useRef } from "react";
 import { useAndroidBackLayer } from "@/hooks/useAndroidBackLayer";
+import MobileWrapperDialogCloseButton from "@/components/mobile-wrapper-dialog/MobileWrapperDialogCloseButton";
+import useCapacitor from "@/hooks/useCapacitor";
 
 const KEYBOARD_INSET = "var(--native-keyboard-inset-bottom, 0px)";
 const KEYBOARD_TRANSITION =
@@ -18,7 +20,7 @@ const KEYBOARD_TRANSITION =
 const KEYBOARD_EASING =
   "var(--native-keyboard-layout-transition-easing, ease-out)";
 const APP_DIALOG_LAYOUT_STYLE: CSSProperties = {
-  height: `max(0px, calc(100% - ${KEYBOARD_INSET}))`,
+  height: `var(--dialog-viewport-height, max(0px, calc(100% - ${KEYBOARD_INSET})))`,
   transition: `height ${KEYBOARD_TRANSITION} ${KEYBOARD_EASING}`,
 };
 
@@ -31,29 +33,40 @@ export default function ArtistPreviewAppWrapper({
   readonly onClose: () => void;
   readonly children: ReactNode;
 }) {
+  const { isCapacitor, isIos, isAndroid } = useCapacitor();
+  const followsIosKeyboard = isCapacitor && isIos;
   const dialogRef = useRef<HTMLDivElement>(null);
+  // The inner scroller owns late reply-content resizing, as in the voting fix.
+  const keyboardViewportRef = useDialogKeyboard(isOpen, {
+    observeFocus: false,
+  });
   useAndroidBackLayer(isOpen, dialogRef, onClose);
-  const contentRef = useCallback((container: HTMLDivElement | null) => {
-    if (!container) return;
-    const focusedField = observeFocusedField(container);
-    const viewport = globalThis.visualViewport;
-    viewport?.addEventListener("resize", focusedField.reveal);
-    viewport?.addEventListener("scroll", focusedField.reveal, {
-      passive: true,
-    });
-    return () => {
-      focusedField.disconnect();
-      viewport?.removeEventListener("resize", focusedField.reveal);
-      viewport?.removeEventListener("scroll", focusedField.reveal);
-    };
-  }, []);
+  const contentRef = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (!container) return;
+      const focusedField = observeFocusedField(container, {
+        observeContentResize: isCapacitor && isAndroid,
+      });
+      const viewport = globalThis.visualViewport;
+      viewport?.addEventListener("resize", focusedField.reveal);
+      viewport?.addEventListener("scroll", focusedField.reveal, {
+        passive: true,
+      });
+      return () => {
+        focusedField.disconnect();
+        viewport?.removeEventListener("resize", focusedField.reveal);
+        viewport?.removeEventListener("scroll", focusedField.reveal);
+      };
+    },
+    [isCapacitor, isAndroid]
+  );
 
   return (
     <Transition appear show={isOpen} as={Fragment}>
       <Dialog
         ref={dialogRef}
         as="div"
-        className="tailwind-scope tw-fixed tw-inset-0 tw-z-[1010] tw-overflow-hidden"
+        className={`tailwind-scope tw-fixed tw-inset-0 tw-z-[1010] tw-overflow-hidden ${followsIosKeyboard ? "[--vote-reply-easing:var(--native-keyboard-layout-transition-easing,ease-out)]" : ""}`}
         onClose={onClose}
       >
         <TransitionChild
@@ -65,11 +78,15 @@ export default function ArtistPreviewAppWrapper({
           leaveFrom="tw-opacity-100"
           leaveTo="tw-opacity-0"
         >
-          <div className="tw-fixed tw-inset-0 tw-bg-black/70 tw-backdrop-blur-[1px] tw-transition-opacity" />
+          <div
+            data-testid="artist-preview-app-backdrop"
+            className="tw-fixed tw-inset-0 tw-bg-iron-600/60 tw-transition-opacity"
+          />
         </TransitionChild>
 
         <div
           data-testid="artist-preview-app-layout"
+          ref={keyboardViewportRef}
           className="tw-fixed tw-inset-x-0 tw-top-0 tw-flex tw-items-end tw-pt-[calc(env(safe-area-inset-top,0px)+4rem)]"
           style={APP_DIALOG_LAYOUT_STYLE}
           onClick={(e) => e.stopPropagation()}
@@ -95,14 +112,13 @@ export default function ArtistPreviewAppWrapper({
                 leaveTo="tw-opacity-0"
               >
                 <div className="tw-absolute -tw-top-16 tw-right-0 -tw-ml-8 tw-flex tw-pr-2 tw-pt-4 sm:-tw-ml-10 sm:tw-pr-4">
-                  <button
-                    type="button"
-                    aria-label="Close panel"
-                    className="tw-relative tw-flex tw-size-10 tw-items-center tw-justify-center tw-rounded-full tw-border tw-border-solid tw-border-white/10 tw-bg-iron-950/90 tw-p-0 tw-text-iron-300 tw-backdrop-blur-sm tw-transition focus:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-400 active:tw-scale-95 desktop-hover:hover:tw-border-white/20 desktop-hover:hover:tw-text-white motion-reduce:tw-transform-none"
+                  <MobileWrapperDialogCloseButton
                     onClick={onClose}
-                  >
-                    <XMarkIcon className="tw-size-5 tw-flex-shrink-0" />
-                  </button>
+                    label="Close panel"
+                    variant="minimal"
+                    size="compact"
+                    className="!tw-text-white"
+                  />
                 </div>
               </TransitionChild>
 

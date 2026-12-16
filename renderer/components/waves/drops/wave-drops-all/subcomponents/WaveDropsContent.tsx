@@ -18,6 +18,7 @@ type WaveMessagesResult = ReturnType<
 >["waveMessages"];
 
 interface WaveDropsContentProps {
+  readonly topFade?: "mask" | "overlay" | undefined;
   readonly waveMessages: WaveMessagesResult;
   readonly dropId: string | null;
   readonly scrollContainerRef: RefObject<HTMLDivElement | null>;
@@ -53,6 +54,7 @@ interface WaveDropsContentProps {
   readonly onScrollToUnread?: ((serialNo: number) => void) | undefined;
   readonly unreadCount?: number | undefined;
   readonly suspendLightDropHydration?: boolean | undefined;
+  readonly suspendHistoryAutoLoad?: boolean | undefined;
   readonly virtualScrollRootMargin?: string | undefined;
   readonly winningThreshold?: number | null | undefined;
   readonly winningThresholdMinDurationMs?: number | null | undefined;
@@ -61,6 +63,7 @@ interface WaveDropsContentProps {
 }
 
 export const WaveDropsContent: React.FC<WaveDropsContentProps> = ({
+  topFade,
   waveMessages,
   dropId,
   scrollContainerRef,
@@ -88,6 +91,7 @@ export const WaveDropsContent: React.FC<WaveDropsContentProps> = ({
   onScrollToUnread,
   unreadCount,
   suspendLightDropHydration = false,
+  suspendHistoryAutoLoad,
   virtualScrollRootMargin,
   winningThreshold,
   winningThresholdMinDurationMs,
@@ -149,6 +153,7 @@ export const WaveDropsContent: React.FC<WaveDropsContentProps> = ({
     <>
       {errorNotice}
       <WaveDropsMessageListSection
+        topFade={topFade}
         waveMessages={waveMessages}
         dropId={dropId}
         scrollContainerRef={scrollContainerRef}
@@ -177,6 +182,7 @@ export const WaveDropsContent: React.FC<WaveDropsContentProps> = ({
         onScrollToUnread={onScrollToUnread}
         onDismissUnread={handleDismissUnread}
         suspendLightDropHydration={suspendLightDropHydration}
+        suspendHistoryAutoLoad={suspendHistoryAutoLoad}
         virtualScrollRootMargin={virtualScrollRootMargin}
         winningThreshold={winningThreshold}
         winningThresholdMinDurationMs={winningThresholdMinDurationMs}

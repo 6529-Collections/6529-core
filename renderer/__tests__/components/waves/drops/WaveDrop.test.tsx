@@ -18,12 +18,25 @@ import useIsTouchDevice from "@/hooks/useIsTouchDevice";
 import { ApiDropGroupMention } from "@/generated/models/ApiDropGroupMention";
 import { DropLocation } from "@/components/waves/drops/drop.types";
 import { DropClientDeliveryState } from "@/helpers/waves/drop.helpers";
+import { AuthContext } from "@/components/auth/Auth";
+import type { AuthContextType } from "@/components/auth/authTypes";
 
 const mockWaveDropActions = jest.fn();
 const mockWaveDropContent = jest.fn();
 const mockWaveDropHeader = jest.fn();
 const mockMutate = jest.fn();
 let mockEditMentionedGroups: ApiDropGroupMention[] = [];
+// Placement only: this browser's own check is covered in
+// dropSignatureVerdicts.test.tsx, so every seal here reads as verified.
+const mockUseDropSealStates = jest.fn(
+  (drops: readonly unknown[], _active: boolean) => drops.map(() => "verified")
+);
+jest.mock("@/components/waves/drops/signature/dropSignatureVerdicts", () => ({
+  useDropSealStates: (drops: readonly unknown[], active: boolean) =>
+    mockUseDropSealStates(drops, active),
+  readSealState: () => "verified",
+}));
+
 jest.mock("@/components/waves/drops/WaveDropActions", () => (props: any) => {
   mockWaveDropActions(props);
   return <div data-testid="actions" />;
@@ -77,6 +90,11 @@ jest.mock("@/components/waves/drops/WaveDropMobileMenu", () => (props: any) => {
   return <div data-testid="mobile" data-open={String(props.isOpen)} />;
 });
 
+let mockIsMdViewport: boolean | null = null;
+jest.mock("@/hooks/useIsMdViewportOrUnknown", () => ({
+  __esModule: true,
+  default: () => mockIsMdViewport,
+}));
 jest.mock("@/hooks/isMobileDevice");
 jest.mock("@/lib/device-signing/feature", () => ({
   isSignedMessagesEnabled: () => true,
@@ -174,7 +192,21 @@ const setViewportWidth = (width: number) => {
 };
 
 const renderWithEditingDropProvider = (component: React.ReactElement) => {
-  return render(<EditingDropProvider>{component}</EditingDropProvider>);
+  return render(
+    <AuthContext.Provider
+      value={
+        {
+          connectedProfile: { id: "profile-1", handle: "alice" },
+          isAuthenticated: true,
+          isDirectProfileSession: true,
+          fetchingProfile: false,
+          activeProfileProxy: null,
+        } as AuthContextType
+      }
+    >
+      <EditingDropProvider>{component}</EditingDropProvider>
+    </AuthContext.Provider>
+  );
 };
 
 const drop: any = {
@@ -223,6 +255,7 @@ describe("WaveDrop", () => {
     mockWaveDropHeader.mockClear();
     mockMutate.mockClear();
     mockEditMentionedGroups = [];
+    mockIsMdViewport = null;
     mobileMenuProps = undefined;
     isMobileMock.mockReturnValue(false);
     hasTouchInputMock.mockReturnValue(false);
@@ -234,6 +267,72 @@ describe("WaveDrop", () => {
   afterEach(() => {
     jest.useRealTimers();
   });
+
+  it.each(["own", "guest", "proxy"])(
+    "uses the same session guard for Reply, swipe and Edit (%s)",
+    (session) => {
+      const onReply = jest.fn();
+      let auth = {
+        connectedProfile: { id: "profile-1", handle: "alice" },
+        isAuthenticated: session !== "guest",
+        isDirectProfileSession: session !== "proxy",
+        activeProfileProxy: null,
+        fetchingProfile: false,
+      } as AuthContextType;
+      const content = () => (
+        <AuthContext.Provider value={auth}>
+          <WaveDrop
+            drop={drop}
+            previousDrop={null}
+            nextDrop={null}
+            showWaveInfo={false}
+            activeDrop={null}
+            showReplyAndQuote
+            location={DropLocation.WAVE}
+            dropViewDropId={null}
+            onReply={onReply}
+            onReplyClick={jest.fn()}
+            onQuoteClick={jest.fn()}
+          />
+        </AuthContext.Provider>
+      );
+      setHoverSupport(true);
+      const view = render(
+        <EditingDropProvider>{content()}</EditingDropProvider>
+      );
+      act(() => getLastMockProps(mockWaveDropActions).onReply());
+      expect(onReply).toHaveBeenCalledTimes(session === "own" ? 1 : 0);
+
+      isMobileMock.mockReturnValue(true);
+      hasTouchInputMock.mockReturnValue(true);
+      isTouchDeviceMock.mockReturnValue(true);
+      setHoverSupport(false);
+      act(() => setViewportWidth(390));
+      view.rerender(<EditingDropProvider>{content()}</EditingDropProvider>);
+      const row = screen.getByTestId("content").closest("[data-wave-drop-id]");
+      if (session === "own")
+        expect(row).toHaveAttribute("data-reply-enabled", "true");
+      else expect(row).not.toHaveAttribute("data-reply-enabled");
+      act(() => getLastMockProps(mockWaveDropActions).onEdit());
+      expect(getLastMockProps(mockWaveDropContent).isEditing).toBe(
+        session === "own"
+      );
+      if (session === "own") {
+        auth = { ...auth, fetchingProfile: true };
+        view.rerender(<EditingDropProvider>{content()}</EditingDropProvider>);
+        expect(getLastMockProps(mockWaveDropContent).isEditing).toBe(true);
+        fireEvent.click(screen.getByTestId("save-edit"));
+        expect(mockMutate).not.toHaveBeenCalled();
+        auth = { ...auth, fetchingProfile: false };
+        view.rerender(<EditingDropProvider>{content()}</EditingDropProvider>);
+        expect(getLastMockProps(mockWaveDropContent).isEditing).toBe(true);
+      }
+      if (session !== "own") {
+        fireEvent.click(screen.getByTestId("save-edit"));
+        expect(mockMutate).not.toHaveBeenCalled();
+      }
+    }
+  );
 
   it.each([
     { isMobile: false, canRemove: false },
@@ -271,6 +370,58 @@ describe("WaveDrop", () => {
       expect(headerProps.showActionsButton).toBe(isMobile && canRemove);
       expect(Boolean(headerProps.desktopActions)).toBe(!isMobile && canRemove);
       expect(screen.queryByTestId("actions")).not.toBeInTheDocument();
+    }
+  );
+
+  it.each([
+    { isMdViewport: true, headers: 1 },
+    { isMdViewport: false, headers: 1 },
+    // Unknown (server render, hydration): both slots mount and CSS hides one.
+    { isMdViewport: null, headers: 2 },
+  ])(
+    "mounts $headers author header(s) when the md viewport is $isMdViewport",
+    ({ isMdViewport, headers }) => {
+      mockIsMdViewport = isMdViewport;
+      renderWithEditingDropProvider(
+        <WaveDrop
+          drop={drop}
+          previousDrop={null}
+          nextDrop={null}
+          showWaveInfo={false}
+          activeDrop={null}
+          showReplyAndQuote={false}
+          location={DropLocation.WAVE}
+          dropViewDropId={null}
+          onReply={jest.fn()}
+          onReplyClick={jest.fn()}
+          onQuoteClick={jest.fn()}
+        />
+      );
+      expect(screen.getAllByTestId("header")).toHaveLength(headers);
+    }
+  );
+
+  it.each([true, false])(
+    "keeps the inline author header when the md viewport is %s",
+    (isMdViewport) => {
+      mockIsMdViewport = isMdViewport;
+      renderWithEditingDropProvider(
+        <WaveDrop
+          drop={drop}
+          previousDrop={null}
+          nextDrop={null}
+          showWaveInfo={false}
+          activeDrop={null}
+          showReplyAndQuote={false}
+          location={DropLocation.WAVE}
+          dropViewDropId={null}
+          onReply={jest.fn()}
+          onReplyClick={jest.fn()}
+          onQuoteClick={jest.fn()}
+          inlineAuthorOnDesktop
+        />
+      );
+      expect(screen.getAllByTestId("header")).toHaveLength(1);
     }
   );
 
@@ -782,6 +933,11 @@ describe("WaveDrop", () => {
         { name: "Signed by its author" }
       )
     ).toBeInTheDocument();
+    // The row's own drop is what this browser checks for that seal.
+    expect(mockUseDropSealStates).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: "current-grouped" })],
+      true
+    );
     unmount();
 
     renderGrouped(false);

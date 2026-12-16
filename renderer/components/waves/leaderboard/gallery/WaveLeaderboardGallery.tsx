@@ -173,7 +173,7 @@ export const WaveLeaderboardGallery: React.FC<WaveLeaderboardGalleryProps> = ({
         isFetchNextPageError={isFetchNextPageError}
         isFetchPreviousPageError={isFetchPreviousPageError}
         renderItem={(drop) => (
-          <ContentModerationDropGate drop={drop} compact>
+          <ContentModerationDropGate drop={drop} compact fillGridCell>
             <WaveLeaderboardGalleryItem
               drop={drop}
               onDropClick={onDropClick}
@@ -184,6 +184,7 @@ export const WaveLeaderboardGallery: React.FC<WaveLeaderboardGalleryProps> = ({
               isVotingControlsLocked={isVotingControlsLocked}
               winningThreshold={winningThreshold}
               winningThresholdMinDurationMs={winningThresholdMinDurationMs}
+              wave={wave}
             />
           </ContentModerationDropGate>
         )}

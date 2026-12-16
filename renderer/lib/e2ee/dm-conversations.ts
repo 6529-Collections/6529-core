@@ -1,25 +1,38 @@
 import type { E2eeConversation } from "./types";
 
 interface DmIdentity {
-  readonly kind: "dm" | "group";
+  readonly kind: "dm" | "group" | "self";
   readonly admins: readonly string[];
   readonly members: readonly { readonly profileId: string | null }[];
 }
 
-/** DM admins are the original pair, even after a participant leaves. */
+/** The two participants a DM's `admins` names, or null when it is not a pair. */
+export function getDmAdminPair(
+  admins: readonly string[]
+): ReadonlySet<string> | null {
+  const pair = new Set(admins);
+  return admins.length === 2 && pair.size === 2 ? pair : null;
+}
+
+/**
+ * A direct conversation has exactly two participants. DM admins are the
+ * original pair, even after a participant leaves; without a pair, the
+ * current members must be exactly two. Either way it includes you, and no
+ * member with a known profile is outside it.
+ */
 export function getDmPeerId(
   conversation: DmIdentity,
   selfProfileId: string | null
 ): string | null {
   if (conversation.kind !== "dm" || !selfProfileId) return null;
-  const original = new Set(conversation.admins);
   const current = new Set(
     conversation.members.flatMap((member) =>
       member.profileId === null ? [] : [member.profileId]
     )
   );
-  const pair = original.size === 2 ? original : current;
+  const pair = getDmAdminPair(conversation.admins) ?? current;
   if (pair.size !== 2 || !pair.has(selfProfileId)) return null;
+  if ([...current].some((id) => !pair.has(id))) return null;
   return [...pair].find((id) => id !== selfProfileId) ?? null;
 }
 
@@ -59,6 +72,14 @@ interface E2eeConversationThread {
   readonly sessions: readonly E2eeConversation[];
 }
 
+export function getConversationThreadKey(
+  conversation: DmIdentity & Pick<E2eeConversation, "g">,
+  selfProfileId: string | null
+): string {
+  const peer = getDmPeerId(conversation, selfProfileId);
+  return peer === null ? `group:${conversation.g}` : `dm:${peer}`;
+}
+
 /** One list entry per DM peer. MLS groups and their histories stay intact. */
 export function groupConversationThreads(
   conversations: readonly E2eeConversation[],
@@ -66,8 +87,7 @@ export function groupConversationThreads(
 ): E2eeConversationThread[] {
   const threads = new Map<string, E2eeConversation[]>();
   for (const conversation of conversations) {
-    const peer = getDmPeerId(conversation, selfProfileId);
-    const key = peer === null ? `group:${conversation.g}` : `dm:${peer}`;
+    const key = getConversationThreadKey(conversation, selfProfileId);
     const sessions = threads.get(key) ?? [];
     sessions.push(conversation);
     threads.set(key, sessions);

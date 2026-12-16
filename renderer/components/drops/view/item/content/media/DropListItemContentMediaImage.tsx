@@ -29,6 +29,7 @@ import {
 } from "./ImageMediaModal";
 import type { MediaLoadStrategy } from "./mediaLoadStrategy";
 import { useMediaActions } from "./useMediaActions";
+import { rememberMediaAspectRatio } from "./mediaAspectRatioCache";
 import { useLocalImagePreviewSource } from "./LocalImagePreviewContext";
 import { ImageQualityToggle } from "./ImageQualityToggle";
 import {
@@ -137,6 +138,7 @@ function DropImageContent({
   handleIntrinsicImageError,
   handleError,
   preferHighQualityImage,
+  allowOriginalGif,
   onAnimatedPreviewUnavailable,
 }: {
   readonly src: string;
@@ -152,6 +154,7 @@ function DropImageContent({
   readonly handleIntrinsicImageError: () => void;
   readonly handleError: () => void;
   readonly preferHighQualityImage: boolean;
+  readonly allowOriginalGif: boolean;
   readonly onAnimatedPreviewUnavailable?: (() => void) | undefined;
 }) {
   const [aspectRatio, setAspectRatio] = useState<string | undefined>();
@@ -189,6 +192,7 @@ function DropImageContent({
         originalSrc={src}
         imageScale={imageScale}
         preferHighQuality={preferHighQualityImage}
+        allowOriginalGif={allowOriginalGif}
         onAnimatedPreviewUnavailable={onAnimatedPreviewUnavailable}
         alt={alt}
         fill
@@ -207,6 +211,7 @@ function DropImageContent({
       originalSrc={src}
       imageScale={imageScale}
       preferHighQuality={preferHighQualityImage}
+      allowOriginalGif={allowOriginalGif}
       onAnimatedPreviewUnavailable={onAnimatedPreviewUnavailable}
       alt={alt}
       fill
@@ -348,7 +353,7 @@ function DropListItemContentMediaImageContent({
     disableModal,
   });
   const usesGiphyVideo = giphyVideo !== null;
-  const { downloadMedia, isDownloading, openLabel, openMedia } =
+  const { downloadMedia, shareMedia, isDownloading, openLabel, openMedia } =
     useMediaActions({
       url: src,
       fallbackFileName: downloadFileName,
@@ -527,7 +532,17 @@ function DropListItemContentMediaImageContent({
                   alt={videoAlt}
                   fillContainer={!intrinsicHeight}
                   objectPosition={resolvedObjectPosition}
-                  onLoad={handleImageLoad}
+                  onLoad={() => {
+                    const video = videoRef.current;
+                    if (video) {
+                      rememberMediaAspectRatio(
+                        src,
+                        video.videoWidth,
+                        video.videoHeight
+                      );
+                    }
+                    handleImageLoad();
+                  }}
                   onError={handleVideoError}
                   onPlayingChange={setVideoPlaying}
                 />
@@ -546,6 +561,7 @@ function DropListItemContentMediaImageContent({
                   handleIntrinsicImageError={handleIntrinsicImageError}
                   handleError={handleError}
                   preferHighQualityImage={preferHighQualityImage}
+                  allowOriginalGif={!canToggleOriginal}
                   onAnimatedPreviewUnavailable={onAnimatedPreviewUnavailable}
                 />
               )}
@@ -596,6 +612,7 @@ function DropListItemContentMediaImageContent({
                       onOpen={openMedia}
                       openLabel={openLabel}
                       onDownload={downloadMedia}
+                      onShare={shareMedia}
                       isDownloading={isDownloading}
                       onFullscreen={handleFullScreen}
                       fullscreenTargetAvailable={
@@ -634,6 +651,7 @@ function DropListItemContentMediaImageContent({
           onOpen={openMedia}
           openLabel={openLabel}
           onDownload={downloadMedia}
+          onShare={shareMedia}
           isDownloading={isDownloading}
           onFullscreen={handleFullScreen}
           fullscreenTargetAvailable={!isCapacitor}

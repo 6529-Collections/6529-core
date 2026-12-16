@@ -1,11 +1,12 @@
 "use client";
 
 import { ChevronDownIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
-
-const SECTION_CARD_CLASS =
-  "tw-rounded-xl tw-bg-iron-950 tw-p-4 tw-ring-1 tw-ring-inset tw-ring-iron-800 sm:tw-p-5";
+import {
+  dropForgePanelClassName,
+  dropForgePanelTitleClassName,
+} from "@/components/drop-forge/drop-forge-section-styles";
 
 type SectionTone = "neutral" | "success" | "warning" | "danger";
 
@@ -48,6 +49,25 @@ function shouldShowAccordionHeaderRight({
   return true;
 }
 
+function useAccordionOpen(defaultOpen: boolean, disabled: boolean) {
+  const [disclosure, setDisclosure] = useState({
+    defaultOpen,
+    open: defaultOpen && !disabled,
+  });
+  const isOpen =
+    disclosure.defaultOpen === defaultOpen ? disclosure.open : defaultOpen;
+  if (disclosure.defaultOpen !== defaultOpen || (disabled && disclosure.open)) {
+    setDisclosure({ defaultOpen, open: !disabled && isOpen });
+  }
+
+  return {
+    isOpen: !disabled && isOpen,
+    setIsOpen: (next: boolean) => {
+      setDisclosure({ defaultOpen, open: next });
+    },
+  };
+}
+
 export default function DropForgeAccordionSection({
   title,
   subtitle,
@@ -58,6 +78,7 @@ export default function DropForgeAccordionSection({
   headerRight,
   showHeaderRightWhenOpen = false,
   showHeaderRightWhenClosed = false,
+  stackHeaderOnMobile = false,
   children,
   childrenClassName = "tw-space-y-3",
   className = "",
@@ -71,11 +92,12 @@ export default function DropForgeAccordionSection({
   headerRight?: ReactNode;
   showHeaderRightWhenOpen?: boolean;
   showHeaderRightWhenClosed?: boolean;
+  stackHeaderOnMobile?: boolean;
   children: ReactNode;
   childrenClassName?: string;
   className?: string;
 }>) {
-  const [isOpen, setIsOpen] = useState(defaultOpen);
+  const { isOpen, setIsOpen } = useAccordionOpen(defaultOpen, disabled);
   const showHeaderRight = shouldShowAccordionHeaderRight({
     headerRight,
     showHeaderRightWhenOpen,
@@ -85,28 +107,20 @@ export default function DropForgeAccordionSection({
 
   const toggleOpen = () => {
     if (disabled) return;
-    setIsOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        onOpen?.();
-      }
-      return next;
-    });
+    const next = !isOpen;
+    setIsOpen(next);
+    if (next) onOpen?.();
   };
 
-  useEffect(() => {
-    setIsOpen(defaultOpen);
-  }, [defaultOpen]);
-
-  useEffect(() => {
-    if (disabled) {
-      setIsOpen(false);
-    }
-  }, [disabled]);
-
   return (
-    <div className={`${SECTION_CARD_CLASS} ${className}`}>
-      <div className="tw-flex tw-min-h-10 tw-w-full tw-items-center tw-justify-between tw-gap-2">
+    <div className={`${dropForgePanelClassName} ${className}`}>
+      <div
+        className={`tw-flex tw-min-h-10 tw-w-full tw-gap-2 ${
+          stackHeaderOnMobile
+            ? "tw-flex-col tw-items-stretch min-[480px]:tw-flex-row min-[480px]:tw-items-center min-[480px]:tw-justify-between"
+            : "tw-items-center tw-justify-between"
+        }`}
+      >
         <button
           type="button"
           disabled={disabled}
@@ -135,7 +149,7 @@ export default function DropForgeAccordionSection({
               />
             </span>
             <span
-              className={`tw-min-w-0 tw-whitespace-normal tw-break-words tw-text-base tw-font-semibold tw-leading-tight ${
+              className={`${dropForgePanelTitleClassName} ${
                 disabled ? "tw-text-iron-400" : "tw-text-iron-50"
               }`}
             >
@@ -152,7 +166,13 @@ export default function DropForgeAccordionSection({
         </button>
 
         {showHeaderRight ? (
-          <span className="tw-ml-auto tw-inline-flex tw-min-h-10 tw-max-w-full tw-flex-shrink-0 tw-items-center">
+          <span
+            className={`tw-inline-flex tw-max-w-full tw-flex-shrink-0 tw-items-center ${
+              stackHeaderOnMobile
+                ? "tw-ml-7 min-[480px]:tw-ml-auto min-[480px]:tw-min-h-10"
+                : "tw-ml-auto tw-min-h-10"
+            }`}
+          >
             {headerRight}
           </span>
         ) : null}

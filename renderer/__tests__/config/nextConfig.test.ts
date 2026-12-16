@@ -19,6 +19,23 @@ describe("shared Next config", () => {
     });
   });
 
+  it("permanently redirects the former encrypted devices page to Devices & security where encrypted messages exist", async () => {
+    const redirect = {
+      source: "/messages/encrypted/devices",
+      destination: "/preferences?tab=security",
+      permanent: true,
+    };
+    const enabled = { ...publicEnv, NEXT_PUBLIC_E2EE_DM_ENABLED: "true" };
+    expect(await sharedConfig(enabled, "").redirects?.()).toContainEqual(
+      redirect
+    );
+    // Off: the page answers 404 like every encrypted route.
+    const disabled = { ...publicEnv, NEXT_PUBLIC_E2EE_DM_ENABLED: "false" };
+    expect(await sharedConfig(disabled, "").redirects?.()).not.toContainEqual(
+      redirect
+    );
+  });
+
   it("keeps React Strict Mode disabled by explicit migration policy", () => {
     expect(sharedConfig(publicEnv, "").reactStrictMode).toBe(false);
   });
@@ -27,6 +44,10 @@ describe("shared Next config", () => {
     expect(sharedConfig(publicEnv, "").experimental?.useTypeScriptCli).toBe(
       false
     );
+  });
+
+  it("keeps next dev and next build free of upgrade reminders", () => {
+    expect(sharedConfig(publicEnv, "").experimental?.agentUpgrade).toBe(false);
   });
 
   it("does not publish production browser source maps by default", () => {
@@ -43,6 +64,14 @@ describe("shared Next config", () => {
     });
   });
 
+  it("sends the retired Prenodes page to the validator", async () => {
+    expect(await sharedConfig(publicEnv, "").redirects?.()).toContainEqual({
+      source: "/network/prenodes",
+      destination: "/validator",
+      permanent: true,
+    });
+  });
+
   it("sets no trace exclusions", () => {
     expect(
       sharedConfig(publicEnv, "").outputFileTracingExcludes
@@ -51,7 +80,6 @@ describe("shared Next config", () => {
 
   it("includes Sharp libvips assets in the OG image route trace", () => {
     expect(sharedConfig(publicEnv, "").outputFileTracingIncludes).toEqual({
-      "/*": [".museum-publication/current.json"],
       "/api/og-metadata/image": [
         "node_modules/@img/sharp-libvips-*/**/*",
         "node_modules/.pnpm/@img+sharp-libvips-*/node_modules/@img/sharp-libvips-*/**/*",
@@ -80,6 +108,37 @@ describe("shared Next config", () => {
     expect(
       await scriptSrcFor({ ...publicEnv, NEXT_PUBLIC_E2EE_DM_ENABLED: "true" })
     ).toContain("'wasm-unsafe-eval'");
+  });
+
+  it("allows the Tauri IPC channel only in 6529 Desktop's own build", async () => {
+    const connectSrc = async (): Promise<string> => {
+      const headers = await sharedConfig(publicEnv, "").headers?.();
+      // The site-wide rule, not a route-specific policy.
+      const csp = headers
+        ?.find((entry) => entry.source === "/:path*")
+        ?.headers.find(
+          (header) => header.key === "Content-Security-Policy"
+        )?.value;
+      return (
+        csp
+          ?.split(";")
+          .map((directive) => directive.trim())
+          .find((directive) => directive.startsWith("connect-src ")) ?? ""
+      );
+    };
+    const previous = process.env["DESKTOP_APP_BUILD"];
+    try {
+      delete process.env["DESKTOP_APP_BUILD"];
+      expect(await connectSrc()).not.toContain("ipc");
+      process.env["DESKTOP_APP_BUILD"] = "1";
+      expect(await connectSrc()).not.toContain("ipc");
+      process.env["DESKTOP_APP_BUILD"] = "true";
+      expect(await connectSrc()).toContain("http://ipc.localhost");
+      expect(await connectSrc()).toContain("ipc://localhost");
+    } finally {
+      if (previous === undefined) delete process.env["DESKTOP_APP_BUILD"];
+      else process.env["DESKTOP_APP_BUILD"] = previous;
+    }
   });
 
   describe("security headers", () => {
@@ -120,6 +179,41 @@ describe("shared Next config", () => {
         });
         expect(local.site).not.toContain("report-uri");
       }
+    });
+
+    it("lets the page reach the configured chain gateway, plain http only under local tooling", async () => {
+      const connectSrc = async (env: PublicEnv): Promise<string[]> =>
+        (
+          (await getContentSecurityPolicies(env)).site
+            .split(";")
+            .map((directive) => directive.trim())
+            .find((directive) => directive.startsWith("connect-src ")) ?? ""
+        )
+          .split(/\s+/)
+          .slice(1);
+      const localGateway = "http:" + "//localhost:4398";
+
+      expect(
+        await connectSrc({
+          ...publicEnv,
+          NODE_ENV: "production",
+          NEXT_PUBLIC_CHAIN_GATEWAY_URL: "https://gateway.6529.io",
+        })
+      ).toContain("https://gateway.6529.io");
+      expect(
+        await connectSrc({
+          ...publicEnv,
+          NODE_ENV: "production",
+          NEXT_PUBLIC_CHAIN_GATEWAY_URL: localGateway,
+        })
+      ).not.toContain(localGateway);
+      expect(
+        await connectSrc({
+          ...publicEnv,
+          NODE_ENV: "development",
+          NEXT_PUBLIC_CHAIN_GATEWAY_URL: localGateway,
+        })
+      ).toContain(localGateway);
     });
 
     it("keeps the isolated artwork viewer on its own same-origin framing policy", async () => {
@@ -337,6 +431,115 @@ describe("image optimizer hardening", () => {
 
     expect(hostnames.filter((hostname) => hostname.startsWith("**."))).toEqual(
       []
+    );
+  });
+});
+
+describe("image optimizer inputs", () => {
+  const imageConfig = () => sharedConfig(publicEnv, "").images ?? {};
+  const isRemoteOptimizable = (url: string) =>
+    hasRemoteMatch([], imageConfig().remotePatterns ?? [], new URL(url));
+
+  it.each([
+    "https://6529.io/profile-cms/templates/quiet-signal.png",
+    "https://seize.io/6529.png",
+    "https://staging.6529.io/intern-no-bg.png",
+  ])("optimizes a first-party absolute image without a query: %s", (url) => {
+    expect(isRemoteOptimizable(url)).toBe(true);
+  });
+
+  it.each([
+    "https://6529.io/api/og-metadata/image?url=https://example.com/a.png",
+    "https://seize.io/6529.png?v=1",
+    "https://staging.6529.io/api/profile-cms/assets?url=https://d3lqz0a4bldqgf.cloudfront.net/images/a.webp",
+  ])("refuses a first-party absolute image with a query: %s", (url) => {
+    expect(isRemoteOptimizable(url)).toBe(false);
+  });
+
+  it.each([
+    // Passed through unchanged from API, NFT metadata and Alchemy fields, so
+    // a query string cannot be ruled out and stays allowed.
+    "https://i2c.seadn.io/ethereum/0xabc/token.png?w=500",
+    "https://d3lqz0a4bldqgf.cloudfront.net/pfp/user/avatar.png?d=1",
+    "https://res.cloudinary.com/alchemyapi/image/upload/thumbnailv2/eth-mainnet/example?x=1",
+    "https://arweave.net/Jv9qMwx8lfuPMch9S_aBFk9-ENL1lWtbEV4zqWytJAM?ext=png",
+    "https://ipfs.io/ipfs/QmeDsW26YAivUJkBeaPNXL5noD6QshdFzdMZjSHJ6eXVbi?filename=1.png",
+  ])("keeps query strings on pass-through media hosts: %s", (url) => {
+    expect(isRemoteOptimizable(url)).toBe(true);
+  });
+});
+
+describe("image optimizer media hosts on both domains", () => {
+  const CID = "QmeDsW26YAivUJkBeaPNXL5noD6QshdFzdMZjSHJ6eXVbi";
+  const envFor = (endpoint: string | undefined) =>
+    ({ ...publicEnv, MEDIA_RESOLVER_ENDPOINT: endpoint }) as PublicEnv;
+  const patternsFor = (endpoint: string | undefined) =>
+    sharedConfig(envFor(endpoint), "").images?.remotePatterns ?? [];
+
+  it.each([
+    undefined,
+    "https://media.6529.io",
+    "https://media.6529usercontent.com",
+  ])(
+    "allows resolver paths on both media hosts when the endpoint is %p",
+    (endpoint) => {
+      const patterns = patternsFor(endpoint);
+      for (const host of ["media.6529.io", "media.6529usercontent.com"]) {
+        expect(
+          hasRemoteMatch(
+            [],
+            patterns,
+            new URL(`https://${host}/ipfs/${CID}/1.png`)
+          )
+        ).toBe(true);
+        expect(
+          hasRemoteMatch([], patterns, new URL(`https://${host}/arweave/abc`))
+        ).toBe(true);
+        expect(
+          hasRemoteMatch(
+            [],
+            patterns,
+            new URL(`https://${host}/api/media/resolve`)
+          )
+        ).toBe(false);
+        expect(
+          hasRemoteMatch([], patterns, new URL(`http://${host}/ipfs/${CID}`))
+        ).toBe(false);
+      }
+      expect(
+        hasRemoteMatch(
+          [],
+          patterns,
+          new URL(
+            "https://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.6529usercontent.com/1.png"
+          )
+        )
+      ).toBe(false);
+    }
+  );
+
+  it("adds exactly one resolver-path pattern for the content-domain host", () => {
+    const patterns = patternsFor("https://media.6529.io");
+    expect(
+      patterns.filter(
+        (pattern) =>
+          !(pattern instanceof URL) &&
+          (pattern.hostname === "6529usercontent.com" ||
+            pattern.hostname.endsWith(".6529usercontent.com"))
+      )
+    ).toEqual([
+      {
+        protocol: "https",
+        port: "",
+        hostname: "media.6529usercontent.com",
+        pathname: "/{arweave,ipfs,ipns}/**",
+      },
+    ]);
+  });
+
+  it("produces the same patterns for either endpoint", () => {
+    expect(patternsFor("https://media.6529usercontent.com")).toEqual(
+      patternsFor("https://media.6529.io")
     );
   });
 });

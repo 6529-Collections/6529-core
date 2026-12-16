@@ -70,7 +70,7 @@ Profile access stays in the app drawer/account surfaces.
   `/meme-lab`, and `/rememes`.
 - `Home` is active only on `/` when no `wave`/`view` override is active.
 - `Notifications` is active only on `/notifications`.
-- `Messages` is active on the `/messages` list. The focused `/messages/create`
+- `Messages` is active on the `/messages` list. The focused `/messages/new`
   screen hides the bar so the recipient picker and bottom action have room.
 - `Messages` and `Notifications` unread dots show only when a connected profile
   has unread items.
@@ -78,6 +78,8 @@ Profile access stays in the app drawer/account surfaces.
   layout reserves bottom space so content is not hidden behind the bar.
 - Tablet-sized app viewports use wider expanded and compact dock widths so the
   seven destinations remain balanced against the available canvas.
+- On narrow phones, the selected tab keeps a horizontal white highlight. The
+  bar reduces its horizontal shrink during scrolling to leave room for the icons.
 - On phones, `Discovery` and `Notifications` keep extra tap space around their
   icons when the bar compacts during scrolling.
 - In the Android app, bottom spacing respects the space the device reports

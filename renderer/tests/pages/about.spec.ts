@@ -8,10 +8,52 @@ import {
 } from "../testHelpers";
 
 test.describe("About Pages @smoke @medium @large", () => {
+  test("Desktop version text aligns with the title-strip controls", async ({
+    page,
+  }) => {
+    await page.goto("/about", { waitUntil: "domcontentloaded" });
+    await waitForRouteReady(page);
+    const toolbar = page.getByRole("toolbar", {
+      name: "6529 Desktop window title",
+    });
+
+    for (const height of [28, 34]) {
+      await page.evaluate((stripHeight) => {
+        const root = document.documentElement;
+        root.setAttribute("data-desktop-titlebar", "overlay");
+        root.style.setProperty("--desktop-titlebar-height", `${stripHeight}px`);
+        root.style.setProperty("--desktop-app-version", '"0.1.0-rc.2"');
+      }, height);
+
+      await expect(toolbar).toBeVisible();
+      const geometry = await toolbar
+        .getByText("Version", { exact: true })
+        .locator("..")
+        .evaluate((version) => {
+          const button = version
+            .closest('[role="toolbar"]')
+            ?.querySelector("button");
+          if (!button) throw new Error("Title-strip control is missing");
+          const text = version.getBoundingClientRect();
+          const control = button.getBoundingClientRect();
+          return {
+            textHeight: text.height,
+            centerDifference: Math.abs(
+              text.y + text.height / 2 - control.y - control.height / 2
+            ),
+          };
+        });
+
+      expect(geometry.textHeight).toBeGreaterThan(0);
+      expect(geometry.centerDifference).toBeLessThanOrEqual(0.5);
+    }
+  });
+
   test("shows direct desktop downloads and independent macOS 12 recovery", async ({
     page,
     isMobile,
   }) => {
+    const legacyMirrorUrl = "https://arweave.net/" + "a".repeat(43);
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "userAgentData", {
         configurable: true,
@@ -26,12 +68,26 @@ test.describe("About Pages @smoke @medium @large", () => {
       "https://6529bucket.s3.eu-west-1.amazonaws.com/6529-core-app/**",
       async (route) => {
         const url = route.request().url();
+        const legacy = /(?:latest-macos-12\.yml|links\/0\.3\.15\.json)$/.test(
+          url
+        );
+        const version = legacy ? "0.3.15" : "0.3.18";
         if (url.endsWith(".json")) {
-          await route.fulfill({ json: { version: "0.3.18", files: [] } });
+          await route.fulfill({
+            json: {
+              version,
+              files: legacy
+                ? [
+                    {
+                      url: "6529-DESKTOP-mac-arm64-0.3.15.dmg",
+                      arweaveUrl: legacyMirrorUrl,
+                    },
+                  ]
+                : [],
+            },
+          });
           return;
         }
-        const legacy = url.endsWith("latest-macos-12.yml");
-        const version = legacy ? "0.3.15" : "0.3.18";
         const file = url.includes("/win/")
           ? `6529-DESKTOP-win-x64-${version}.exe`
           : url.includes("/linux/")
@@ -46,8 +102,35 @@ test.describe("About Pages @smoke @medium @large", () => {
         });
       }
     );
-    await page.goto("/about/6529-apps", { waitUntil: "domcontentloaded" });
+    const classic = page.getByRole("button", { name: "6529 Desktop Classic" });
+    let releaseScripts = () => {};
+    const scriptsReady = new Promise<void>((resolve) => {
+      releaseScripts = resolve;
+    });
+    await page.route("**/_next/static/**", async (route) => {
+      if (route.request().resourceType() === "script") await scriptsReady;
+      await route.fallback();
+    });
+    try {
+      await page.goto("/about/6529-apps", { waitUntil: "commit" });
+      await expect(classic).toBeDisabled();
+    } finally {
+      releaseScripts();
+    }
     await waitForRouteReady(page);
+    await expect(classic).toBeEnabled();
+    await expect(classic).toHaveAttribute("aria-expanded", "false");
+    await expect(
+      page
+        .getByRole("region", { name: "6529 Desktop Classic" })
+        .locator("#desktop-classic-downloads")
+    ).toHaveCSS("height", "0px");
+    if (isMobile) {
+      await classic.tap();
+    } else {
+      await classic.press("Enter");
+    }
+    await expect(classic).toHaveAttribute("aria-expanded", "true");
     const mac = page.getByRole("group").filter({
       has: page.getByText("macOS", { exact: true }),
     });
@@ -64,27 +147,60 @@ test.describe("About Pages @smoke @medium @large", () => {
     await expect(
       mac.getByText("Last compatible version for macOS 12 Monterey")
     ).toBeVisible();
+    const currentRelease = mac
+      .getByRole("heading", { name: "Version 0.3.18", exact: true })
+      .locator("xpath=ancestor::section[1]");
+    const legacyRelease = mac
+      .getByRole("heading", { name: "Version 0.3.15", exact: true })
+      .locator("xpath=ancestor::section[1]");
+    const currentDownload = currentRelease.getByRole("link", {
+      name: /^Download .*version 0\.3\.18, Apple silicon$/,
+    });
+    const legacyDownloadName = /^Download .*version 0\.3\.15, Apple silicon$/;
+    const legacyDownload = legacyRelease.getByRole("link", {
+      name: legacyDownloadName,
+    });
+    const legacyMirror = legacyRelease.getByRole("link", {
+      name: /^Arweave mirror .*version 0\.3\.15, Apple silicon$/,
+    });
+    await expect(currentDownload).toHaveAttribute(
+      "href",
+      /6529-DESKTOP-mac-arm64-0\.3\.18\.dmg$/
+    );
+    await expect(legacyDownload).toHaveAttribute(
+      "href",
+      /6529-DESKTOP-mac-arm64-0\.3\.15\.dmg$/
+    );
     await expect(
-      mac.getByRole("link", { name: /version 0.3.15, Apple silicon/ })
-    ).toHaveAttribute("href", /6529-DESKTOP-mac-arm64-0\.3\.15\.dmg$/);
+      currentRelease.getByText("Arweave mirror · Coming soon")
+    ).toBeVisible();
+    await expect(legacyMirror).toHaveAttribute("href", legacyMirrorUrl);
     await expect(mac.getByText(/Keep your existing app data/)).toBeVisible();
     if (!isMobile) {
-      const download = mac.getByRole("link", {
-        name: /version 0.3.15, Apple silicon/,
-      });
-      const contentBox = await mac
-        .getByRole("link", { name: /version 0.3.15, Apple silicon/ })
-        .locator("xpath=ancestor::section[1]")
-        .boundingBox();
-      const downloadBox = await download.boundingBox();
+      const { color, backgroundColor } = await currentDownload.evaluate(
+        (link) => {
+          const style = getComputedStyle(link);
+          return { color: style.color, backgroundColor: style.backgroundColor };
+        }
+      );
+      await currentDownload.hover();
+      await expect(currentDownload).toHaveCSS("color", color);
+      await expect(currentDownload).not.toHaveCSS(
+        "background-color",
+        backgroundColor
+      );
+
+      const contentBox = await legacyRelease.boundingBox();
+      const mirrorBox = await legacyMirror.boundingBox();
       expect(contentBox).not.toBeNull();
-      expect(downloadBox).not.toBeNull();
-      if (contentBox && downloadBox) {
-        expect(Math.round(downloadBox.x + downloadBox.width)).toBe(
+      expect(mirrorBox).not.toBeNull();
+      if (contentBox && mirrorBox) {
+        expect(Math.round(mirrorBox.x + mirrorBox.width)).toBe(
           Math.round(contentBox.x + contentBox.width)
         );
       }
     }
+    await expectNoHorizontalOverflow(page);
     const windows = page
       .getByText("Windows", { exact: true })
       .locator("xpath=ancestor::summary");
@@ -94,7 +210,7 @@ test.describe("About Pages @smoke @medium @large", () => {
     await expect(
       mac
         .getByRole("link", {
-          name: /version 0.3.15, Apple silicon/,
+          name: legacyDownloadName,
           includeHidden: true,
         })
         .locator("xpath=ancestor::*[@inert]")
@@ -105,6 +221,41 @@ test.describe("About Pages @smoke @medium @large", () => {
     await expectNoHorizontalOverflow(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await expectNoHorizontalOverflow(page);
+
+    await classic.click();
+    await expect(classic).toHaveAttribute("aria-expanded", "false");
+    await classic.focus();
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: "6529 Validator" })
+    ).toBeFocused();
+    await classic.click();
+    await expect(classic).toHaveAttribute("aria-expanded", "true");
+    if (isMobile) {
+      await expect(mac).not.toHaveAttribute("open");
+    } else {
+      await expect(mac).toHaveAttribute("open");
+    }
+
+    const validator = page.getByRole("link", {
+      name: "6529 Validator",
+    });
+    await expect(validator).toHaveAttribute("href", "/validator");
+    await expect(validator).toHaveAccessibleDescription(
+      "Read more about 6529 validator"
+    );
+    await expect(
+      validator.getByRole("region", { name: "6529 Validator" })
+    ).toHaveCount(0);
+    await expectKeyboardFocusOutline(page, validator);
+    const ai = page.getByRole("main").getByRole("link", { name: "6529 AI" });
+    await expect(ai).toHaveAttribute("href", "/ai");
+    await expect(ai).toHaveAccessibleDescription(
+      "Run open-weights AI models on your own computer, and chat with them in your browser"
+    );
+    // Hit the card padding to verify that the entire section is a link.
+    await validator.click({ position: { x: 12, y: 12 } });
+    await expect(page).toHaveURL(/\/validator$/, { timeout: 20_000 });
   });
 
   test("should load the about index page", async ({ page }) => {

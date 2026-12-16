@@ -4,8 +4,10 @@ import {
   ArchiveBoxXMarkIcon,
   EyeSlashIcon,
   FingerPrintIcon,
+  LockClosedIcon,
   ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
+import clsx from "clsx";
 import {
   type ReactNode,
   useCallback,
@@ -36,6 +38,7 @@ import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t, type MessageKey } from "@/i18n/messages";
 import type { E2eeEngine, E2eeEngineStatus } from "@/lib/e2ee/types";
 import {
+  E2EE_REVOCATION_UNVERIFIED,
   E2EE_SIGNATURE_REJECTED,
   getE2eeErrorCode,
   isE2eeSignatureRejection,
@@ -44,6 +47,7 @@ import { tCount } from "../e2eeFormat";
 import { isSafariBrowser } from "../e2eePlatform";
 import { useE2eeUpgradeCount } from "../useE2eeUpgrade";
 import { turnOnWithCombinedSignIn } from "./e2eeCombinedTurnOn";
+import { E2eeRemoveLocalData } from "./E2eeRemoveLocalData";
 
 const POINTS: readonly {
   readonly key: MessageKey;
@@ -73,6 +77,8 @@ function getPermissionPointKey(
 }
 
 const ENROLL_REJECTED_KEY: MessageKey = "e2ee.enroll.rejected";
+const REVOCATION_UNVERIFIED_KEY: MessageKey =
+  "e2ee.enroll.revocationUnverified";
 
 /**
  * Choose enrollment feedback. The shared wallet flow handles session failures
@@ -98,6 +104,29 @@ function getEnrollmentFailure(
   };
 }
 
+/**
+ * Feedback for a failed turn-on. Still listed as revoked: a neutral notice
+ * says what to do instead of a failure alert.
+ */
+function getEnrollmentFeedback(
+  error: unknown,
+  upgrading: boolean
+): {
+  reason: SignedMessagesGrantFailure;
+  errorKey: MessageKey | null;
+  noticeKey: MessageKey | null;
+} {
+  const failure = getEnrollmentFailure(error, upgrading);
+  if (getE2eeErrorCode(error) === E2EE_REVOCATION_UNVERIFIED) {
+    return {
+      reason: failure.reason,
+      errorKey: null,
+      noticeKey: REVOCATION_UNVERIFIED_KEY,
+    };
+  }
+  return { ...failure, noticeKey: null };
+}
+
 const subscribeNever = () => () => undefined;
 
 /** Upgrade copy (D172) replaces first-time copy for encrypted DMs alone. */
@@ -109,20 +138,26 @@ const getSignLabelKey = (
 
 function EncryptionIntro({
   upgradeCount,
+  phoneSetup,
 }: {
   readonly upgradeCount: number | null;
+  readonly phoneSetup: boolean;
 }) {
   const locale = useBrowserLocale();
+  const introClassName = clsx(
+    "tw-mb-0 tw-mt-2 tw-leading-5",
+    phoneSetup ? "tw-text-[15px]" : "tw-text-sm"
+  );
   if (upgradeCount === null) {
     return (
-      <p className="tw-mb-0 tw-mt-2 tw-text-sm tw-leading-5 tw-text-iron-300">
+      <p className={clsx(introClassName, "tw-text-iron-300")}>
         {t(locale, "e2ee.enroll.intro")}
       </p>
     );
   }
   return (
     <>
-      <p className="tw-mb-0 tw-mt-2 tw-text-sm tw-leading-5 tw-text-iron-200">
+      <p className={clsx(introClassName, "tw-text-iron-200")}>
         {t(locale, "e2ee.upgrade.intro")}
       </p>
       {upgradeCount > 0 ? (
@@ -142,10 +177,12 @@ function SetupPermissionCopy({
   scope,
   isNative,
   upgradeCount,
+  phoneSetup,
 }: {
   readonly scope: DeviceSetupScope;
   readonly isNative: boolean;
   readonly upgradeCount: number | null;
+  readonly phoneSetup: boolean;
 }) {
   const locale = useBrowserLocale();
   const includesSigning = scope !== "dms";
@@ -156,7 +193,12 @@ function SetupPermissionCopy({
   return (
     <>
       {scope === "both" && (
-        <p className="tw-mb-3 tw-mt-0 tw-text-sm tw-text-iron-300">
+        <p
+          className={clsx(
+            "tw-mb-3 tw-mt-0 tw-text-iron-300",
+            phoneSetup ? "tw-text-[15px]" : "tw-text-sm"
+          )}
+        >
           {t(locale, "e2ee.enroll.oneSignatureBoth")}
         </p>
       )}
@@ -185,8 +227,16 @@ function SetupPermissionCopy({
               {t(locale, "e2ee.enroll.encryptionSection")}
             </h3>
           )}
-          <EncryptionIntro upgradeCount={upgradeCount} />
-          <ul className="tw-m-0 tw-mt-3 tw-flex tw-list-none tw-flex-col tw-gap-3 tw-p-0">
+          <EncryptionIntro
+            upgradeCount={upgradeCount}
+            phoneSetup={phoneSetup}
+          />
+          <ul
+            className={clsx(
+              "tw-m-0 tw-mt-3 tw-flex tw-list-none tw-flex-col tw-p-0",
+              phoneSetup ? "tw-gap-4" : "tw-gap-3"
+            )}
+          >
             {POINTS.map(({ key, Icon }) => (
               <li key={key} className="tw-flex tw-items-start tw-gap-3">
                 <Icon
@@ -201,7 +251,12 @@ function SetupPermissionCopy({
           </ul>
         </>
       )}
-      <p className="tw-mb-0 tw-mt-3 tw-flex tw-items-start tw-gap-3 tw-text-sm tw-leading-5 tw-text-iron-200">
+      <p
+        className={clsx(
+          "tw-mb-0 tw-flex tw-items-start tw-gap-3 tw-text-sm tw-leading-5 tw-text-iron-200",
+          phoneSetup ? "tw-mt-4" : "tw-mt-3"
+        )}
+      >
         <ShieldCheckIcon
           aria-hidden="true"
           className="tw-mt-0.5 tw-size-5 tw-shrink-0 tw-text-iron-400"
@@ -216,10 +271,13 @@ interface E2eeEnrollmentCardProps {
   readonly scope?: DeviceSetupScope;
   readonly onScopeChange?: (scope: DeviceSetupScope) => void;
   readonly onClose?: () => void;
+  /** Cancel, when it shouldn't share onClose with a finished setup. */
+  readonly onCancel?: (() => void) | undefined;
   readonly engine: E2eeEngine | null;
   readonly enrolling: boolean;
   readonly encryptionLoading?: boolean;
   readonly engineError: string | null;
+  readonly phoneSetup?: boolean | undefined;
   /** Extra context under the points (who signs, where to turn it off). */
   readonly details?: ReactNode | undefined;
 }
@@ -231,12 +289,14 @@ interface E2eeEnrollmentCardProps {
 export function E2eeEnrollmentCard({
   scope = "dms",
   onClose,
+  onCancel,
   onScopeChange,
   engine,
   enrolling,
   encryptionLoading = false,
   engineError,
   details,
+  phoneSetup = false,
 }: E2eeEnrollmentCardProps) {
   const locale = useBrowserLocale();
   const { isCapacitor } = useCapacitor();
@@ -339,7 +399,7 @@ export function E2eeEnrollmentCard({
       closed.current = false;
       try {
         if (selectedScope === "dms") {
-          await engine.enroll();
+          await engine.enroll(() => setNoticeKey("e2ee.enroll.finishing"));
           return { success: true };
         }
         const outcome = await turnOnWithCombinedSignIn({
@@ -352,7 +412,7 @@ export function E2eeEnrollmentCard({
                   onSignatureRequested: options?.onSignatureRequested,
                 })
             : undefined,
-          onRegistering: () => setNoticeKey(finishingKey),
+          onRegistering: () => setNoticeKey("e2ee.enroll.finishing"),
         });
         if (outcome !== "pending") setNoticeKey(null);
         switch (outcome) {
@@ -377,10 +437,10 @@ export function E2eeEnrollmentCard({
             return { success: true };
         }
       } catch (error) {
-        setNoticeKey(null);
-        const failure = getEnrollmentFailure(error, upgrading);
-        setErrorKey(failure.errorKey);
-        return { success: false, reason: failure.reason };
+        const feedback = getEnrollmentFeedback(error, upgrading);
+        setNoticeKey(feedback.noticeKey);
+        setErrorKey(feedback.errorKey);
+        return { success: false, reason: feedback.reason };
       } finally {
         setPending(false);
       }
@@ -388,7 +448,6 @@ export function E2eeEnrollmentCard({
     [
       address,
       engine,
-      finishingKey,
       requestSignedMessagesGrant,
       selectedScope,
       showPartial,
@@ -408,42 +467,62 @@ export function E2eeEnrollmentCard({
   const canSign = includesEncryption
     ? engine?.getStatus() === "needs-enrollment"
     : requestSignedMessagesGrant !== undefined;
+  const cardSectionClassName = onClose
+    ? "tw-flex tw-min-h-0 tw-flex-1 tw-flex-col"
+    : "tw-mx-auto tw-flex tw-w-full tw-max-w-xl tw-flex-col tw-gap-4 tw-px-4 tw-py-8";
+  const dialogScrollClassName = onClose
+    ? "tw-min-h-0 tw-overflow-y-auto tw-overscroll-contain tw-scrollbar-thin tw-scrollbar-track-iron-800 tw-scrollbar-thumb-iron-500"
+    : undefined;
 
   return (
     <section
       aria-labelledby={onClose ? undefined : headingId}
       className={
-        onClose
-          ? "tw-flex tw-min-h-0 tw-flex-1 tw-flex-col"
-          : "tw-mx-auto tw-flex tw-w-full tw-max-w-xl tw-flex-col tw-gap-4 tw-px-4 tw-py-8"
+        phoneSetup
+          ? "tw-flex tw-h-full tw-min-h-0 tw-flex-col"
+          : cardSectionClassName
       }
     >
       <div
         className={
-          onClose
+          onClose || phoneSetup
             ? "tw-flex tw-min-h-0 tw-flex-1 tw-flex-col"
             : "tw-rounded-xl tw-border tw-border-solid tw-border-iron-800 tw-bg-iron-950 tw-p-5"
         }
       >
-        {!onClose && (
-          <h2
-            id={headingId}
-            className="tw-m-0 tw-text-lg tw-font-semibold tw-text-iron-50"
-          >
-            {t(locale, getDeviceSetupTitleKey(selectedScope, upgrading))}
-          </h2>
-        )}
         <div
           className={
-            onClose
-              ? "tw-min-h-0 tw-overflow-y-auto tw-overscroll-contain tw-scrollbar-thin tw-scrollbar-track-iron-800 tw-scrollbar-thumb-iron-500"
-              : undefined
+            phoneSetup
+              ? "tw-min-h-0 tw-flex-1 tw-overflow-y-auto tw-overscroll-contain tw-px-4 tw-pb-4 tw-pt-5"
+              : dialogScrollClassName
           }
         >
+          {phoneSetup && (
+            <span
+              aria-hidden="true"
+              className="tw-mb-3 tw-flex tw-size-12 tw-items-center tw-justify-center tw-rounded-full tw-bg-emerald-500/10 tw-text-emerald-300 tw-ring-1 tw-ring-inset tw-ring-emerald-400/20"
+            >
+              <LockClosedIcon className="tw-size-6" />
+            </span>
+          )}
+          {!onClose && (
+            <h2
+              id={headingId}
+              className={clsx(
+                "tw-m-0 tw-font-semibold tw-text-iron-50",
+                phoneSetup
+                  ? "tw-mb-3 tw-text-[22px] tw-leading-7"
+                  : "tw-text-lg"
+              )}
+            >
+              {t(locale, getDeviceSetupTitleKey(selectedScope, upgrading))}
+            </h2>
+          )}
           <SetupPermissionCopy
             scope={selectedScope}
             isNative={isCapacitor}
             upgradeCount={upgrading ? upgradeCount : null}
+            phoneSetup={phoneSetup}
           />
           {details}
           {isSafari && includesEncryption ? (
@@ -452,7 +531,14 @@ export function E2eeEnrollmentCard({
             </p>
           ) : null}
         </div>
-        <div className="tw-mt-4 tw-flex tw-shrink-0 tw-flex-col tw-gap-2">
+        <div
+          className={clsx(
+            "tw-flex tw-shrink-0 tw-flex-col tw-gap-2",
+            phoneSetup
+              ? "tw-bg-black tw-px-4 tw-pb-[max(0.75rem,env(safe-area-inset-bottom))] tw-pt-2"
+              : "tw-mt-4"
+          )}
+        >
           <div
             className={
               onClose
@@ -476,7 +562,7 @@ export function E2eeEnrollmentCard({
                 variant="secondary"
                 size="lg"
                 disabled={waiting}
-                onClick={onClose}
+                onClick={onCancel ?? onClose}
               >
                 {t(locale, "e2ee.action.cancel")}
               </Button>
@@ -555,6 +641,8 @@ function EnrollmentFeedback({
   if (declined) statusKey = ENROLL_REJECTED_KEY;
   else if (noticeKey) statusKey = noticeKey;
   else if (waiting && flow.status === null) statusKey = "e2ee.enroll.waiting";
+  else if (engineError === E2EE_REVOCATION_UNVERIFIED)
+    statusKey = REVOCATION_UNVERIFIED_KEY;
 
   return (
     <>
@@ -573,6 +661,9 @@ function EnrollmentFeedback({
       >
         {statusKey ? t(locale, statusKey) : null}
       </output>
+      {engineError === E2EE_REVOCATION_UNVERIFIED ? (
+        <E2eeRemoveLocalData />
+      ) : null}
       {failureKey ? (
         <p
           role="alert"

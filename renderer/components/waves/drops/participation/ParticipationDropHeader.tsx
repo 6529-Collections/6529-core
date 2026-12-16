@@ -28,7 +28,7 @@ export default function ParticipationDropHeader({
   winningThreshold,
   timestampLayout = "inline",
 }: ParticipationDropHeaderProps) {
-  const isStackedTimestamp = timestampLayout === "stacked";
+  const isStackedTimestamp = timestampLayout !== "inline";
   const authorIdentity = drop.author.handle ?? drop.author.primary_address;
   const isApproveDrop =
     typeof winningThreshold === "number" && winningThreshold > 0;
@@ -63,7 +63,10 @@ export default function ParticipationDropHeader({
         }
       >
         <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-x-2 tw-gap-y-1">
-          <p className="tw-m-0 tw-text-md tw-font-semibold tw-leading-none">
+          <p
+            data-wave-typography="preserve"
+            className="tw-m-0 tw-text-md tw-font-semibold tw-leading-none"
+          >
             {drop.author.is_anonymous ? (
               <AnonymousAuthorName />
             ) : (

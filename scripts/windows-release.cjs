@@ -23,6 +23,7 @@
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { extractFile } = require("@electron/asar");
 const yaml = require("js-yaml");
 const { signFile } = require("./windows-sign-hook.cjs");
 const { resolvePnpmCommand } = require("./helpers/pnpm-command.cjs");
@@ -159,6 +160,25 @@ function assertSigned(file) {
   console.log(`[windows-release] signature ok: ${path.basename(file)}`);
 }
 
+function assertWindowsBuildCommit(appDir, signingCommit) {
+  const archive = path.join(appDir, "resources", "app.asar");
+  const runtimePath = path.join("main", "config", "__PUBLIC_RUNTIME.json");
+  const runtime = JSON.parse(extractFile(archive, runtimePath).toString("utf8"));
+  // Older unsigned archives record their Git commit in VERSION by default.
+  const buildCommit = runtime.BUILD_COMMIT ?? runtime.VERSION;
+  if (!/^[a-f0-9]{40}$/.test(buildCommit ?? "")) {
+    throw new Error(
+      "Unsigned Windows archive has no verifiable build commit. Rebuild and upload it from your release ref.",
+    );
+  }
+  if (buildCommit !== signingCommit) {
+    throw new Error(
+      `Unsigned Windows archive was built from ${buildCommit}, but signing is running at ${signingCommit}. ` +
+        "Use a trusted release ref at the build commit, or rebuild from the signing ref.",
+    );
+  }
+}
+
 function mergeLatest(release, perArch) {
   const entries = release.archs.map((arch) => {
     const info = perArch[arch];
@@ -200,7 +220,7 @@ function saveRollbackCopy(release, destination, spawn = spawnSync) {
   return true;
 }
 
-function signPublish(release) {
+async function signPublish(release, unsignedDirectory) {
   fs.rmSync(WORK, { recursive: true, force: true });
   fs.mkdirSync(path.join(WORK, "rollback"), { recursive: true });
   fs.rmSync(DIST, { recursive: true, force: true });
@@ -208,13 +228,17 @@ function signPublish(release) {
 
   const feed = `s3://${BUCKET}/${release.prefix}/win`;
   // Keep the feed's current latest.yml so the release can be rolled back.
-  saveRollbackCopy(release, path.join(WORK, "rollback", "latest.yml"));
+  if (!unsignedDirectory) {
+    saveRollbackCopy(release, path.join(WORK, "rollback", "latest.yml"));
+    aws(["s3", "sync", `s3://${BUCKET}/${release.prefix}/win-unsigned/`, WORK, "--exclude", "*", "--include", "*.zip"]);
+  }
 
-  aws(["s3", "sync", `s3://${BUCKET}/${release.prefix}/win-unsigned/`, WORK, "--exclude", "*", "--include", "*.zip"]);
-
-  const perArch = {};
-  for (const arch of release.archs) {
-    const zip = path.join(WORK, zipName(release, arch));
+  const signingCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  }).trim();
+  const apps = release.archs.map((arch) => {
+    const zip = path.join(unsignedDirectory ?? WORK, zipName(release, arch));
     if (!fs.existsSync(zip)) throw new Error(`missing ${zipName(release, arch)} in win-unsigned`);
     const appDir = extractZip(zip, path.join(WORK, `unpacked-${arch}`));
     // Recheck downloaded/prepackaged apps too: the signing workflow must not
@@ -224,6 +248,12 @@ function signPublish(release) {
     if (!fs.existsSync(path.join(appDir, "resources", "app-update.yml"))) {
       throw new Error(`${zipName(release, arch)} has no resources/app-update.yml`);
     }
+    assertWindowsBuildCommit(appDir, signingCommit);
+    return { arch, appDir };
+  });
+
+  const perArch = {};
+  for (const { arch, appDir } of apps) {
     for (const exe of listFiles(appDir, (file) => file.toLowerCase().endsWith(".exe"))) {
       signFile(exe, { ...process.env, WINDOWS_SIGNING_REQUIRED: "1" });
       assertSigned(exe);
@@ -251,29 +281,36 @@ function signPublish(release) {
   }
   console.log(fs.readFileSync(path.join(DIST, "latest.yml"), "utf8"));
 
+  if (unsignedDirectory) {
+    const installers = new Map(release.archs.map((arch) => {
+      const name = installerName(release, arch);
+      return [name, path.join(DIST, name)];
+    }));
+    await require("./production-release.cjs").stageArtifacts("win", version(), path.join(DIST, "latest.yml"), installers);
+    return;
+  }
   for (const name of artifacts) aws(["s3", "cp", path.join(DIST, name), `${feed}/`, ...dryRun()]);
   // latest.yml last, once the files it points at are in place.
   aws(["s3", "cp", path.join(DIST, "latest.yml"), `${feed}/`, ...dryRun()]);
 }
 
-function main() {
-  const [command, environment] = process.argv.slice(2);
+async function main() {
+  const [command, environment, unsignedDirectory] = process.argv.slice(2);
   const release = RELEASES[environment];
-  if (!release || !["upload-unsigned", "sign-publish"].includes(command)) {
-    console.error("Usage: node scripts/windows-release.cjs <upload-unsigned|sign-publish> <staging|production>");
+  if (!release || !["upload-unsigned", "sign-publish", "sign-stage"].includes(command) ||
+      (command === "sign-stage" ? environment !== "production" || !unsignedDirectory : unsignedDirectory)) {
+    console.error("Usage: node scripts/windows-release.cjs <upload-unsigned|sign-publish|sign-stage> <staging|production> [unsigned-directory]");
     process.exit(2);
   }
   if (command === "upload-unsigned") uploadUnsigned(release);
-  else signPublish(release);
+  else await signPublish(release, unsignedDirectory);
 }
 
 if (require.main === module) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error) => {
     console.error(`[windows-release] ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
-  }
+  });
 }
 
-module.exports = { mergeLatest, RELEASES, installerName, saveRollbackCopy, signatureCheckEnv, signatureOf, zipName };
+module.exports = { assertWindowsBuildCommit, mergeLatest, RELEASES, installerName, saveRollbackCopy, signatureCheckEnv, signatureOf, zipName };

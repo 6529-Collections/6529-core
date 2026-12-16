@@ -1,4 +1,10 @@
-# Desktop Workers and TDH
+# Legacy Desktop Classic workers and TDH
+
+> Classic retired these pages and workers. This guide applies to older builds
+> that still show ETH Transactions and TDH Calculation. Current Classic uses
+> [About → Legacy Data](flow-getting-started.md#legacy-indexing-data) for the old
+> index and [6529 Validator](https://6529.io/validator) for independent daily
+> verification.
 
 Parent: [Desktop index](README.md)
 
@@ -6,7 +12,12 @@ Parent: [Desktop index](README.md)
 
 Open 6529 Desktop > ETH Transactions > App Workers for Transactions, NFTDelegation, and NFTs. The TDH worker is on 6529 Desktop > TDH Calculation.
 
-Transactions indexes transfers related to the 6529 contracts every minute. NFTDelegation follows delegation and consolidation events every minute. NFTs discovers and refreshes The Memes, Gradients, Meme Lab, and NextGen every two minutes, with periodic full refreshes. These are local indexes, not an index of every Ethereum contract.
+Transactions indexes transfers related to the 6529 contracts every minute. NFTs discovers and refreshes The Memes, Gradients, Meme Lab, and NextGen every two minutes, with periodic full refreshes.
+
+Early builds use NFTDelegation to follow delegation and consolidation events.
+Later builds with the **NFTDelegation snapshot** row import a bundled Ethereum
+snapshot and show **Frozen at block 26,517,182**. Use **Logs** to diagnose the
+import and **Retry import** if it fails.
 
 With an active RPC provider, non-TDH workers start when the schedulers initialize and then follow their schedules. TDH normally runs daily at 00:15 UTC. Keep the app running and the computer awake for scheduled work; do not promise a fixed initial sync duration.
 
@@ -14,14 +25,14 @@ Worker cards show their schedule, status, progress, and message. Expand Logs for
 
 Advanced Options > Run Now requests an immediate run without changing the schedule. Stop ends the current non-TDH execution, but the next scheduled run can start again; it is not a permanent disable switch.
 
-TDH is coordinated with NFT/delegation work and transaction repairs. Respect a busy or queued response rather than repeatedly clicking recovery actions. Transactions must reach the TDH target block, and NFTDelegation must reach it too.
+TDH is coordinated with NFT/delegation work and transaction repairs. Let busy or queued operations finish before starting another recovery action. Transactions must reach the TDH target block. Builds with the bundled delegation snapshot also require the frozen delegation checkpoint, while earlier builds require NFTDelegation to catch up independently.
 
 An interrupted transaction reconciliation resumes from its saved range on restart with an active provider. An interrupted TDH calculation reruns from scratch on restart; it does not continue a partially calculated result.
 
-## Native four-wallet delegation-index upgrade
+## Native four-wallet delegation-index replay
 
-Desktop builds with native four-wallet indexing automatically replay NFTDelegation
-history to recover directional registration times and Safe/batch token scope.
+Older builds that use the replay-based four-wallet upgrade automatically replay
+NFTDelegation history to recover directional registration times and Safe/batch token scope.
 The previous live rows and displayed TDH remain available while replay runs.
 TDH waits for replay completion, even if the old checkpoint was caught up.
 
@@ -33,14 +44,14 @@ an older installed native index.
 
 ## Location in the Site
 
-These controls live inside the installed desktop application under the
+These controls live inside the installed 6529 Desktop Classic app under the
 **6529 Desktop** sidebar menu. Desktop-only routes are not public website links.
 
 ## Entry Points
 
 Open the monitor icon in the app sidebar. If a control described here is absent,
 check your installed version under **6529 Desktop > About**; a mobile or browser
-session does not expose 6529 Desktop workers.
+session does not expose 6529 Desktop Classic workers.
 
 ## User Journey
 
@@ -74,8 +85,8 @@ If the app closes during TDH work, an active provider allows a fresh rerun on re
 
 ## Edge Cases
 
-The schedule runs while 6529 Desktop is open; a sleeping/offline computer cannot be
-assumed to perform its daily calculation. Reopening 6529 Desktop resumes pending
+The daily TDH run needs 6529 Desktop Classic open and the computer awake at 00:15 UTC. After a
+missed run, use Recalculate TDH Now or wait for the next day's run. Reopening 6529 Desktop Classic resumes pending
 reconciliation and reruns interrupted TDH when enabled, but a normal launch
 does not itself promise a new TDH run. **Stop** is not permanent disablement.
 

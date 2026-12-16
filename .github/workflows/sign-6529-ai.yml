@@ -1,0 +1,1031 @@
+# Signs 6529 AI's macOS and Windows release files with 6529's signing
+# identities: the Developer ID certificate and Apple notarization of
+# build-mac.yml, and the Azure Key Vault certificate of sign-windows.yml. It is
+# sign-desktop.yml's pattern for 6529 AI (the 6529-ai repository, which builds
+# its packages with deploy/release/ there); only the signing happens here,
+# because those identities live only in this repository's secrets.
+#
+# Started by hand only (workflow_dispatch):
+#   version         6529 AI's version, for example 0.1.0 (names the results;
+#                   the files must carry it)
+#   bundle_url      an HTTPS link (a pre-signed URL) to a zip of the unsigned
+#                   files. The link is masked in the logs.
+#   bundle_sha256   the zip's SHA-256, checked before anything else
+#   recipient_cert  a PEM X.509 certificate with an RSA key. The signed files
+#                   are encrypted to it, because this repository is public, and
+#                   so are its logs and run artifacts
+#   notarize        false to codesign without notarizing (default true)
+#   kind            programs (default) or installer
+#   systems         both (default), windows or macos: which half of a
+#                   programs bundle to sign. The macOS and Windows packages
+#                   are built on different computers, at different times.
+#
+# Every bundle holds build-info.json, written by 6529-ai's
+# `deploy/release/release.py bundle`: {name "6529 AI", version, kind, commit,
+# and the files below with their SHA-256 and size}. A file the bundle holds
+# under windows/ or macos/ that build-info.json does not list is refused, so
+# nothing is signed unseen and nothing is left unsigned unseen.
+#
+# kind programs, Windows: what the installer carries. build-info.json's
+#   "windows.files" lists {path, sha256, size} for each of
+#     windows/bin/6529-ai.exe, windows/bin/6529-ai-cli.exe
+#                         the service and the command line (Rust)
+#     windows/bin/6529-ai-tray.exe
+#                         the tray icon (Rust, a program of the Windows
+#                         subsystem), which shows in the notification area
+#                         whether the service runs, and stops and starts it
+#                         through 6529-ai-cli.exe
+#     windows/bin/openvmm.exe
+#                         OpenVMM, Microsoft's virtual machine monitor (Rust,
+#                         MIT), which runs each of 6529 AI's sessions in its
+#                         own VM through the Windows Hypervisor Platform. Built
+#                         from the commit 6529-ai's pins/engines.tsv names,
+#                         with the C runtime linked in, so it loads only
+#                         Windows' own libraries
+#     windows/engines/cpu/<name>.exe|.dll, windows/engines/vulkan/<name>.exe|.dll
+#                         llama-server, whisper-server and sd-server, built
+#                         from the commits 6529-ai's pins/engines.tsv names,
+#                         for the CPU and for Vulkan (C++, static)
+#     windows/kubo/ipfs.exe
+#                         Kubo, IPFS's program, as IPFS publishes it (checked
+#                         against 6529-ai's pins/binaries.tsv). IPFS does not
+#                         sign it; 6529's signature says 6529 ships it
+#     windows/uninstaller/uninst-<inno version>-<hash>.e32
+#                         the uninstaller Inno Setup made for this installer
+#                         (32-bit). Inno Setup keeps the signed copy and puts
+#                         it into the installer it builds next
+#   each signed with AzureSignTool as sign-windows.yml signs. The installer is
+#   then built around them in 6529-ai (deploy/release/sign-remote.sh windows),
+#   and signed with kind installer.
+#   The sessions' guest (guest/vmlinux, the guest's Linux kernel;
+#   guest/rootfs.ext4, its root file system; guest/manifest.txt) is data,
+#   and is never sent here: 6529-ai's release.py bundle leaves it out, and
+#   this job refuses any file under windows/guest/.
+# kind programs, macOS: build-info.json's "macos.dmg" names
+#     macos/6529-ai-<version>-macos-arm64.dmg
+#                         the disk image as 6529-ai's package-macos.sh builds
+#                         it, unsigned: a volume named "6529 AI" that holds
+#                         6529 AI.app and a link to /Applications, nothing else
+#   The app is copied out of the disk image and checked: its identifier is
+#   io.6529.ai.app, its program is Contents/MacOS/6529-ai-app, which runs
+#   the script Contents/Resources/6529-ai-app.sh that sets the service up as
+#   the person's LaunchAgent, and it holds no link and no other bundle.
+#   Every other program in it is codesigned first, inside out, with the
+#   hardened runtime and a secure timestamp, each under its own identifier:
+#     Contents/Resources/6529-ai/bin/6529-ai             io.6529.ai.6529-ai
+#     Contents/Resources/6529-ai/bin/6529-ai-cli         io.6529.ai.6529-ai-cli
+#     Contents/Resources/6529-ai/engines/llama-server    io.6529.ai.llama-server
+#     Contents/Resources/6529-ai/engines/whisper-server  io.6529.ai.whisper-server
+#     Contents/Resources/6529-ai/engines/sd-server       io.6529.ai.sd-server
+#     Contents/Resources/6529-ai/kubo/ipfs               io.6529.ai.ipfs
+#     Contents/Resources/6529-ai/bin/6529-ai-vm          io.6529.ai.vm
+#   then the app itself, io.6529.ai.app, which signs its program with it and
+#   seals the script and every other file. The app is never signed with
+#   --deep, which would sign every program again without its entitlement.
+#   6529-ai-vm, the VM runner of 6529 AI's sessions on a Mac (Swift, on
+#   Apple's Virtualization framework), gets one entitlement,
+#   com.apple.security.virtualization, from the plist this workflow writes
+#   itself, never from the bundle; its ad-hoc signature as built must ask for
+#   exactly that entitlement, and nothing more. No other program, and not the
+#   app, gets an entitlement: the other 6529 AI programs are compiled ahead of
+#   time (Rust, and C++ with Metal shaders that Apple's own compiler service
+#   builds for the GPU), Kubo is Go, and nothing loads another team's
+#   library. Any other program or library in the app is refused, but for
+#   the MLX engine's:
+#     Contents/Resources/6529-ai/engines/mlx/...         io.6529.ai.mlx.<path>
+#   From 0.1.0-rc.10 the app carries MLX, which runs chat models on Apple
+#   silicon, as a folder: a Python runtime (bin/python3 and
+#   lib/libpython3.12.dylib) and the extension modules and libraries of the
+#   Python packages it runs, mlx's own among them, 36 Mach-O files in all.
+#   The macOS job lists the 36 by path. Each is signed as the programs
+#   above are: arm64 alone, the hardened runtime, a secure timestamp and no
+#   entitlement, under an identifier made from its path under engines/mlx/,
+#   each / as a dot and any character but a letter, a digit, a dot, - or _
+#   as -. Only bin/python3 may be a program; the others must be libraries
+#   or bundles. A Mach-O file under engines/mlx/ that the list doesn't name
+#   is refused, and so is an app with engines/mlx/ that lacks one it names,
+#   or two programs that would share an identifier. Signed by the same
+#   Developer ID, they pass the hardened runtime's library validation when
+#   Python loads them.
+#   The app may also carry the sessions' guest, as data, by path:
+#     Contents/Resources/6529-ai/guest/Image             the guest's Linux kernel
+#     Contents/Resources/6529-ai/guest/rootfs.ext4       the guest's root file system
+#     Contents/Resources/6529-ai/guest/manifest.txt      what the guest was built from
+#   Image and rootfs.ext4 come together or not at all. None of them may be a
+#   Mach-O program, and no other file may sit in guest/. They are left out of
+#   the search for programs by these paths alone, and never signed. Image
+#   starts with "MZ", the arm64 kernel's EFI stub: it is not a Mach-O program.
+#   The app is notarized and its ticket stapled. The disk
+#   image is then made again around the signed app with the same volume name
+#   and link, codesigned, notarized and stapled, and checked with spctl -t
+#   open (the disk image) and spctl -t exec (the app in it), both of which
+#   must say Notarized Developer ID, and codesign --verify --strict --deep.
+#   No Developer ID Installer identity is needed: nothing here is a .pkg.
+# kind installer (Windows only): build-info.json's "windows.installer" names
+#     windows/6529-ai-<version>-windows-x64-setup.exe
+#                         the Inno Setup installer, built around programs and
+#                         an uninstaller a kind programs run signed
+#   signed and checked. This workflow cannot look inside an Inno Setup
+#   installer without running it; 6529-ai's sign-remote.sh checks each
+#   program's signature before it builds the installer.
+#
+# Results, kept 14 days as this run's artifacts:
+#   6529-ai-<version>-<kind>-macos-signed    a .tar of the signed disk image,
+#                                            encrypted to recipient_cert (.tar.p7m)
+#   6529-ai-<version>-<kind>-windows-signed  the same for Windows
+#   6529-ai-<version>-<kind>-SHA256SUMS      the SHA-256 of every signed file
+# To decrypt:
+#   openssl smime -decrypt -binary -inform DER -in <file>.tar.p7m -inkey <key> -out <file>.tar
+#
+# It publishes nothing: no release, no tag, no upload, no update feed and no
+# notifications. Secrets reach only the steps that use them and are never
+# printed. The files it signs are never run here: a compromised build must
+# not run where the signing secrets are. 6529-ai's operator runs the signed
+# packages' install tests after this run.
+#
+# Trust: whoever starts it chooses what 6529's identities sign. That takes
+# write access to this repository, which already reaches these secrets
+# through the other workflows. bundle_sha256 protects the transfer, not the
+# provenance: the operator builds the bundle from a clean commit of 6529-ai
+# (release.py bundle refuses a build with changes not committed) and checks
+# the signed files after this run.
+
+name: Sign 6529 AI
+
+run-name: Sign 6529 AI ${{ inputs.version }} (${{ inputs.kind || 'programs' }}, ${{ inputs.systems || 'both' }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "6529 AI version, for example 0.1.0"
+        required: true
+        type: string
+      bundle_url:
+        description: "HTTPS link to the zip of unsigned files (masked in the logs)"
+        required: true
+        type: string
+      bundle_sha256:
+        description: "SHA-256 of the zip"
+        required: true
+        type: string
+      recipient_cert:
+        description: "PEM certificate (RSA) the signed files are encrypted to"
+        required: true
+        type: string
+      notarize:
+        description: "Notarize the macOS app and disk image, and staple them"
+        required: false
+        type: boolean
+        default: true
+      kind:
+        description: "programs: the Windows programs and uninstaller, and the macOS .dmg; installer: the Windows installer built around them"
+        required: false
+        type: choice
+        options:
+          - programs
+          - installer
+        default: programs
+      systems:
+        description: "Which half of a programs bundle to sign (kind installer is Windows only)"
+        required: false
+        type: choice
+        options:
+          - both
+          - windows
+          - macos
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-6529-ai
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}
+  KIND: ${{ inputs.kind || 'programs' }}
+  SYSTEMS: ${{ inputs.systems || 'both' }}
+
+jobs:
+  macos:
+    name: macOS (codesign the app inside out, notarize and staple it, make the disk image again, notarize and staple it)
+    # kind installer is Windows only.
+    if: inputs.kind != 'installer' && inputs.systems != 'windows'
+    runs-on: macos-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      sums: ${{ steps.encrypt.outputs.sums }}
+      notary: ${{ steps.verify.outputs.notary }}
+      package: ${{ steps.verify.outputs.package }}
+      programs: ${{ steps.verify.outputs.programs }}
+    steps:
+      - name: Fetch the bundle and check its SHA-256 (before anything else)
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::version is not like 1.2.3 or 1.2.3-rc.1"; exit 1; }
+          [[ "$KIND" = programs ]] || { echo "::error::kind is programs (installer has no macOS job)"; exit 1; }
+          [[ "$SYSTEMS" =~ ^(both|macos)$ ]] || { echo "::error::systems is both or macos for the macOS job"; exit 1; }
+          want=$(printf '%s' "$BUNDLE_SHA256" | tr 'A-F' 'a-f')
+          [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::bundle_sha256 is not 64 hex digits"; exit 1; }
+          url=$(jq -r '.inputs.bundle_url' "$GITHUB_EVENT_PATH")
+          echo "::add-mask::$(printf '%s' "$url" | sed 's/%/%25/g')"
+          [[ "$url" == https://* ]] || { echo "::error::bundle_url is not an https:// link"; exit 1; }
+          curl --proto '=https' --tlsv1.2 -fsS --retry 3 --retry-all-errors -o "$RUNNER_TEMP/bundle.zip" "$url"
+          got=$(shasum -a 256 "$RUNNER_TEMP/bundle.zip" | cut -d' ' -f1)
+          if [ "$got" != "$want" ]; then
+            echo "::error::the bundle's SHA-256 is $got, expected $want"
+            exit 1
+          fi
+          echo "bundle: $(stat -f %z "$RUNNER_TEMP/bundle.zip") bytes, SHA-256 $got, as expected"
+
+      - name: Check recipient_cert
+        env:
+          RECIPIENT_CERT: ${{ inputs.recipient_cert }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          printf '%s\n' "$RECIPIENT_CERT" > recipient.pem
+          openssl version
+          openssl x509 -in recipient.pem -noout -subject -enddate
+          text=$(openssl x509 -in recipient.pem -noout -text)
+          grep -q rsaEncryption <<< "$text" || { echo "::error::recipient_cert does not hold an RSA key"; exit 1; }
+          openssl x509 -in recipient.pem -noout -checkend 3600 > /dev/null || { echo "::error::recipient_cert expires within the hour"; exit 1; }
+
+      - name: Take the disk image out of the bundle, and the app out of the disk image
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          unzip -Z1 bundle.zip > entries.txt
+          grep -qxF build-info.json entries.txt || { echo "::error::the bundle has no build-info.json"; exit 1; }
+          unzip -p bundle.zip build-info.json > facts.json
+          name="6529-ai-$VERSION-macos-arm64.dmg"
+          jq -e --arg v "$VERSION" --arg n "$name" '.name == "6529 AI" and .version == $v and .kind == "programs"
+                 and (.commit | type == "string" and test("^[0-9a-f]{40}$"))
+                 and .macos.dmg.name == $n and (.macos.dmg.sha256 | type == "string") and (.macos.dmg.size | type == "number")' \
+            facts.json > /dev/null \
+            || { echo "::error::build-info.json is not 6529 AI $VERSION's programs: name, version, kind, commit, macos.dmg {name $name, sha256, size}"; exit 1; }
+          echo "6529 AI $VERSION, commit $(jq -r .commit facts.json)"
+          others=$(grep '^macos/' entries.txt | grep -v '/$' | grep -vxF "macos/$name" || true)
+          [ -z "$others" ] || { echo "::error::the bundle holds macOS files build-info.json does not list: $others"; exit 1; }
+          grep -qxF "macos/$name" entries.txt || { echo "::error::the bundle has no macos/$name"; exit 1; }
+          mkdir -p in out/macos
+          unzip -p bundle.zip "macos/$name" > "in/$name"
+          sha=$(shasum -a 256 "in/$name" | cut -d' ' -f1)
+          size=$(stat -f %z "in/$name")
+          if [ "$sha" != "$(jq -r .macos.dmg.sha256 facts.json)" ] || [ "$size" != "$(jq -r .macos.dmg.size facts.json)" ]; then
+            echo "::error::macos/$name does not match build-info.json"; exit 1
+          fi
+          echo "DMG_NAME=$name" >> "$GITHUB_ENV"
+          echo "to sign: the app in macos/$name ($size bytes, SHA-256 $sha), and the disk image"
+          grep -vxF -e "macos/$name" -e build-info.json entries.txt | grep -v '^windows/' | grep -v '/$' | sed 's/^/ignored here: /' || true
+          hdiutil imageinfo "in/$name" > /dev/null || { echo "::error::$name is not a disk image"; exit 1; }
+          m="$RUNNER_TEMP/mnt-in"
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$m" "in/$name" > /dev/null
+          diskutil info -plist "$m" > volume.plist
+          vol=$(plutil -extract VolumeName raw -o - volume.plist)
+          stage="$RUNNER_TEMP/stage"
+          ditto "$m" "$stage"
+          hdiutil detach "$m" > /dev/null || hdiutil detach -force "$m" > /dev/null
+          rm -rf "$stage/.fseventsd" "$stage/.Trashes" "$stage/.Spotlight-V100"
+          [ "$vol" = "6529 AI" ] || { echo "::error::the disk image's volume is named \"$vol\", not \"6529 AI\""; exit 1; }
+          # The app and a link to /Applications to drag it onto, nothing else.
+          top=$(cd "$stage" && find . -mindepth 1 -maxdepth 1 | sed 's|^\./||' | LC_ALL=C sort | paste -sd'|' -)
+          [ "$top" = "6529 AI.app|Applications" ] || { echo "::error::the disk image holds [$top], not 6529 AI.app and Applications"; exit 1; }
+          if [ ! -L "$stage/Applications" ] || [ "$(readlink "$stage/Applications")" != /Applications ]; then
+            echo "::error::Applications on the disk image is not a link to /Applications"; exit 1
+          fi
+          app="$stage/6529 AI.app"
+          if [ -L "$app" ] || [ ! -d "$app" ]; then echo "::error::6529 AI.app is not a folder"; exit 1; fi
+          # A link inside the app could point anywhere; the app holds none.
+          links=$(find "$app" -type l)
+          [ -z "$links" ] || { echo "::error::the app holds links: $links"; exit 1; }
+          bid=$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist") || { echo "::error::the app's Info.plist has no CFBundleIdentifier"; exit 1; }
+          [ "$bid" = io.6529.ai.app ] || { echo "::error::the app's identifier is $bid, not io.6529.ai.app"; exit 1; }
+          exe=$(plutil -extract CFBundleExecutable raw -o - "$app/Contents/Info.plist") || { echo "::error::the app's Info.plist names no CFBundleExecutable"; exit 1; }
+          # The app's program is 6529-ai-app (6529-ai's crates/ai-mac-app),
+          # which runs the app's script with /bin/bash; it is signed with the
+          # app. An app whose program is a script makes macOS ask for Rosetta.
+          [ "$exe" = 6529-ai-app ] || { echo "::error::the app's program is \"$exe\", not 6529-ai-app"; exit 1; }
+          [[ "$(file -b "$app/Contents/MacOS/$exe")" == Mach-O* ]] || { echo "::error::Contents/MacOS/$exe is not a program"; exit 1; }
+          [ -f "$app/Contents/Resources/6529-ai-app.sh" ] || { echo "::error::the app has no Contents/Resources/6529-ai-app.sh, the script its program runs"; exit 1; }
+          # One bundle on the disk image: the app.
+          bundles=$(cd "$stage" && find . \( -name '*.app' -o -name '*.framework' -o -name '*.bundle' -o -name '*.plugin' \
+            -o -name '*.kext' -o -name '*.xpc' -o -name '*.appex' \) | sed 's|^\./||' | LC_ALL=C sort)
+          [ "$bundles" = "6529 AI.app" ] || { echo "::error::the disk image holds these bundles, not the app alone: $bundles"; exit 1; }
+          {
+            echo "STAGE=$stage"
+            echo "APP=$app"
+            echo "APP_EXE=Contents/MacOS/$exe"
+            echo "VOLUME=$vol"
+          } >> "$GITHUB_ENV"
+          echo "the app: $(du -sm "$app" | cut -f1) MB, $(find "$app" -type f | wc -l | tr -d ' ') files, program Contents/MacOS/$exe"
+
+      - name: Import the Developer ID certificate into a throwaway keychain (as build-mac.yml)
+        env:
+          CERTIFICATE_P12: ${{ secrets.CERTIFICATE_P12 }}
+          CERT_PASSWORD: ${{ secrets.CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/sign-6529-ai.keychain-db"
+          p12="$RUNNER_TEMP/signing_certificate.p12"
+          trap 'rm -f "$p12"' EXIT
+          kpass=$(openssl rand -hex 24)
+          echo "::add-mask::$kpass"
+          printf '%s' "$CERTIFICATE_P12" | base64 --decode > "$p12"
+          security create-keychain -p "$kpass" "$keychain"
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security default-keychain -s "$keychain"
+          security unlock-keychain -p "$kpass" "$keychain"
+          security import "$p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kpass" "$keychain" > /dev/null
+          # shellcheck disable=SC2046 # the search list, one keychain per word
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          ids=$(security find-identity -v -p codesigning "$keychain")
+          echo "$ids"
+          id=$(awk '/"Developer ID Application: / { print $2; exit }' <<< "$ids")
+          [ -n "$id" ] || { echo "::error::the certificate holds no Developer ID Application identity"; exit 1; }
+          n=$(awk '/"Developer ID Application: / { print $2 }' <<< "$ids" | sort -u | grep -c .)
+          [ "$n" = 1 ] || { echo "::error::the certificate holds $n Developer ID Application identities, not one"; exit 1; }
+          team=$(grep -F "$id" <<< "$ids" | sed -nE 's/.*"Developer ID Application: .* \(([A-Z0-9]{10})\)".*/\1/p' | head -n 1)
+          [ -n "$team" ] || { echo "::error::no team identifier in the signing identity"; exit 1; }
+          echo "SIGN_IDENTITY=$id" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$team" >> "$GITHUB_ENV"
+
+      - name: Codesign every program in the app, 6529-ai-vm with its one entitlement, then the app (hardened runtime, secure timestamp, io.6529.ai.<name>, never --deep)
+        run: |
+          set -euo pipefail
+          retry() { local n; for n in 1 2 3; do "$@" && return 0; echo "attempt $n failed: $1"; [ "$n" = 3 ] || sleep $((n * 15)); done; return 1; }
+          xattr -cr "$APP"
+          # The disk image as built carries the linkers' ad-hoc signatures at
+          # most; every signature is made here.
+          rm -rf "$APP/Contents/_CodeSignature" "$APP/Contents/CodeResources"
+          tree=Contents/Resources/6529-ai
+          known=("$tree/bin/6529-ai" "$tree/bin/6529-ai-cli" "$tree/engines/llama-server" "$tree/engines/whisper-server"
+            "$tree/engines/sd-server" "$tree/kubo/ipfs" "$tree/bin/6529-ai-vm")
+          is_known() { local k; for k in "${known[@]}"; do [ "$k" = "$1" ] && return 0; done; return 1; }
+          # The MLX engine's Mach-O files, by path under engines/mlx/: Python's
+          # runtime and the libraries of the wheels 6529-ai's pins/mlx.tsv
+          # pins, as its build installs them. Each gets an identifier made
+          # from its path. A Mach-O file under engines/mlx/ that this list
+          # doesn't name is refused, and so is a listed one that is missing:
+          # a change to the wheels changes this list, here.
+          mlx="$tree/engines/mlx"
+          sp=lib/python3.12/site-packages
+          mlx_files=(bin/python3 lib/libpython3.12.dylib
+            lib/python3.12/lib-dynload/_crypt.cpython-312-darwin.so lib/python3.12/lib-dynload/_dbm.cpython-312-darwin.so
+            $sp/google/_upb/_message.abi3.so $sp/hf_xet/hf_xet.abi3.so $sp/kernels/_rust.abi3.so
+            $sp/markupsafe/_speedups.cpython-312-darwin.so
+            $sp/mlx/core.cpython-312-darwin.so $sp/mlx/lib/libjaccl.dylib $sp/mlx/lib/libmlx.dylib
+            $sp/numpy/_core/_multiarray_tests.cpython-312-darwin.so $sp/numpy/_core/_multiarray_umath.cpython-312-darwin.so
+            $sp/numpy/_core/_operand_flag_tests.cpython-312-darwin.so $sp/numpy/_core/_rational_tests.cpython-312-darwin.so
+            $sp/numpy/_core/_simd.cpython-312-darwin.so $sp/numpy/_core/_struct_ufunc_tests.cpython-312-darwin.so
+            $sp/numpy/_core/_umath_tests.cpython-312-darwin.so $sp/numpy/fft/_pocketfft_umath.cpython-312-darwin.so
+            $sp/numpy/linalg/_umath_linalg.cpython-312-darwin.so $sp/numpy/linalg/lapack_lite.cpython-312-darwin.so
+            $sp/numpy/random/_bounded_integers.cpython-312-darwin.so $sp/numpy/random/_common.cpython-312-darwin.so
+            $sp/numpy/random/_generator.cpython-312-darwin.so $sp/numpy/random/_mt19937.cpython-312-darwin.so
+            $sp/numpy/random/_pcg64.cpython-312-darwin.so $sp/numpy/random/_philox.cpython-312-darwin.so
+            $sp/numpy/random/_sfc64.cpython-312-darwin.so $sp/numpy/random/bit_generator.cpython-312-darwin.so
+            $sp/numpy/random/mtrand.cpython-312-darwin.so $sp/pydantic_core/_pydantic_core.cpython-312-darwin.so
+            $sp/regex/_regex.cpython-312-darwin.so $sp/safetensors/_safetensors_rust.abi3.so
+            $sp/sentencepiece/_sentencepiece.cpython-312-darwin.so $sp/tokenizers/tokenizers.abi3.so
+            $sp/yaml/_yaml.cpython-312-darwin.so)
+          [ "${#mlx_files[@]}" = 36 ] || { echo "::error::the list of MLX files has ${#mlx_files[@]} entries, not 36"; exit 1; }
+          is_mlx() { local k; for k in "${mlx_files[@]}"; do [ "$mlx/$k" = "$1" ] && return 0; done; return 1; }
+          mlx_id() { printf 'io.6529.ai.mlx.%s' "$(printf '%s' "${1#"$mlx"/}" | tr '/' '.' | LC_ALL=C sed 's/[^A-Za-z0-9._-]/-/g')"; }
+          # Only bin/python3 is a program; every other MLX file is a library
+          # or a bundle Python loads.
+          mlx_kind_ok() { # REL DESC
+            if [ "$1" = "$mlx/bin/python3" ]; then [[ "$2" == "Mach-O 64-bit executable arm64"* ]]
+            else [[ "$2" == "Mach-O 64-bit dynamically linked shared library arm64"* || "$2" == "Mach-O 64-bit bundle arm64"* ]]; fi
+          }
+          # The sessions' guest, data by path: never a program, never signed.
+          data=("$tree/guest/Image" "$tree/guest/rootfs.ext4" "$tree/guest/manifest.txt")
+          is_data() { local k; for k in "${data[@]}"; do [ "$k" = "$1" ] && return 0; done; return 1; }
+          # The VM runner's one entitlement, written here: the bundle never
+          # chooses an entitlement.
+          vm="$tree/bin/6529-ai-vm"
+          vm_ents="$RUNNER_TEMP/6529-ai-vm.entitlements"
+          cat > "$vm_ents" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.security.virtualization</key>
+            <true/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "$vm_ents"
+          want_ents='{"com.apple.security.virtualization":true}'
+          [ "$(plutil -convert json -o - "$vm_ents")" = "$want_ents" ] || { echo "::error::the runner's entitlements plist is not $want_ents"; exit 1; }
+          # guest/ holds the guest's files alone, none a program, and Image
+          # and rootfs.ext4 together or neither.
+          if [ -e "$APP/$tree/guest" ]; then
+            while IFS= read -r -d '' f; do
+              rel=${f#"$APP"/}
+              is_data "$rel" || { echo "::error::$rel is not one of the guest's files (${data[*]})"; exit 1; }
+            done < <(find "$APP/$tree/guest" -mindepth 1 -print0)
+            n_guest=0
+            for g in "$tree/guest/Image" "$tree/guest/rootfs.ext4"; do [ -f "$APP/$g" ] && n_guest=$((n_guest + 1)); done
+            [ "$n_guest" = 2 ] || { echo "::error::guest/ holds $n_guest of Image and rootfs.ext4, not both"; exit 1; }
+          fi
+          : > "$RUNNER_TEMP/programs.txt"
+          while IFS= read -r -d '' f; do
+            rel=${f#"$APP"/}
+            desc=$(file -b "$f")
+            # The guest's files by their path, before the search for
+            # programs, and refused if one is a program after all.
+            if is_data "$rel"; then
+              case "$desc" in Mach-O*) echo "::error::$rel is a program ($desc), where only the guest's data may be"; exit 1 ;; esac
+              echo "data, not signed: $rel ($desc)"
+              continue
+            fi
+            case "$desc" in Mach-O*) ;; *) continue ;; esac
+            [ "$(lipo -archs "$f")" = arm64 ] || { echo "::error::$rel is not an arm64 program ($(lipo -archs "$f"))"; exit 1; }
+            # The app's program is signed with the app, below.
+            [ "$rel" = "$APP_EXE" ] && continue
+            # programs.txt holds one line per program, its fields separated by tabs.
+            case "$rel" in *$'\t'* | *$'\n'*) echo "::error::a program's path holds a tab or a line break"; exit 1 ;; esac
+            if [ "$rel" = "$vm" ]; then
+              printf '%s\tio.6529.ai.vm\tvirtualization\n' "$rel" >> "$RUNNER_TEMP/programs.txt"
+            elif is_known "$rel"; then
+              printf '%s\tio.6529.ai.%s\t-\n' "$rel" "$(basename "$rel")" >> "$RUNNER_TEMP/programs.txt"
+            elif is_mlx "$rel"; then
+              mlx_kind_ok "$rel" "$desc" || { echo "::error::$rel is $desc, not the kind of file this workflow signs there"; exit 1; }
+              printf '%s\t%s\t-\n' "$rel" "$(mlx_id "$rel")" >> "$RUNNER_TEMP/programs.txt"
+            else
+              echo "::error::$rel is a program this workflow does not know ($desc); refusing to sign it"; exit 1
+            fi
+          done < <(find "$APP" -type f -print0)
+          listed=$(cut -f1 "$RUNNER_TEMP/programs.txt")
+          if [ -e "$APP/$mlx" ]; then
+            for k in "${mlx_files[@]}"; do
+              grep -qxF "$mlx/$k" <<< "$listed" || { echo "::error::the app has $mlx but no $mlx/$k"; exit 1; }
+            done
+            echo "the MLX engine: $(grep -c "^$mlx/" <<< "$listed") programs and libraries under $mlx"
+          fi
+          # Two files under one identifier would each satisfy a requirement
+          # that names it.
+          dups=$(cut -f2 "$RUNNER_TEMP/programs.txt" | LC_ALL=C sort | uniq -d)
+          [ -z "$dups" ] || { echo "::error::two programs would share an identifier: $dups"; exit 1; }
+          for p in "${known[@]}"; do
+            grep -qxF "$p" <<< "$listed" || { echo "::error::the app has no $p"; exit 1; }
+          done
+          # The runner as built asks for this one entitlement, in its ad-hoc
+          # signature; a build that asks for another or for more is refused.
+          codesign --display --entitlements - --xml "$APP/$vm" > "$RUNNER_TEMP/6529-ai-vm.asked.plist" 2> /dev/null \
+            || { echo "::error::$vm: its ad-hoc entitlements could not be read"; exit 1; }
+          asked=$(plutil -convert json -o - "$RUNNER_TEMP/6529-ai-vm.asked.plist") || { echo "::error::$vm: its ad-hoc signature asks for no entitlements"; exit 1; }
+          [ "$asked" = "$want_ents" ] || { echo "::error::$vm asks for $asked, not $want_ents"; exit 1; }
+          echo "== the programs, inside out; 6529-ai-vm before the app"
+          while IFS=$'\t' read -r rel id ents; do
+            echo "-- $rel ($id)"
+            if [ "$ents" = virtualization ]; then
+              echo "   entitlements: com.apple.security.virtualization"
+              retry codesign --force --options runtime --timestamp --keychain "$KEYCHAIN" --identifier "$id" \
+                --entitlements "$vm_ents" --sign "$SIGN_IDENTITY" "$APP/$rel"
+            else
+              retry codesign --force --options runtime --timestamp --keychain "$KEYCHAIN" --identifier "$id" \
+                --sign "$SIGN_IDENTITY" "$APP/$rel"
+            fi
+          done < "$RUNNER_TEMP/programs.txt"
+          echo "== 6529 AI.app (io.6529.ai.app), with its program $APP_EXE; the script and every other file sealed"
+          # Never --deep: it would sign each program again, without the
+          # runner's entitlement.
+          retry codesign --force --options runtime --timestamp --keychain "$KEYCHAIN" --sign "$SIGN_IDENTITY" "$APP"
+
+      - name: Check every signature (codesign --verify --strict --deep, team, runtime, timestamp, identifier; the virtualization entitlement on 6529-ai-vm alone)
+        run: |
+          set -euo pipefail
+          # codesign's output is read whole before grep looks at it: with
+          # pipefail, grep -q quitting early could fail the pipe with SIGPIPE.
+          check() { # FILE NAME IDENTIFIER ENTITLEMENTS (- for none, virtualization for the runner's one)
+            local f=$1 rel=$2 want=$3 want_ents=$4 info ents json
+            codesign --verify --strict "$f" || { echo "::error::$rel: not validly signed"; exit 1; }
+            info=$(codesign --display --verbose=2 "$f" 2>&1)
+            grep -qx "TeamIdentifier=$TEAM_ID" <<< "$info" || { echo "::error::$rel: not signed with this Developer ID"; exit 1; }
+            grep -qx "Identifier=$want" <<< "$info" || { echo "::error::$rel: the identifier is not $want"; exit 1; }
+            grep -Eq 'flags=0x[0-9a-f]+\([^)]*runtime' <<< "$info" || { echo "::error::$rel: no hardened runtime"; exit 1; }
+            grep -q '^Timestamp=' <<< "$info" || { echo "::error::$rel: no secure timestamp"; exit 1; }
+            ents=$(codesign --display --entitlements - --xml "$f" 2> /dev/null) || { echo "::error::$rel: its entitlements could not be read"; exit 1; }
+            if [ "$want_ents" = virtualization ]; then
+              printf '%s\n' "$ents" > "$RUNNER_TEMP/entitlements-shown.plist"
+              json=$(plutil -convert json -o - "$RUNNER_TEMP/entitlements-shown.plist") || { echo "::error::$rel: signed with no entitlements"; exit 1; }
+              [ "$json" = '{"com.apple.security.virtualization":true}' ] \
+                || { echo "::error::$rel: entitlements $json, not com.apple.security.virtualization alone"; exit 1; }
+              echo "$rel: $want, runtime, timestamped, entitlements com.apple.security.virtualization alone"
+            else
+              if grep -q '<key>' <<< "$ents"; then
+                echo "::error::$rel: signed with entitlements"; exit 1
+              fi
+              echo "$rel: $want, runtime, timestamped, no entitlements"
+            fi
+          }
+          while IFS=$'\t' read -r rel id ents; do check "$APP/$rel" "$rel" "$id" "$ents"; done < "$RUNNER_TEMP/programs.txt"
+          # The runner, and nothing else, carries an entitlement.
+          [ "$(awk -F'\t' '$3 != "-"' "$RUNNER_TEMP/programs.txt" | cut -f1)" = Contents/Resources/6529-ai/bin/6529-ai-vm ] \
+            || { echo "::error::a program other than 6529-ai-vm, or none, was signed with an entitlement"; exit 1; }
+          check "$APP" "6529 AI.app" io.6529.ai.app -
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          # Every Mach-O in the app was signed here.
+          while IFS= read -r -d '' f; do
+            [[ "$(file -b "$f")" == Mach-O* ]] || continue
+            info=$(codesign --display --verbose=2 "$f" 2>&1) || true
+            grep -qx "TeamIdentifier=$TEAM_ID" <<< "$info" || { echo "::error::${f#"$APP"/}: not signed with this Developer ID"; exit 1; }
+          done < <(find "$APP" -type f -print0)
+
+      - name: Notary helper (fails clearly while Apple refuses the team)
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/notary.sh" <<'NOTARY'
+          # notarize FILE: submit, wait, print Apple's log, fail with the reason.
+          notarize() {
+            local f=$1 name rc=0 id status
+            name=$(basename "$f")
+            echo "== notarizing $name"
+            xcrun notarytool submit "$f" --apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" --wait --timeout 1h --output-format json \
+              > "$RUNNER_TEMP/notary.json" 2> "$RUNNER_TEMP/notary.err" || rc=$?
+            cat "$RUNNER_TEMP/notary.err" >&2 || true
+            cat "$RUNNER_TEMP/notary.json" || true
+            echo
+            if grep -qi 'required agreement is missing or has expired' "$RUNNER_TEMP/notary.err" "$RUNNER_TEMP/notary.json" 2> /dev/null; then
+              echo "::error::Apple refused notarization of $name: the developer team's agreement is missing or has expired (HTTP 403). Every app of the team is refused until the team's Account Holder accepts the current agreement at developer.apple.com (Account, Agreements) or renews the membership. Nothing is wrong with the files. Run again once Apple accepts submissions; notarize=false gives codesigned files for tests only."
+              exit 1
+            fi
+            id=$(jq -r '.id // empty' "$RUNNER_TEMP/notary.json" 2> /dev/null || true)
+            status=$(jq -r '.status // empty' "$RUNNER_TEMP/notary.json" 2> /dev/null || true)
+            if [ -n "$id" ]; then
+              if xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" \
+                --team-id "$APPLE_TEAM_ID" "$RUNNER_TEMP/notary-log-$name.json" > /dev/null; then
+                jq '{status, statusSummary, statusCode, issues}' "$RUNNER_TEMP/notary-log-$name.json"
+              fi
+            fi
+            if [ "$rc" != 0 ] || [ "$status" != Accepted ]; then
+              echo "::error::notarization of $name: ${status:-no result} (notarytool exit $rc). The messages above say why."
+              exit 1
+            fi
+            echo "$name: Accepted by the notary service (submission $id)"
+            echo "$name: notarized (submission $id)" >> "$RUNNER_TEMP/notary-summary.txt"
+          }
+          NOTARY
+          : > "$RUNNER_TEMP/notary-summary.txt"
+
+      - name: Notarize the app and staple it
+        if: inputs.notarize
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          retry() { local n; for n in 1 2 3; do "$@" && return 0; echo "attempt $n failed: $1"; [ "$n" = 3 ] || sleep $((n * 15)); done; return 1; }
+          # shellcheck source=/dev/null
+          . "$RUNNER_TEMP/notary.sh"
+          # The app carries every program, so this one submission records
+          # each program's signature with Apple too.
+          zip="$RUNNER_TEMP/6529-ai-$VERSION-app.zip"
+          ditto -c -k --keepParent "$APP" "$zip"
+          notarize "$zip"
+          rm -f "$zip"
+          retry xcrun stapler staple "$APP"
+          xcrun stapler validate "$APP"
+          echo "6529 AI.app: ticket stapled" >> "$RUNNER_TEMP/notary-summary.txt"
+
+      - name: Make the disk image again around the signed app (same volume name and link), and codesign it
+        run: |
+          set -euo pipefail
+          retry() { local n; for n in 1 2 3; do "$@" && return 0; echo "attempt $n failed: $1"; [ "$n" = 3 ] || sleep $((n * 15)); done; return 1; }
+          dmg="$RUNNER_TEMP/out/macos/$DMG_NAME"
+          # STAGE holds the signed app and the link to /Applications, as checked.
+          retry hdiutil create -volname "$VOLUME" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$dmg"
+          retry codesign --force --timestamp --keychain "$KEYCHAIN" --sign "$SIGN_IDENTITY" "$dmg"
+          codesign --verify --strict --verbose=2 "$dmg"
+          echo "the disk image: $(stat -f %z "$dmg") bytes"
+
+      - name: Notarize the disk image and staple it
+        if: inputs.notarize
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          retry() { local n; for n in 1 2 3; do "$@" && return 0; echo "attempt $n failed: $1"; [ "$n" = 3 ] || sleep $((n * 15)); done; return 1; }
+          # shellcheck source=/dev/null
+          . "$RUNNER_TEMP/notary.sh"
+          dmg="$RUNNER_TEMP/out/macos/$DMG_NAME"
+          notarize "$dmg"
+          retry xcrun stapler staple "$dmg"
+          echo "$DMG_NAME: ticket stapled" >> "$RUNNER_TEMP/notary-summary.txt"
+
+      - name: Verify (spctl -t open on the disk image, spctl -t exec on the app in it, codesign --verify --strict --deep, stapler)
+        id: verify
+        env:
+          NOTARIZE: ${{ inputs.notarize }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          dmg="out/macos/$DMG_NAME"
+          echo "== $DMG_NAME"
+          codesign --verify --strict --verbose=2 "$dmg"
+          info=$(codesign --display --verbose=2 "$dmg" 2>&1)
+          grep -qx "TeamIdentifier=$TEAM_ID" <<< "$info" || { echo "::error::$DMG_NAME is not signed with this Developer ID"; exit 1; }
+          grep -q '^Timestamp=' <<< "$info" || { echo "::error::$DMG_NAME has no secure timestamp"; exit 1; }
+          if [ "$NOTARIZE" = true ]; then
+            out=$(spctl -a -vv -t open --context context:primary-signature "$dmg" 2>&1) || { echo "$out"; echo "::error::spctl rejected $DMG_NAME"; exit 1; }
+            echo "$out"
+            grep -q 'source=Notarized Developer ID' <<< "$out" || { echo "::error::$DMG_NAME is not accepted as notarized"; exit 1; }
+            xcrun stapler validate "$dmg"
+          else
+            echo "::warning::$DMG_NAME is codesigned but not notarized (notarize=false): for tests only, never for a release"
+          fi
+          m="$RUNNER_TEMP/mnt-out"
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$m" "$dmg" > /dev/null
+          trap 'hdiutil detach "$m" > /dev/null 2>&1 || hdiutil detach -force "$m" > /dev/null 2>&1 || true' EXIT
+          ls -la "$m"
+          [ "$(readlink "$m/Applications")" = /Applications ] || { echo "::error::the disk image has no link to /Applications"; exit 1; }
+          app="$m/6529 AI.app"
+          # The app on the disk image is the signed app, file for file.
+          listing() { # DIR: each entry's type, and a file's mode and SHA-256 or a link's target
+            (cd "$1" && find . ! -name . -print0 | LC_ALL=C sort -z | while IFS= read -r -d '' p; do
+              if [ -L "$p" ]; then printf 'link %s -> %s\n' "$p" "$(readlink "$p")"
+              elif [ -d "$p" ]; then printf 'dir %s\n' "$p"
+              else printf 'file %s %s %s\n' "$p" "$(stat -f %Lp "$p")" "$(shasum -a 256 < "$p" | cut -d' ' -f1)"; fi
+            done)
+          }
+          diff <(listing "$APP") <(listing "$app") || { echo "::error::the app on the disk image differs from the app signed here"; exit 1; }
+          echo "== 6529 AI.app on the disk image"
+          codesign --verify --strict --deep --verbose=2 "$app"
+          while IFS=$'\t' read -r rel id ents; do
+            codesign --verify --strict "$app/$rel" || { echo "::error::$rel: not validly signed on the disk image"; exit 1; }
+            info=$(codesign --display --verbose=2 "$app/$rel" 2>&1)
+            grep -qx "Identifier=$id" <<< "$info" || { echo "::error::$rel: not $id on the disk image"; exit 1; }
+            shown=$(codesign --display --entitlements - --xml "$app/$rel" 2> /dev/null) || { echo "::error::$rel: its entitlements could not be read on the disk image"; exit 1; }
+            if [ "$ents" = virtualization ]; then
+              printf '%s\n' "$shown" > entitlements-shown.plist
+              [ "$(plutil -convert json -o - entitlements-shown.plist 2> /dev/null)" = '{"com.apple.security.virtualization":true}' ] \
+                || { echo "::error::$rel: lost com.apple.security.virtualization on the disk image"; exit 1; }
+              echo "$rel: signed, $id, entitlement com.apple.security.virtualization"
+            else
+              if grep -q '<key>' <<< "$shown"; then echo "::error::$rel: carries entitlements on the disk image"; exit 1; fi
+              echo "$rel: signed, $id"
+            fi
+          done < programs.txt
+          n=$(wc -l < programs.txt | tr -d ' ')
+          if [ "$NOTARIZE" = true ]; then
+            xcrun stapler validate "$app"
+            ok=""
+            for n2 in 1 2 3 4 5; do
+              if out=$(spctl -a -vv -t exec "$app" 2>&1) && grep -q 'source=Notarized Developer ID' <<< "$out"; then ok=1; break; fi
+              echo "attempt $n2: $out"
+              sleep 20
+            done
+            echo "$out"
+            [ -n "$ok" ] || { echo "::error::Gatekeeper does not accept 6529 AI.app as notarized"; exit 1; }
+            while IFS=$'\t' read -r rel _; do
+              # Informational: Apple's online record of each program.
+              codesign --verify --verbose=2 -R='notarized' --check-notarization "$app/$rel" 2>&1 || echo "(no online notarization record found for $rel)"
+            done < programs.txt
+            programs="programs: the $n programs and 6529 AI.app codesigned (hardened runtime, timestamp; 6529-ai-vm with com.apple.security.virtualization alone, no other entitlements) and notarized; the app's ticket stapled; spctl -t exec: Notarized Developer ID"
+            state="package: $DMG_NAME codesigned, notarized, ticket stapled; spctl -t open: Notarized Developer ID"
+          else
+            programs="programs: the $n programs and 6529 AI.app codesigned (hardened runtime, timestamp; 6529-ai-vm with com.apple.security.virtualization alone, no other entitlements), NOT notarized (notarize=false): for tests only"
+            state="package: $DMG_NAME codesigned, NOT notarized (notarize=false): for tests only"
+          fi
+          echo "$programs"
+          echo "$state"
+          # No identity's name in the outputs: it holds the team ID, a
+          # secret, and GitHub drops a job output that holds a secret.
+          {
+            echo "package=$state"
+            echo "programs=$programs"
+            echo "notary<<NOTARY_EOF"; cat notary-summary.txt; echo "NOTARY_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: SHA-256 of the signed files, and encrypt them to recipient_cert
+        id: encrypt
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/out"
+          find . -type f | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done > ../macos.sums
+          cat ../macos.sums
+          { echo "sums<<SUMS_EOF"; cat ../macos.sums; echo "SUMS_EOF"; } >> "$GITHUB_OUTPUT"
+          tarball="../6529-ai-$VERSION-$KIND-macos-signed.tar"
+          COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -cf "$tarball" ./*
+          mkdir -p ../upload
+          openssl smime -encrypt -binary -aes256 -outform DER -in "$tarball" \
+            -out "../upload/6529-ai-$VERSION-$KIND-macos-signed.tar.p7m" ../recipient.pem
+          rm -f "$tarball"
+          ls -l ../upload
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: 6529-ai-${{ inputs.version }}-${{ inputs.kind || 'programs' }}-macos-signed
+          path: ${{ runner.temp }}/upload/6529-ai-${{ inputs.version }}-${{ inputs.kind || 'programs' }}-macos-signed.tar.p7m
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Delete the keychain
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN:-}" ]; then security delete-keychain "$KEYCHAIN" || true; fi
+          security default-keychain -s login.keychain || true
+          rm -f "$RUNNER_TEMP/signing_certificate.p12"
+
+  windows:
+    name: Windows (AzureSignTool)
+    if: inputs.kind == 'installer' || inputs.systems != 'macos'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      sums: ${{ steps.encrypt.outputs.sums }}
+      authenticode: ${{ steps.verify.outputs.authenticode }}
+    steps:
+      - name: Fetch the bundle and check its SHA-256 (before anything else)
+        run: |
+          if ($env:VERSION -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$') { throw 'version is not like 1.2.3 or 1.2.3-rc.1' }
+          if ($env:KIND -cnotmatch '^(programs|installer)$') { throw 'kind is programs or installer' }
+          if ($env:SYSTEMS -cnotmatch '^(both|windows)$') { throw 'systems is both or windows for the Windows job (kind installer is Windows only)' }
+          $want = $env:BUNDLE_SHA256.ToLowerInvariant()
+          if ($want -cnotmatch '^[0-9a-f]{64}$') { throw 'bundle_sha256 is not 64 hex digits' }
+          $url = (Get-Content -Raw -LiteralPath $env:GITHUB_EVENT_PATH | ConvertFrom-Json).inputs.bundle_url
+          Write-Output "::add-mask::$($url.Replace('%', '%25'))"
+          if (-not $url.StartsWith('https://')) { throw 'bundle_url is not an https:// link' }
+          $zip = Join-Path $env:RUNNER_TEMP 'bundle.zip'
+          & curl.exe --proto '=https' --tlsv1.2 -fsS --retry 3 --retry-all-errors -o $zip $url
+          if ($LASTEXITCODE -ne 0) { throw "the download failed (curl exit $LASTEXITCODE)" }
+          $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+          if ($got -ne $want) { throw "the bundle's SHA-256 is $got, expected $want" }
+          Write-Output "bundle: $((Get-Item -LiteralPath $zip).Length) bytes, SHA-256 $got, as expected"
+
+      - name: Check recipient_cert
+        shell: bash
+        env:
+          RECIPIENT_CERT: ${{ inputs.recipient_cert }}
+        run: |
+          set -euo pipefail
+          cd "$(cygpath -u "$RUNNER_TEMP")"
+          printf '%s\n' "$RECIPIENT_CERT" > recipient.pem
+          openssl version
+          openssl x509 -in recipient.pem -noout -subject -enddate
+          text=$(openssl x509 -in recipient.pem -noout -text)
+          grep -q rsaEncryption <<< "$text" || { echo "::error::recipient_cert does not hold an RSA key"; exit 1; }
+          openssl x509 -in recipient.pem -noout -checkend 3600 > /dev/null || { echo "::error::recipient_cert expires within the hour"; exit 1; }
+
+      - name: Take the Windows files out of the bundle
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $temp = $env:RUNNER_TEMP
+          $out = Join-Path $temp 'out'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          # A program file (PE) by its headers, and its machine: 0x8664 x86-64, 0x14c x86.
+          function Get-PeMachine([string]$path) {
+            $h = New-Object byte[] 4096
+            $fs = [System.IO.File]::OpenRead($path)
+            try { [void]$fs.Read($h, 0, $h.Length) } finally { $fs.Dispose() }
+            $pe = [BitConverter]::ToInt32($h, 0x3C)
+            if (-not ($h[0] -eq 0x4D -and $h[1] -eq 0x5A -and $pe -ge 0 -and $pe -le 4090 -and [BitConverter]::ToUInt32($h, $pe) -eq 0x00004550)) { return -1 }
+            return [int][BitConverter]::ToUInt16($h, $pe + 4)
+          }
+          $required = @('bin/6529-ai.exe', 'bin/6529-ai-cli.exe', 'bin/6529-ai-tray.exe', 'bin/openvmm.exe', 'kubo/ipfs.exe')
+          foreach ($b in @('cpu', 'vulkan')) { foreach ($e in @('llama', 'whisper', 'sd')) { $required += "engines/$b/$e-server.exe" } }
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $temp 'bundle.zip'))
+          try {
+            $info = $zip.GetEntry('build-info.json')
+            if ($null -eq $info) { throw 'the bundle has no build-info.json' }
+            $r = New-Object System.IO.StreamReader($info.Open())
+            try { $facts = $r.ReadToEnd() | ConvertFrom-Json } finally { $r.Dispose() }
+            if ($facts.name -cne '6529 AI' -or $facts.version -cne $env:VERSION -or $facts.kind -cne $env:KIND -or [string]$facts.commit -cnotmatch '^[0-9a-f]{40}$') {
+              throw "build-info.json is not 6529 AI $($env:VERSION)'s $($env:KIND): name, version, kind and commit"
+            }
+            Write-Output "6529 AI $($facts.version), commit $($facts.commit)"
+            $listed = @{}
+            if ($env:KIND -eq 'programs') {
+              foreach ($f in @($facts.windows.files)) {
+                if ($null -eq $f) { continue }
+                $p = [string]$f.path
+                # The installer's programs by their place in it, and Inno Setup's uninstaller.
+                if ($p -cnotmatch '^(bin/(6529-ai(-cli|-tray)?|openvmm)\.exe|kubo/ipfs\.exe|engines/(cpu|vulkan)/[a-z0-9][a-z0-9._-]*\.(exe|dll)|uninstaller/uninst-[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{10}\.e32)$' -or $p.Contains('..')) {
+                  throw "build-info.json lists a file named `"$p`", which this workflow does not sign"
+                }
+                if ([string]$f.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw "build-info.json: $p has no SHA-256" }
+                if ($listed.ContainsKey($p)) { throw "build-info.json lists $p twice" }
+                $listed[$p] = $f
+              }
+              foreach ($need in $required) { if (-not $listed.ContainsKey($need)) { throw "build-info.json does not list $need" } }
+              if (@($listed.Keys | Where-Object { $_.StartsWith('uninstaller/') }).Count -ne 1) { throw 'build-info.json lists not exactly one uninstaller/uninst-*.e32' }
+            } else {
+              $i = $facts.windows.installer
+              $name = "6529-ai-$($env:VERSION)-windows-x64-setup.exe"
+              if ($null -eq $i -or [string]$i.name -cne $name -or [string]$i.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw "build-info.json has no windows.installer {name $name, sha256, size}" }
+              $listed[$name] = [pscustomobject]@{ path = $name; sha256 = [string]$i.sha256; size = $i.size }
+            }
+            foreach ($e in $zip.Entries) {
+              $n = $e.FullName
+              if ($n.EndsWith('/')) { continue }
+              if (-not $n.StartsWith('windows/')) { if ($n -cne 'build-info.json' -and -not $n.StartsWith('macos/')) { Write-Output "ignored here: $n" }; continue }
+              $p = $n.Substring(8)
+              # The sessions' guest is data; it is never sent here.
+              if ($p.StartsWith('guest/')) { throw "the bundle holds windows/${p}: the sessions' guest is data, and this workflow takes none of it" }
+              if (-not $listed.ContainsKey($p)) { throw "the bundle holds windows/$p, which build-info.json does not list" }
+              $f = $listed[$p]
+              $dest = Join-Path $out (Join-Path 'windows' $p)
+              New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+              [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, $dest, $false)
+              $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash.ToLowerInvariant()
+              if ($sha -ne $f.sha256 -or (Get-Item -LiteralPath $dest).Length -ne [long]$f.size) { throw "windows/$p does not match build-info.json" }
+              $m = Get-PeMachine $dest
+              # Inno Setup's uninstaller and installer are 32-bit programs; everything else is x86-64.
+              $want = if ($p.StartsWith('uninstaller/') -or $env:KIND -eq 'installer') { @(0x14c, 0x8664) } else { @(0x8664) }
+              if ($want -notcontains $m) { throw "windows/$p is not a Windows program of the expected machine (machine $m)" }
+              Write-Output "to sign: windows/$p"
+              $f | Add-Member -NotePropertyName found -NotePropertyValue $true -Force
+            }
+            foreach ($f in $listed.Values) { if (-not $f.found) { throw "build-info.json lists $($f.path), and the bundle has no windows/$($f.path)" } }
+          } finally { $zip.Dispose() }
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install AzureSignTool 6.0.1 (as sign-windows.yml)
+        run: |
+          dotnet tool install --global AzureSignTool --version 6.0.1
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
+
+      - name: Sign each file (Azure Key Vault certificate, sha256, RFC 3161 timestamp)
+        env:
+          AZURE_KEY_VAULT_URL: ${{ secrets.AZURE_KEY_VAULT_URL }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          CERT_NAME: ${{ secrets.CERT_NAME }}
+        run: |
+          # The flags of scripts/windows-sign-hook.cjs, passed as a list.
+          $common = @(
+            'sign',
+            '--azure-key-vault-url', $env:AZURE_KEY_VAULT_URL,
+            '--azure-key-vault-client-id', $env:AZURE_CLIENT_ID,
+            '--azure-key-vault-client-secret', $env:AZURE_CLIENT_SECRET,
+            '--azure-key-vault-tenant-id', $env:AZURE_TENANT_ID,
+            '--azure-key-vault-certificate', $env:CERT_NAME,
+            '--file-digest', 'sha256',
+            '--timestamp-rfc3161', 'http://timestamp.digicert.com',
+            '--timestamp-digest', 'sha256'
+          )
+          $files = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'out') -Recurse -File | Sort-Object FullName)
+          foreach ($f in $files) {
+            $before = Get-AuthenticodeSignature -LiteralPath $f.FullName
+            if ($before.Status -ne 'NotSigned') { Write-Output "::warning::$($f.Name) already carries a signature ($($before.Status), $($before.SignerCertificate.Subject)); it is replaced" }
+            Write-Output "== $($f.FullName.Substring($env:RUNNER_TEMP.Length + 5))"
+            & azuresigntool @common $f.FullName
+            if ($LASTEXITCODE -ne 0) { throw "AzureSignTool failed on $($f.Name) (exit $LASTEXITCODE)" }
+          }
+
+      - name: Verify (signtool verify /pa /all, Get-AuthenticodeSignature, one certificate)
+        id: verify
+        run: |
+          $temp = $env:RUNNER_TEMP
+          $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Where-Object { $_.Directory.Parent.Name -match '^[0-9]+([.][0-9]+)+$' } |
+            Sort-Object { [version]($_.Directory.Parent.Name) } | Select-Object -Last 1
+          if ($null -eq $signtool) { throw 'signtool.exe was not found in the Windows SDK' }
+          Write-Output "signtool: $($signtool.FullName)"
+          $lines = @()
+          $thumbs = @{}
+          $files = @(Get-ChildItem -LiteralPath (Join-Path $temp 'out') -Recurse -File | Sort-Object FullName)
+          foreach ($f in $files) {
+            $rel = $f.FullName.Substring($temp.Length + 5).Replace('\', '/')
+            & $signtool.FullName verify /pa /all $f.FullName | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "${rel}: signtool verify /pa /all failed (exit $LASTEXITCODE)" }
+            $s = Get-AuthenticodeSignature -LiteralPath $f.FullName
+            Write-Output ('{0}: {1} ({2})' -f $rel, $s.Status, $s.StatusMessage)
+            Write-Output ('  signer:     {0}' -f $s.SignerCertificate.Subject)
+            Write-Output ('  issuer:     {0}' -f $s.SignerCertificate.Issuer)
+            Write-Output ('  thumbprint: {0}' -f $s.SignerCertificate.Thumbprint)
+            Write-Output ('  timestamp:  {0}' -f $s.TimeStamperCertificate.Subject)
+            if ($s.Status -ne 'Valid') { throw "${rel}: the signature is $($s.Status)" }
+            if ($null -eq $s.TimeStamperCertificate) { throw "${rel}: the signature has no timestamp" }
+            $thumbs[$s.SignerCertificate.Thumbprint] = $true
+            $lines += "${rel}: Authenticode Valid, timestamped, signer $($s.SignerCertificate.Subject)"
+          }
+          if ($thumbs.Count -ne 1) { throw "the signed files carry $($thumbs.Count) different certificates, not one" }
+          "authenticode<<AUTH_EOF`n$($lines -join "`n")`nAUTH_EOF" | Out-File -Append -FilePath $env:GITHUB_OUTPUT -Encoding utf8
+
+      - name: SHA-256 of the signed files, and encrypt them to recipient_cert
+        id: encrypt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(cygpath -u "$RUNNER_TEMP")/out"
+          find . -type f | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do
+            printf '%s  %s\n' "$(sha256sum -b "$f" | cut -d' ' -f1)" "$f"
+          done > ../windows.sums
+          cat ../windows.sums
+          { echo "sums<<SUMS_EOF"; cat ../windows.sums; echo "SUMS_EOF"; } >> "$GITHUB_OUTPUT"
+          tarball="../6529-ai-$VERSION-$KIND-windows-signed.tar"
+          tar -cf "$tarball" ./*
+          mkdir -p ../upload
+          openssl smime -encrypt -binary -aes256 -outform DER -in "$tarball" \
+            -out "../upload/6529-ai-$VERSION-$KIND-windows-signed.tar.p7m" ../recipient.pem
+          rm -f "$tarball"
+          ls -l ../upload
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: 6529-ai-${{ inputs.version }}-${{ inputs.kind || 'programs' }}-windows-signed
+          path: ${{ runner.temp }}/upload/6529-ai-${{ inputs.version }}-${{ inputs.kind || 'programs' }}-windows-signed.tar.p7m
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+  sums:
+    name: SHA256SUMS
+    needs: [macos, windows]
+    # Each job runs only for its system, so the other may be skipped; one
+    # that failed stops this one.
+    if: >-
+      always()
+      && (needs.macos.result == 'success' || needs.macos.result == 'skipped')
+      && (needs.windows.result == 'success' || needs.windows.result == 'skipped')
+      && (needs.macos.result == 'success' || needs.windows.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: SHA256SUMS of every signed file
+        env:
+          MACOS_SUMS: ${{ needs.macos.outputs.sums }}
+          WINDOWS_SUMS: ${{ needs.windows.outputs.sums }}
+          NOTARY: ${{ needs.macos.outputs.notary }}
+          PACKAGE: ${{ needs.macos.outputs.package }}
+          PROGRAMS: ${{ needs.macos.outputs.programs }}
+          AUTHENTICODE: ${{ needs.windows.outputs.authenticode }}
+          MACOS_RESULT: ${{ needs.macos.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          # Also set for the whole workflow; named here because the checks below depend on them.
+          VERSION: ${{ inputs.version }}
+          KIND: ${{ inputs.kind || 'programs' }}
+          SYSTEMS: ${{ inputs.systems || 'both' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sums"
+          s="$RUNNER_TEMP/sums/SHA256SUMS"
+          printf '%s\n%s\n' "$MACOS_SUMS" "$WINDOWS_SUMS" | sed '/^$/d' | LC_ALL=C sort -k2 > "$s"
+          if grep -vE '^[0-9a-f]{64}  [A-Za-z0-9][A-Za-z0-9._+/-]*$' "$s"; then
+            echo "::error::a malformed line in SHA256SUMS (above)"
+            exit 1
+          fi
+          names=$(cut -c67- "$s")
+          has() { grep -qxF "$1" <<< "$names" || { echo "::error::SHA256SUMS does not list $1"; exit 1; }; }
+          if [ "$KIND" = installer ]; then
+            [ "$WINDOWS_RESULT" = success ] || { echo "::error::kind installer needs the Windows job"; exit 1; }
+            [ "$names" = "windows/6529-ai-$VERSION-windows-x64-setup.exe" ] || { echo "::error::SHA256SUMS lists more or less than the installer"; exit 1; }
+          else
+            if [ "$SYSTEMS" != macos ]; then
+              [ "$WINDOWS_RESULT" = success ] || { echo "::error::the Windows job did not run"; exit 1; }
+              for f in bin/6529-ai.exe bin/6529-ai-cli.exe bin/6529-ai-tray.exe bin/openvmm.exe kubo/ipfs.exe; do has "windows/$f"; done
+              for b in cpu vulkan; do for e in llama whisper sd; do has "windows/engines/$b/$e-server.exe"; done; done
+              [ "$(grep -cE '^windows/uninstaller/uninst-[^/]+\.e32$' <<< "$names" || true)" = 1 ] || { echo "::error::SHA256SUMS does not list one uninstaller"; exit 1; }
+            fi
+            if [ "$SYSTEMS" != windows ]; then
+              [ "$MACOS_RESULT" = success ] || { echo "::error::the macOS job did not run"; exit 1; }
+              has "macos/6529-ai-$VERSION-macos-arm64.dmg"
+            fi
+          fi
+          cat "$s"
+          {
+            echo "### 6529 AI $VERSION, signed ($KIND, $SYSTEMS)"
+            echo
+            if [ -n "$PACKAGE" ]; then
+              echo "**macOS $PACKAGE.**"
+              echo
+              echo "- $PROGRAMS"
+              echo
+            fi
+            echo '```'
+            cat "$s"
+            echo '```'
+            echo
+            printf '%s\n%s\n' "$NOTARY" "$AUTHENTICODE" | sed '/^$/d; s/^/- /'
+            echo
+            echo "The signed files are this run's artifacts, encrypted to recipient_cert."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: 6529-ai-${{ inputs.version }}-${{ inputs.kind || 'programs' }}-SHA256SUMS
+          path: ${{ runner.temp }}/sums/SHA256SUMS
+          retention-days: 14
+          if-no-files-found: error

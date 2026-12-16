@@ -1,6 +1,8 @@
 "use client";
 
 import type { ApiIdentity } from "@/generated/models/ApiIdentity";
+import { isEntryDrop } from "@/helpers/waves/entry-drop.helpers";
+import { useWavesWritesPaused } from "@/hooks/useWavesMovePhase";
 import type { WaveMessages } from "@/contexts/wave/hooks/types";
 import type { Listener as WaveMessagesListener } from "@/contexts/wave/hooks/useWaveMessagesStore";
 import { useMyStreamActions } from "@/contexts/wave/MyStreamContext";
@@ -10,6 +12,13 @@ import { getLatestEditableChatDrop } from "../utils/getLatestEditableChatDrop";
 type LatestEditableChatDropTarget = {
   readonly id: string;
   readonly serialNo: number;
+  /** The post has a poll, which can't be edited while its wave moves. */
+  readonly hasPoll: boolean;
+  /**
+   * The post is a decision entry the API still types as chat, which can't be
+   * edited on this site while its wave moves either.
+   */
+  readonly isEntry: boolean;
 };
 
 type ConnectedProfile = Pick<ApiIdentity, "id" | "handle"> | null | undefined;
@@ -50,7 +59,12 @@ const getTargetFromWaveMessages = ({
   });
 
   return latestDrop
-    ? { id: latestDrop.id, serialNo: latestDrop.serial_no }
+    ? {
+        id: latestDrop.id,
+        serialNo: latestDrop.serial_no,
+        hasPoll: !!latestDrop.poll,
+        isEntry: isEntryDrop(latestDrop),
+      }
     : null;
 };
 
@@ -110,7 +124,9 @@ export function useLatestEditableChatDropTarget({
             nextState.connectedProfileHandle &&
           currentState.isProxyMode === nextState.isProxyMode &&
           currentState.target?.id === nextState.target?.id &&
-          currentState.target?.serialNo === nextState.target?.serialNo
+          currentState.target?.serialNo === nextState.target?.serialNo &&
+          currentState.target?.hasPoll === nextState.target?.hasPoll &&
+          currentState.target?.isEntry === nextState.target?.isEntry
         ) {
           return currentState;
         }
@@ -142,14 +158,19 @@ export function useLatestEditableChatDropTarget({
     waveId,
   ]);
 
-  if (
+  // A post with a poll, or an entry the API still types as chat, can't be
+  // edited while its wave moves to the 6529 Network, so the arrow key leaves
+  // it alone.
+  const pollEditsPaused = useWavesWritesPaused();
+  const target =
     targetState.waveId === waveId &&
     targetState.connectedProfileId === connectedProfileId &&
     targetState.connectedProfileHandle === connectedProfileHandle &&
     targetState.isProxyMode === isProxyMode
-  ) {
-    return targetState.target;
-  }
-
-  return createTargetState(getData(waveId)).target;
+      ? targetState.target
+      : createTargetState(getData(waveId)).target;
+  return pollEditsPaused &&
+    (target?.hasPoll === true || target?.isEntry === true)
+    ? null
+    : target;
 }

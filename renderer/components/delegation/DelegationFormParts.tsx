@@ -1,5 +1,6 @@
 "use client";
 
+import DesktopWalletTransactionGate from "@/components/desktop/DesktopWalletTransactionGate";
 import Button from "@/components/utils/button/Button";
 import TooltipIconButton from "@/components/common/TooltipIconButton";
 import CustomTooltip from "@/components/utils/tooltip/CustomTooltip";
@@ -40,6 +41,7 @@ import type { DelegationToastState } from "./DelegationToast";
 import {
   DELEGATION_CARD_CLASS_NAME,
   DELEGATION_FIELD_CLASS_NAME,
+  DELEGATION_SELECT_CLASS_NAME,
   DELEGATION_FIELD_LABEL_CLASS_NAME,
 } from "./delegation-ui";
 
@@ -150,7 +152,7 @@ export function DelegationFormSelect(
   return (
     <select
       {...selectProps}
-      className={`${DELEGATION_FIELD_CLASS_NAME} ${className ?? ""}`}
+      className={`${DELEGATION_SELECT_CLASS_NAME} ${className ?? ""}`}
     >
       {children}
     </select>
@@ -521,18 +523,20 @@ export function DelegationSubmitGroups(
               Cancel
             </Button>
           )}
-          <Button
-            type="button"
-            loading={isLoading()}
-            variant={isDestructive ? "destructive" : "primary"}
-            size="lg"
-            onClick={(e) => {
-              e.preventDefault();
-              submitDelegation();
-            }}
-          >
-            {submitBtnLabel ?? "Submit"}
-          </Button>
+          <DesktopWalletTransactionGate forwardable>
+            <Button
+              type="button"
+              loading={isLoading()}
+              variant={isDestructive ? "destructive" : "primary"}
+              size="lg"
+              onClick={(e) => {
+                e.preventDefault();
+                submitDelegation();
+              }}
+            >
+              {submitBtnLabel ?? "Submit"}
+            </Button>
+          </DesktopWalletTransactionGate>
         </div>
       </div>
       {(errors.length > 0 || gasError) && (

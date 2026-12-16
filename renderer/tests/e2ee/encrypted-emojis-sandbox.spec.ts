@@ -1,4 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
+import { ApiNotificationCause } from "../../generated/models/ApiNotificationCause";
+import type { ApiNotificationsResponseV2 } from "../../generated/models/ApiNotificationsResponseV2";
 import { expect, test } from "../testHelpers";
 import {
   closeE2eeUsers,
@@ -14,6 +16,7 @@ import {
   expectMessage,
   gotoPath,
   messageRow,
+  openComposerActions,
   openConversationFromList,
   openMessageActions,
   startChat,
@@ -75,7 +78,7 @@ test.describe("Encrypted emoji picker @medium @local-only @e2ee", () => {
       });
     await enroll(alice);
     await enroll(bob);
-    await startChat(alice, ["bob"]);
+    const groupId = await startChat(alice, ["bob"]);
     // The development-only Next indicator overlaps the phone composer.
     // Page errors remain captured by the session diagnostics.
     await alice.page.addStyleTag({
@@ -93,6 +96,36 @@ test.describe("Encrypted emoji picker @medium @local-only @e2ee", () => {
     const attachmentTrigger = alice.page.getByRole("button", {
       name: "Attach files",
     });
+    const toggle = alice.page.getByRole("button", {
+      name: /^(Show|Hide) composer actions$/u,
+    });
+    if (testInfo.project.use.isMobile) {
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(attachmentTrigger).toBeHidden();
+      const collapsed = await input.boundingBox();
+      await openComposerActions(alice.page);
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      const tray = alice.page.getByRole("group", { name: "Composer actions" });
+      await expect(tray.getByRole("button")).toHaveText([
+        "Attach",
+        "Poll",
+        "GIF",
+      ]);
+      const open = await input.boundingBox();
+      const trayBounds = await tray.boundingBox();
+      expect(open?.x).toBe(collapsed?.x);
+      expect(open?.width).toBe(collapsed?.width);
+      expect(trayBounds!.y).toBeGreaterThanOrEqual(open!.y + open!.height);
+      await testInfo.attach("encrypted composer action tray", {
+        body: await tray.screenshot(),
+        contentType: "image/png",
+      });
+      await toggle.click();
+      await expect(tray).toBeHidden();
+      await openComposerActions(alice.page);
+    } else {
+      await expect(toggle).toBeHidden();
+    }
     const attachmentShape = await attachmentTrigger.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
       const iconBounds = element.querySelector("svg")?.getBoundingClientRect();
@@ -103,13 +136,11 @@ test.describe("Encrypted emoji picker @medium @local-only @e2ee", () => {
         iconHeight: iconBounds?.height,
       };
     });
-    expect(attachmentShape).toEqual({
-      width: 36,
-      height: 36,
-      iconWidth: 18,
-      iconHeight: 18,
-    });
+    expect(attachmentShape.iconWidth).toBe(18);
+    expect(attachmentShape.iconHeight).toBe(18);
     if (!testInfo.project.use.isMobile) {
+      expect(attachmentShape.width).toBe(36);
+      expect(attachmentShape.height).toBe(36);
       await attachmentTrigger.hover();
       await expect(alice.page.getByRole("tooltip")).toHaveText("Attach files");
       await emojiTrigger.hover();
@@ -132,6 +163,9 @@ test.describe("Encrypted emoji picker @medium @local-only @e2ee", () => {
       "The empty composer stays on one line"
     ).toBeLessThan(60);
     await input.fill("Secret hello ");
+    if (testInfo.project.use.isMobile) {
+      await expect(attachmentTrigger).toBeHidden();
+    }
     await emojiTrigger.focus();
     await emojiTrigger.press("Enter");
     await expect(
@@ -275,6 +309,80 @@ test.describe("Encrypted emoji picker @medium @local-only @e2ee", () => {
       await expect(row).toContainText("😀");
       await expect(image).toHaveCSS("width", "16px");
       await expect(image).toHaveCSS("height", "16px");
+    }
+    const notificationSeq = (await e2eeSandboxControls.state(baseURL)).groups
+      .find((group) => group.group === groupId)
+      ?.items.find((item) => item.type === "message")?.seq;
+    if (notificationSeq === undefined) {
+      throw new Error("The notification must reference the received message.");
+    }
+    await bob.page.route("**/api/v2/notifications?*", async (route) => {
+      const older = new URL(route.request().url()).searchParams.has(
+        "id_less_than"
+      );
+      const data: ApiNotificationsResponseV2 = {
+        unread_count: 0,
+        notifications: older
+          ? []
+          : [
+              {
+                id: 529,
+                cause: ApiNotificationCause.E2EeMessage,
+                created_at: Date.now(),
+                read_at: Date.now(),
+                related_identity: null,
+                related_drops: [],
+                additional_context: {
+                  encrypted_group: groupId,
+                  encrypted_message_seq: notificationSeq,
+                },
+              },
+            ],
+      };
+      await route.fulfill({ json: data });
+    });
+    // A fresh notifications visit must load emoji without the chat provider.
+    await gotoPath(bob.page, "/notifications");
+    await bob.page.reload({ waitUntil: "domcontentloaded" });
+    const notice = bob.page
+      .getByRole("article")
+      .filter({ hasText: "Edited secret" });
+    const notificationEmoji = notice.getByRole("img", {
+      name: ":gm:",
+      exact: true,
+    });
+    await expect(notificationEmoji).toBeVisible({
+      timeout: E2EE_SYNC_TIMEOUT_MS,
+    });
+    await expect(notificationEmoji).toHaveAttribute("src", INLINE_EMOJI);
+    await expect(notificationEmoji).toHaveCSS("width", "16px");
+    await expect(notificationEmoji).toHaveCSS("height", "16px");
+    await expect(notice).toContainText("😀");
+    await testInfo.attach("encrypted-notification-emoji", {
+      body: await notice.screenshot(),
+      contentType: "image/png",
+    });
+    if (!testInfo.project.use.isMobile) {
+      const bell = bob.page.getByRole("link", {
+        name: "Notifications",
+        exact: true,
+      });
+      await bell.focus();
+      await bell.press("ArrowDown");
+      const inbox = bob.page.getByRole("region", {
+        name: "Notifications",
+        exact: true,
+      });
+      const compactEmoji = inbox.getByRole("img", {
+        name: ":gm:",
+        exact: true,
+      });
+      await expect(compactEmoji).toBeVisible();
+      await expect(compactEmoji).toHaveCSS("width", "16px");
+      await testInfo.attach("encrypted-inbox-emoji", {
+        body: await inbox.screenshot(),
+        contentType: "image/png",
+      });
     }
     expect(assets).toEqual([]);
     for (const session of sessions)

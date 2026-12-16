@@ -1,5 +1,7 @@
 "use client";
 
+import IconButton from "@/components/utils/button/IconButton";
+
 import { ConnectionShareNotice } from "./ConnectionShareNotice";
 import {
   ConnectDeviceChoices,
@@ -29,15 +31,21 @@ import {
 import { Tooltip } from "react-tooltip";
 
 import { openInExternalBrowser } from "@/helpers";
-import { t } from "@/i18n/messages";
+import { t, type MessageKey } from "@/i18n/messages";
 import {
   HEADER_SHARE_LOCALE,
+  isDesktopConnectionTarget,
   Mode,
   PageShareTarget,
   SubMode,
 } from "./constants";
 import type { HeaderShareModalViewProps } from "./HeaderShareModalView.types";
-import { buildSocialShareUrls, type ConnectionShareStatus } from "./shareUtils";
+import {
+  buildNavigateDeepLinkUrl,
+  buildSocialShareUrls,
+  getDesktopConnectionShareScheme,
+  type ConnectionShareStatus,
+} from "./shareUtils";
 import { FarcasterLogo, XLogo } from "./SocialShareIcons";
 import { useSystemShare } from "./useSystemShare";
 import { useAndroidBackLayer } from "@/hooks/useAndroidBackLayer";
@@ -53,6 +61,7 @@ const CONNECTION_SHARE_STATUS_KEYS = {
   unauthenticated: null,
 } as const;
 const COPY_FEEDBACK_DURATION_MS = 1500;
+const DEVICE_SETUP_FRAGMENT_MARKER = "#device_setup_key=";
 const TOOLTIP_STYLE = {
   zIndex: 10000,
   backgroundColor: "#1F2937",
@@ -61,6 +70,21 @@ const TOOLTIP_STYLE = {
   padding: "4px 8px",
 };
 
+function getModalTitleKey(
+  mode: Mode,
+  activeSubTab: SubMode,
+  hasSelectedConnectionMode: boolean
+): MessageKey {
+  if (mode !== Mode.CONNECT) return "headerShare.shareModal.title";
+  if (!hasSelectedConnectionMode) return "headerShare.connectModal.title";
+  if (activeSubTab === SubMode.DESKTOP)
+    return "headerShare.connectModal.newDesktopTitle";
+  if (activeSubTab === SubMode.DESKTOP_CLASSIC)
+    return "headerShare.connectModal.desktopTitle";
+  return "headerShare.connectModal.mobileTitle";
+}
+
+/** Show the share flow, including the secure Desktop link or Mobile QR code. */
 export function HeaderShareModalView({
   open,
   shouldRender,
@@ -80,7 +104,7 @@ export function HeaderShareModalView({
   setPageShareTarget,
   shareConnectionSrc,
   shareConnectionAppUrl,
-  shareConnectionCoreUrl,
+  shareConnectionDesktopPath,
   mobileConnectionShareStatus,
   desktopConnectionShareStatus,
   terminalConnectionShareFailuresRef,
@@ -102,6 +126,11 @@ export function HeaderShareModalView({
     if (open || connectionMode === "secure") setConnectionMode(null);
   }
   const isConnectMode = mode === Mode.CONNECT;
+  const isDesktopTarget = isDesktopConnectionTarget(activeSubTab);
+  const isClassicTarget = activeSubTab === SubMode.DESKTOP_CLASSIC;
+  const activeConnectionShareStatus = isDesktopTarget
+    ? desktopConnectionShareStatus
+    : mobileConnectionShareStatus;
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const {
     isAvailable: isSystemShareAvailable,
@@ -123,11 +152,10 @@ export function HeaderShareModalView({
     };
   }, []);
 
-  const modalTitle = t(
-    HEADER_SHARE_LOCALE,
-    isConnectMode
-      ? "headerShare.connectModal.title"
-      : "headerShare.shareModal.title"
+  const modalTitleKey = getModalTitleKey(
+    mode,
+    activeSubTab,
+    connectionMode !== null
   );
   const closeAriaLabel = t(
     HEADER_SHARE_LOCALE,
@@ -187,10 +215,6 @@ export function HeaderShareModalView({
   };
 
   const getShareContent = () => {
-    const activeConnectionShareStatus =
-      activeSubTab === SubMode.DESKTOP
-        ? desktopConnectionShareStatus
-        : mobileConnectionShareStatus;
     if (activeConnectionShareStatus !== "ready") {
       return {
         content: renderConnectionShareNotice(activeConnectionShareStatus),
@@ -198,10 +222,14 @@ export function HeaderShareModalView({
       };
     }
 
-    if (activeSubTab === SubMode.DESKTOP) {
+    if (isDesktopConnectionTarget(activeSubTab)) {
+      const url = buildNavigateDeepLinkUrl({
+        scheme: getDesktopConnectionShareScheme(activeSubTab),
+        routerPath: shareConnectionDesktopPath,
+      });
       return {
-        content: <DesktopConnectionLink url={shareConnectionCoreUrl} />,
-        url: shareConnectionCoreUrl,
+        content: <DesktopConnectionLink url={url} classic={isClassicTarget} />,
+        url,
       };
     }
 
@@ -276,21 +304,31 @@ export function HeaderShareModalView({
         ? "headerShare.connectionRefresh.loading"
         : "headerShare.connectionRefresh.unavailable"
     );
+    // A link with device setup material stays out of selectable text and
+    // tooltips; the QR code and the copy button still carry it.
+    const isSetupLink = url.includes(DEVICE_SETUP_FRAGMENT_MARKER);
+    let urlText = url || unavailableLabel;
+    if (url && isSetupLink) {
+      urlText = t(HEADER_SHARE_LOCALE, "headerShare.connectionRefresh.ready");
+    }
 
     return (
       <div className="tw-flex tw-h-10 tw-w-full tw-items-center tw-gap-2">
         <div className="tw-flex tw-h-full tw-min-w-0 tw-flex-1 tw-items-center tw-gap-2 tw-rounded-lg tw-bg-iron-900 tw-px-3">
           <div
+            data-testid="connection-share-url"
             className="tw-min-w-0 tw-flex-1 tw-truncate tw-text-sm tw-text-iron-400"
-            title={url || undefined}
+            title={url && !isSetupLink ? url : undefined}
           >
-            {url || unavailableLabel}
+            {urlText}
           </div>
-          <button
+          <IconButton
             type="button"
             aria-label={t(HEADER_SHARE_LOCALE, "headerShare.copy.ariaLabel")}
             disabled={!url || loading}
-            className="tw-inline-flex tw-h-8 tw-w-8 tw-flex-shrink-0 tw-items-center tw-justify-center tw-rounded-md tw-border-0 tw-bg-transparent tw-text-iron-400 tw-transition-colors focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400 enabled:hover:tw-bg-iron-800 enabled:hover:tw-text-iron-100 disabled:tw-opacity-50"
+            size={32}
+            variant="ghost"
+            shape="compact"
             data-tooltip-id="copy-url-tooltip"
             onClick={() => void copyUrl(url)}
           >
@@ -299,9 +337,9 @@ export function HeaderShareModalView({
               aria-hidden="true"
               className={`tw-size-4 ${urlCopied ? "tw-text-green-500" : ""}`}
             />
-          </button>
+          </IconButton>
         </div>
-        <button
+        <IconButton
           type="button"
           aria-label={refreshLabel}
           title={refreshLabel}
@@ -313,18 +351,16 @@ export function HeaderShareModalView({
               refresh();
             }
           }}
-          className={`tw-inline-flex tw-size-10 tw-flex-shrink-0 tw-items-center tw-justify-center tw-rounded-lg tw-border-0 tw-bg-iron-900 tw-text-iron-400 tw-transition-colors focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:-tw-outline-offset-2 focus-visible:tw-outline-primary-400 ${
-            loading
-              ? "tw-cursor-wait tw-opacity-50"
-              : "hover:tw-bg-iron-800 hover:tw-text-iron-100"
-          }`}
+          size={40}
+          variant="secondary"
+          pending={loading}
         >
           <FontAwesomeSvgIcon
             icon={faRotate}
             aria-hidden="true"
             className={`tw-size-4 ${loading ? "tw-animate-spin motion-reduce:tw-animate-none" : ""}`}
           />
-        </button>
+        </IconButton>
         <Tooltip
           id="copy-url-tooltip"
           place="top-end"
@@ -528,10 +564,6 @@ export function HeaderShareModalView({
 
   function renderActiveContent() {
     const { content, url } = getDisplayContent();
-    const activeConnectionShareStatus =
-      activeSubTab === SubMode.DESKTOP
-        ? desktopConnectionShareStatus
-        : mobileConnectionShareStatus;
     const pageShareQrSize = isSystemShareAvailable ? "14.25rem" : "10.75rem";
     const qrContent = (
       <div
@@ -540,7 +572,7 @@ export function HeaderShareModalView({
           isConnectMode
             ? "tw-w-full"
             : "tw-w-48 sm:tw-w-[var(--page-share-qr-size)]"
-        } ${isConnectMode && activeSubTab === SubMode.DESKTOP ? "tw-h-56" : "tw-aspect-square"} ${
+        } ${isConnectMode && isDesktopTarget ? "tw-h-56" : "tw-aspect-square"} ${
           isConnectMode && activeConnectionShareStatus === "ready"
             ? "tw-animate-fadeIn motion-reduce:tw-animate-none"
             : ""
@@ -585,17 +617,11 @@ export function HeaderShareModalView({
       );
     }
 
-    return renderConnectContent(
-      qrContent,
-      activeConnectionShareStatus,
-      content,
-      url
-    );
+    return renderConnectContent(qrContent, content, url);
   }
 
   function renderConnectContent(
     qrContent: ReactNode,
-    activeConnectionShareStatus: ConnectionShareStatus,
     content: ReactNode,
     url: string
   ) {
@@ -609,7 +635,7 @@ export function HeaderShareModalView({
       return (
         <DeviceConnectionShare
           key={activeSubTab}
-          target={activeSubTab === SubMode.DESKTOP ? "desktop" : "native"}
+          subMode={activeSubTab}
           renderLink={(link, refresh, loading) => (
             <>
               <h3 className="tw-m-0 tw-break-words tw-text-sm tw-font-semibold tw-text-iron-50">
@@ -617,10 +643,12 @@ export function HeaderShareModalView({
                   name,
                 })}
               </h3>
-              {activeSubTab === SubMode.DESKTOP ? (
-                <div className="tw-h-56">
-                  <DesktopConnectionLink url={link.url} />
-                </div>
+              {isDesktopTarget ? (
+                <DesktopConnectionLink
+                  url={link.url}
+                  classic={isClassicTarget}
+                  showVersionNotice
+                />
               ) : (
                 <div className="tw-aspect-square tw-w-full tw-overflow-hidden tw-rounded-lg">
                   {renderQRCodeImage(
@@ -682,7 +710,7 @@ export function HeaderShareModalView({
           >
             <div
               className={
-                activeSubTab === SubMode.DESKTOP
+                isDesktopTarget
                   ? "tw-h-56 tw-w-full"
                   : "tw-aspect-square tw-w-full"
               }
@@ -709,10 +737,9 @@ export function HeaderShareModalView({
     return null;
   }
 
-  let modalMaxWidthClassName = "tw-max-w-sm sm:tw-max-w-2xl";
-  if (isConnectMode) {
-    modalMaxWidthClassName = "tw-max-w-md";
-  }
+  const modalMaxWidthClassName = isConnectMode
+    ? "tw-max-w-md"
+    : "tw-max-w-sm sm:tw-max-w-2xl";
 
   return (
     <div
@@ -745,7 +772,7 @@ export function HeaderShareModalView({
               id="header-share-title"
               className="tw-m-0 tw-text-lg tw-font-semibold tw-text-iron-50"
             >
-              {modalTitle}
+              {t(HEADER_SHARE_LOCALE, modalTitleKey)}
             </h2>
             {isConnectMode && (
               <Link
@@ -768,15 +795,16 @@ export function HeaderShareModalView({
               </Link>
             )}
           </div>
-          <button
+          <IconButton
             type="button"
             aria-label={closeAriaLabel}
             title={closeAriaLabel}
             onClick={onClose}
-            className="tw-inline-flex tw-size-9 tw-flex-shrink-0 tw-items-center tw-justify-center tw-rounded-lg tw-border-0 tw-bg-transparent tw-text-iron-400 tw-transition-colors hover:tw-bg-iron-800 hover:tw-text-iron-50 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400"
+            size={36}
+            variant="ghost"
           >
             <XMarkIcon className="tw-size-5" aria-hidden="true" />
-          </button>
+          </IconButton>
         </div>
         <div
           data-testid="header-share-modal-content"

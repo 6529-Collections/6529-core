@@ -1,5 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import {
+  PRODUCTION_ASSET_HOSTNAME,
+  PRODUCTION_ASSET_PREFIX,
+  PRODUCTION_SHARED_ASSET_PATH,
+} from "@/config/assetPrefix";
 import { createSecurityHeaders } from "@/config/securityHeaders";
 
 function findFilesMatching(directory: string, pattern: RegExp): string[] {
@@ -100,6 +105,26 @@ function getDirectiveSources(csp: string, name: string): string[] {
 }
 
 describe("createSecurityHeaders CSP", () => {
+  it("allows the configured user-media CDN for media and frames only when set", () => {
+    const staging = getContentSecurityPolicy({
+      userMediaEndpoint: "https://media.staging.6529.io",
+    });
+    expect(getDirectiveSources(staging, "media-src")).toContain(
+      "https://media.staging.6529.io"
+    );
+    expect(getDirectiveSources(staging, "frame-src")).toContain(
+      "https://media.staging.6529.io"
+    );
+
+    const prod = getContentSecurityPolicy();
+    expect(prod).not.toContain("media.staging.6529.io");
+
+    const insecure = getContentSecurityPolicy({
+      userMediaEndpoint: "http://media.staging.6529.io",
+    });
+    expect(insecure).not.toContain("media.staging.6529.io");
+  });
+
   it("uses scheme-limited connect sources instead of a wildcard host source", () => {
     const connectSrc = getDirectiveSources(
       getContentSecurityPolicy(),
@@ -117,6 +142,23 @@ describe("createSecurityHeaders CSP", () => {
         "wss://*.walletconnect.com",
       ])
     );
+  });
+
+  it("adds the Tauri IPC origins to connect-src only when asked", () => {
+    const sourcesFor = (allowDesktopIpc?: boolean) =>
+      getDirectiveSources(
+        getHeaderValue("Content-Security-Policy", { allowDesktopIpc }) ?? "",
+        "connect-src"
+      );
+
+    expect(sourcesFor()).not.toContain("http://ipc.localhost");
+    expect(sourcesFor(false)).not.toContain("ipc://localhost");
+    expect(sourcesFor(true)).toEqual(
+      expect.arrayContaining(["http://ipc.localhost", "ipc://localhost"])
+    );
+    // Nothing else changes, and no plain-HTTP wildcard appears.
+    expect(sourcesFor(true)).not.toContain("http:");
+    expect(sourcesFor(true).length).toBe(sourcesFor().length + 2);
   });
 
   it("uses scheme-limited image sources instead of a wildcard host source", () => {
@@ -412,6 +454,56 @@ describe("createSecurityHeaders CSP", () => {
     expect(connectSrc.some((source) => source.startsWith("ws:"))).toBe(false);
   });
 
+  describe("the chain gateway", () => {
+    const connectSrcFor = (
+      options: Parameters<typeof createSecurityHeaders>[3]
+    ): string[] =>
+      getDirectiveSources(getContentSecurityPolicy(options), "connect-src");
+    const isPlainSource = (source: string) =>
+      source.startsWith("http:") || source.startsWith("ws:");
+
+    it("adds only an https gateway's origin in a deployed build, which https: already allows", () => {
+      const without = connectSrcFor({});
+      const withGateway = connectSrcFor({
+        chainGatewayEndpoint: "https://gateway.6529.io/v1/",
+      });
+
+      expect(without).toContain("https:");
+      expect(withGateway.filter((source) => !without.includes(source))).toEqual(
+        ["https://gateway.6529.io"]
+      );
+      expect(withGateway.some(isPlainSource)).toBe(false);
+      expect(
+        connectSrcFor({ chainGatewayEndpoint: "http:" + "//localhost:4398" })
+      ).toEqual(without);
+    });
+
+    it("allows a plain-http local gateway only under local tooling", () => {
+      const localGateway = "http:" + "//localhost:4398";
+
+      expect(
+        connectSrcFor({
+          allowInsecureLocalhostConnectSrc: true,
+          chainGatewayEndpoint: `${localGateway}/`,
+        })
+      ).toContain(localGateway);
+    });
+
+    it.each([
+      ["unset", undefined],
+      ["empty", ""],
+      ["malformed", "not a url"],
+      ["a remote plain-http address", "http:" + "//gateway.example.com"],
+      ["another scheme", "ftp:" + "//localhost:4398"],
+    ])("adds nothing for a gateway that is %s", (_label, endpoint) => {
+      const localTooling = { allowInsecureLocalhostConnectSrc: true };
+
+      expect(
+        connectSrcFor({ ...localTooling, chainGatewayEndpoint: endpoint })
+      ).toEqual(connectSrcFor(localTooling));
+    });
+  });
+
   it("only includes a configured IPFS gateway when it is HTTPS", () => {
     expect(getContentSecurityPolicy()).toContain("https://ipfs.6529.io");
     expect(
@@ -467,6 +559,61 @@ describe("createSecurityHeaders CSP", () => {
         "usb=()",
         "xr-spatial-tracking=()",
       ].join(", ")
+    );
+  });
+});
+
+describe("createSecurityHeaders opener policy", () => {
+  it("isolates the window from cross-origin openers but keeps its own popups", () => {
+    const headers = createSecurityHeaders(
+      "https://api.6529.io",
+      "https://ipfs.6529.io"
+    ).filter((header) => header.key === "Cross-Origin-Opener-Policy");
+
+    expect(headers).toEqual([
+      { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+    ]);
+  });
+});
+
+describe("createSecurityHeaders script sources on the asset CDN", () => {
+  const scriptAssetSource = `${PRODUCTION_ASSET_PREFIX}/_next/static/`;
+
+  it("allows only the build's static files from the asset CDN", () => {
+    const scriptSrc = getDirectiveSources(
+      getContentSecurityPolicy(),
+      "script-src"
+    );
+
+    expect(scriptSrc).toContain(scriptAssetSource);
+    expect(
+      scriptSrc.filter((source) => source.includes(PRODUCTION_ASSET_HOSTNAME))
+    ).toEqual([scriptAssetSource]);
+  });
+
+  it("matches the prefix the production deploy uploads static files to", () => {
+    const workflow = readFileSync(
+      join(process.cwd(), ".github/workflows/build-upload-deploy-prod.yml"),
+      "utf8"
+    );
+    const uploadPrefix = /SHARED_STATIC_PREFIX:\s*"([^"]+)"/.exec(
+      workflow
+    )?.[1];
+
+    expect(uploadPrefix).toBe(`${PRODUCTION_SHARED_ASSET_PATH}/_next/static`);
+    expect(scriptAssetSource).toBe(
+      `https://${PRODUCTION_ASSET_HOSTNAME}/${uploadPrefix}/`
+    );
+  });
+
+  it("keeps fonts and styles on the whole asset CDN host", () => {
+    const policy = getContentSecurityPolicy();
+
+    expect(getDirectiveSources(policy, "font-src")).toContain(
+      `https://${PRODUCTION_ASSET_HOSTNAME}`
+    );
+    expect(getDirectiveSources(policy, "style-src")).toContain(
+      `https://${PRODUCTION_ASSET_HOSTNAME}`
     );
   });
 });

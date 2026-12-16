@@ -1,6 +1,10 @@
 import { useEffect, useRef } from "react";
 import { ArrowDownIcon, ArrowUpIcon } from "@heroicons/react/24/outline";
 import FilterButton from "@/components/utils/button/FilterButton";
+import {
+  CONNECTED_TAB_INTERACTION_CLASSES,
+  getConnectedTabStateClasses,
+} from "@/components/utils/select/tabs/connectedTabStyles";
 import { SortDirection } from "@/entities/ISort";
 import { formatInteger, formatNumber } from "@/i18n/format";
 import { t } from "@/i18n/messages";
@@ -9,13 +13,12 @@ import type { NftTDHRanked, Sort } from "./NFTLeaderboard";
 import { LeaderboardCollector } from "./LeaderboardCollector";
 
 function formatMobileValue(locale: SupportedLocale, value: number) {
-  const rounded = Math.round(value);
-  return rounded >= 100_000
-    ? formatNumber(locale, rounded, {
+  return value >= 100_000
+    ? formatNumber(locale, value, {
         notation: "compact",
         maximumFractionDigits: 1,
       })
-    : formatInteger(locale, rounded);
+    : formatInteger(locale, value);
 }
 
 export function NFTLeaderboardMobileSort({
@@ -52,7 +55,7 @@ export function NFTLeaderboardMobileSort({
 
   return (
     <div className="tw-mb-2 tw-flex tw-items-center tw-gap-2 md:tw-hidden">
-      <fieldset className="tw-m-0 tw-flex tw-h-8 tw-shrink-0 tw-items-center tw-gap-0.5 tw-rounded-lg tw-border-0 tw-bg-iron-900 tw-p-0.5">
+      <fieldset className="tw-m-0 tw-flex tw-h-8 tw-shrink-0 tw-items-center tw-gap-0.5 tw-border-0 tw-bg-transparent tw-p-0.5">
         <legend className="tw-sr-only">
           {t(locale, "theMemes.sorting.directionLegend")}
         </legend>
@@ -71,7 +74,7 @@ export function NFTLeaderboardMobileSort({
                   : "theMemes.sorting.descendingLabel"
               )}
               onClick={() => onDirection(value)}
-              className={`tw-m-0 tw-inline-flex tw-size-7 tw-cursor-pointer tw-items-center tw-justify-center tw-rounded-md tw-border-0 tw-p-0 tw-transition-colors tw-duration-200 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-primary-400 motion-reduce:tw-transition-none lg:[body:not(.capacitor-native)_&]:tw-rounded-lg lg:[body:not(.capacitor-native)_&]:tw-duration-300 ${direction === value ? "tw-bg-iron-700 tw-text-white lg:[body:not(.capacitor-native)_&]:tw-bg-white/[0.12]" : "tw-bg-transparent tw-text-iron-500 desktop-hover:hover:tw-text-iron-200 lg:[body:not(.capacitor-native)_&]:tw-text-iron-600 lg:[body:not(.capacitor-native)_&]:desktop-hover:hover:tw-text-iron-300"}`}
+              className={`tw-m-0 tw-inline-flex tw-size-7 tw-items-center tw-justify-center tw-rounded-md tw-border-0 tw-p-0 ${CONNECTED_TAB_INTERACTION_CLASSES} ${getConnectedTabStateClasses({ isActive: direction === value })}`}
             >
               <Icon
                 className="tw-size-[13px] lg:[body:not(.capacitor-native)_&]:tw-size-3.5 lg:[body:not(.capacitor-native)_&]:tw-stroke-[1.25]"
@@ -113,12 +116,13 @@ function MobileMetric({
   className,
 }: Readonly<{
   locale: SupportedLocale;
-  value: number;
+  value: number | null;
   accessibleLabel: string;
   active: boolean;
   className: string;
 }>) {
-  const exact = formatInteger(locale, Math.round(value));
+  const rounded = Math.round(value ?? 0);
+  const exact = formatInteger(locale, rounded);
 
   return (
     <span className={`${className} tw-min-w-0 tw-whitespace-nowrap`}>
@@ -133,7 +137,7 @@ function MobileMetric({
         title={exact}
         className={`tw-font-medium ${active ? "tw-text-iron-50" : "tw-text-inherit"}`}
       >
-        {formatMobileValue(locale, value)}
+        {formatMobileValue(locale, rounded)}
       </span>
     </span>
   );
@@ -163,7 +167,7 @@ export function NFTLeaderboardMobileRows({
             <span className="tw-sr-only">
               {t(locale, "theMemes.detail.collectors.rank")}{" "}
             </span>
-            {formatInteger(locale, lead.rank)}
+            {formatInteger(locale, lead.rank ?? undefined)}
           </span>
           <div className="tw-mb-2 tw-min-w-0 tw-self-center">
             <LeaderboardCollector

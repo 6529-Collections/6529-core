@@ -24,11 +24,11 @@ describe("groupReleaseFiles", () => {
       ["deb-arm64", "6529-validator_0.1.0_arm64.deb"],
       ["appimage", "6529-Validator-0.1.0-x86_64.AppImage"],
     ]);
-    expect(groups.installers[0]?.signedBy).toBe("6529 Collection LLC");
-    expect(groups.installers[0]?.signedNote).toBe("notarized by Apple");
-    expect(groups.installers[1]?.signedBy).toBe("6529 Collection LLC");
-    expect(groups.installers[1]?.signedNote).toBeNull();
-    expect(groups.installers[2]?.signedBy).toBeNull();
+    expect(groups.installers[0]?.publisher).toBe("6529 Collection LLC");
+    expect(groups.installers[0]?.publisherNote).toBe("notarized by Apple");
+    expect(groups.installers[1]?.publisher).toBe("6529 Collection LLC");
+    expect(groups.installers[1]?.publisherNote).toBeNull();
+    expect(groups.installers[2]?.publisher).toBeNull();
     expect(groups.installers.map((item) => item.summary)).toEqual([
       "macOS 11 or newer · Apple silicon or Intel",
       "Windows 10 or 11 · 64-bit",
@@ -88,7 +88,7 @@ describe("groupReleaseFiles", () => {
       "release.json",
     ]);
     expect(
-      entries.map((entry) => [entry.system, entry.cpu, entry.signedBy])
+      entries.map((entry) => [entry.system, entry.cpu, entry.publisher])
     ).toContainEqual(["Linux", "ARM64", null]);
   });
 
@@ -117,13 +117,36 @@ describe("groupReleaseFiles", () => {
       system: "Any",
       cpu: "",
       what: "Source of lyrebird, Tor's bridge program in the validator (GPL 3.0 or later)",
-      signedBy: null,
+      publisher: null,
     });
     expect(
       listReleaseFiles(withSource!)
         .slice(-2)
         .map((entry) => entry.file.name)
     ).toEqual([source.name, "release.json"]);
+  });
+
+  // From 0.31.2 the name may also give the Go version that built lyrebird.
+  it.each([
+    "lyrebird-0.9.0-source.tar.gz",
+    "lyrebird-0.10.1-go1.26.11-source.tar.gz",
+    "lyrebird-0.10.1-go1.26-source.tar.gz",
+  ])("names %s as lyrebird's source", (name) => {
+    const [withSource] = parseReleaseFeed({
+      releases: [
+        {
+          ...TEST_RELEASE_ENTRY,
+          files: [
+            { name, sha256: "d".repeat(64) },
+            ...TEST_RELEASE_ENTRY.files,
+          ],
+        },
+      ],
+    });
+    expect(groupReleaseFiles(withSource!).archives.at(-1)).toMatchObject({
+      title: "lyrebird source code",
+      file: { name },
+    });
   });
 
   it("names only a well-formed lyrebird source file", () => {
@@ -134,11 +157,16 @@ describe("groupReleaseFiles", () => {
           files: [
             { name: "lyrebird-.-source.tar.gz", sha256: "d".repeat(64) },
             { name: "lyrebird-1..2-source.tar.gz", sha256: "e".repeat(64) },
+            {
+              name: "lyrebird-0.10.1-go-source.tar.gz",
+              sha256: "f".repeat(64),
+            },
           ],
         },
       ],
     });
     expect(groupReleaseFiles(odd!).archives.map((item) => item.what)).toEqual([
+      "Other file",
       "Other file",
       "Other file",
     ]);

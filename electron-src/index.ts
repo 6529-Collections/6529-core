@@ -1,9 +1,13 @@
 // Must stay the first import: sets the working folder before other modules load.
 import "./startup-cwd-apply";
 import { DeepLinkQueue } from "./deep-link-queue";
+import classicDesktop from "../config/classic-desktop.json";
+import { startClassicMacBundleMove } from "./classic-mac-bundle";
+import { registerClassicDesktopProtocol } from "./classic-desktop-protocol";
 import {
   crashReporter,
   ipcMain,
+  type Event as ElectronEvent,
   IpcMainEvent,
   IpcMainInvokeEvent,
   protocol,
@@ -15,64 +19,48 @@ import contextMenu from "electron-context-menu";
 import localShortcut from "electron-localshortcut";
 import Logger from "electron-log";
 import { app, BrowserWindow, dialog, Menu, Notification } from "electron/main";
+import { computeAddress, getAddress, isAddress } from "ethers";
 import fs from "fs";
 import { getPort } from "get-port-please";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import open, { apps } from "open";
 import { platform } from "os";
 import { Tail } from "tail";
 import {
-  ADD_RPC_PROVIDER,
   ADD_SEED_WALLET,
-  DEACTIVATE_RPC_PROVIDER,
-  DELETE_RPC_PROVIDER,
   DELETE_SEED_WALLET,
-  FULL_REFRESH_WORKER,
   GET_SEED_WALLET,
   GET_SEED_WALLETS,
   IMPORT_SEED_WALLET,
-  MANUAL_START_WORKER,
-  RECALCULATE_TRANSACTIONS_OWNERS,
-  RECONCILE_TRANSACTIONS,
-  RESET_TRANSACTIONS_TO_BLOCK,
-  RESET_WORKER,
-  SET_RPC_PROVIDER_ACTIVE,
-  STOP_WORKER,
 } from "../electron-constants";
-import {
-  ScheduledWorkerStatus,
-  SeedWalletRequest,
-  TRANSACTIONS_START_BLOCK,
-} from "../shared/types";
+import { CORE_TITLEBAR_HEIGHT_PX } from "../shared/desktop-titlebar";
+import { decryptData } from "../shared/encrypt";
+import { WalletKeychain, type MacWalletKeychainNative } from "./wallet-keychain";
+import { runLegacyStorage } from "./legacy-storage-runner";
+import databasePath from "./utils/databasePath";
+import { SeedWalletSession } from "./seed-wallet-session";
+import type { SeedWalletImport, WalletPasswordResult } from "../shared/wallet-passwords";
+import { SEED_WALLET_CONNECTION_STORE } from "../renderer/wagmiConfig/seedWalletConnectionState";
 import type { NotificationNavigationContext } from "../shared/preload-types";
 import {
   NativeAuthApiError,
   serializeNativeAuthResult,
 } from "../shared/native-auth-result";
 import {
-  addRpcProvider,
   addSeedWallet,
-  deactivateRpcProvider,
-  deleteRpcProvider,
   deleteSeedWallet,
-  getDb,
-  getRpcProviders,
   getSeedWallet,
   getSeedWallets,
   importSeedWallet,
   initDb,
-  setRpcProviderActive,
+  insertSeedWallet,
+  prepareSeedWallet,
 } from "./db/db";
-import { runCoreMigrations } from "./db/db.migrations";
-import { RPCProvider } from "./db/entities/IRpcProvider";
-import { TransactionBlock } from "./db/entities/ITransaction";
-import {
-  getTdhRunIncomplete,
-  getTransactionReconciliationState,
-} from "./scheduled-tasks/workers/transactions-worker/transactions-worker.db";
 import {
   getDesktopValidatorStatus,
+  isDesktopValidatorInstalled,
   openDesktopValidator,
 } from "./desktop-validator";
 import IPFSServer from "./ipfs/ipfs.server";
@@ -84,13 +72,6 @@ import {
 } from "./ipfs/ipfs-preferences";
 import { menuTemplate } from "./menu";
 import { sanitizeNativeSessionResponse } from "./native-auth-session";
-import {
-  ResettableScheduledWorker,
-  ScheduledWorker,
-  setScheduledTasksDir,
-  TransactionsScheduledWorker,
-} from "./scheduled-tasks/scheduled-worker";
-import { startSchedulers, stopSchedulers } from "./scheduled-tasks/scheduler";
 import { getValue, initStore, removeValue, setValue } from "./store";
 import {
   checkForUpdates,
@@ -112,7 +93,6 @@ import {
   getBackendTarget,
   getEnvironment,
   getInfo,
-  getLogDirectory,
   getMainLogsPath,
   getScheme,
 } from "./utils/info";
@@ -122,6 +102,11 @@ import { DesktopProfileStorage } from "./desktop-profile-storage";
 import { readLegacyDesktopProfiles } from "./legacy-desktop-profiles";
 import { APP_CLOSE_DIALOG_OPTIONS, getAppCloseAction } from "./app-close";
 import { openInBrowser, type BrowserLaunchDeps } from "./browser-launch";
+import {
+  BrowserWalletRequestStore,
+  isBrowserWalletReturnFormat,
+} from "./browser-wallet-requests";
+import { handleBrowserWalletEndpoint } from "./browser-wallet-endpoint";
 import { hideBackgroundTray, showBackgroundTray } from "./background-tray";
 import {
   getDesktopNotificationOptions,
@@ -151,18 +136,12 @@ crashReporter.start({
   uploadToServer: false,
 });
 
-// Worker scripts sit beside this file's folder in both the compiled and the
-// bundled main process.
-setScheduledTasksDir(path.join(__dirname, "scheduled-tasks"));
-
 let mainWindow: BrowserWindow | null = null;
 let myIpfsWindow: BrowserWindow | null = null;
 const pendingIpfsWindowLoads = new WeakMap<BrowserWindow, { url: string }>();
 let closeConfirmationPromise: Promise<void> | null = null;
 let isMainWindowCloseAuthorized = false;
 let quitApplicationPromise: Promise<void> | null = null;
-let scheduledWorkers: ScheduledWorker[] = [];
-let rpcProviders: RPCProvider[] = [];
 const logWindowsMap = new Map<string, BrowserWindow>();
 let splash: BrowserWindow | null = null;
 
@@ -1091,6 +1070,16 @@ function saveSplashCardAndImage(data: SplashCard): Promise<void> {
 
 let PORT: number;
 
+// Browser wallet requests issued during this run (memory only).
+const browserWalletRequests = new BrowserWalletRequestStore({
+  hasSession: (address) =>
+    (["desktop", "native"] as const).some((clientType) =>
+      isStoredNativeRefreshToken(
+        getValue(getNativeAuthRefreshTokenKey({ address, clientType })),
+      ),
+    ),
+});
+
 let IPFS_PORT: number;
 let IPFS_RPC_PORT: number;
 let IPFS_SWARM_PORT: number;
@@ -1128,6 +1117,14 @@ function handleUrl(url: string) {
       return;
     }
     const connectionInfo = JSON.parse(encodedData);
+    // Results for app-issued browser wallet requests are checked and
+    // consumed here; they never reach the page.
+    if (isBrowserWalletReturnFormat(connectionInfo)) {
+      if (!browserWalletRequests.complete(connectionInfo)) {
+        Logger.info("Ignored a browser wallet result with no matching request");
+      }
+      return;
+    }
     mainWindow?.webContents.send("wallet-connection", connectionInfo);
   } else {
     const navigation = getConnectionDeepLinkNavigation(urlObj);
@@ -1200,6 +1197,14 @@ function isMac(): boolean {
 if (!gotTheLock) {
   app.quit();
 } else {
+  function isClassicDeepLink(url: string): boolean {
+    const scheme = getScheme();
+    return (
+      scheme !== "" &&
+      url.slice(0, scheme.length + 3).toLowerCase() === `${scheme}://`
+    );
+  }
+
   /** Queue links during startup and reopen an initialized background window. */
   function receiveDeepLink(url?: string) {
     if (url) pendingDeepLinks.enqueue(url);
@@ -1217,13 +1222,17 @@ if (!gotTheLock) {
   }
 
   app.on("second-instance", (_event, commandLine, _workingDirectory) => {
-    receiveDeepLink(commandLine.find((arg) => arg.startsWith(`${getScheme()}://`)));
+    receiveDeepLink(commandLine.find(isClassicDeepLink));
   });
 
   app.on("open-url", (event, url) => {
+    if (!isClassicDeepLink(url)) return;
     event.preventDefault();
     receiveDeepLink(url);
   });
+
+  // Windows and Linux pass the URL as a command-line argument on cold start.
+  receiveDeepLink(process.argv.find(isClassicDeepLink));
 
   app.on("window-all-closed", () => {
     Logger.info("All windows closed");
@@ -1231,13 +1240,34 @@ if (!gotTheLock) {
 
   app.on("before-quit", () => {
     Logger.info("Before quitting app");
+    browserWalletRequests.cancelAll();
   });
 
   const menu = Menu.buildFromTemplate(menuTemplate);
   Menu.setApplicationMenu(menu);
 
   app.whenReady().then(async () => {
+    if (isMac() && app.isPackaged && !pendingDeepLinks.hasPending) {
+      try {
+        const completeMove = await startClassicMacBundleMove(getEnvironment());
+        if (completeMove) {
+          // Keep private links in this process if one arrived during startup.
+          const shouldMove = !pendingDeepLinks.hasPending;
+          await completeMove(shouldMove);
+          if (shouldMove && !pendingDeepLinks.hasPending) {
+            app.exit(0);
+            return;
+          }
+        }
+      } catch (error) {
+        Logger.warn("Could not start the Classic app bundle move", error);
+      }
+    }
+    // The packaged manifest keeps the initial name 6529-core, which Electron
+    // uses for userData and the instance lock. Keep the previous ready-time
+    // name as well, so backends that use the runtime name still find their keys.
     app.setName("6529 Desktop");
+    app.setAboutPanelOptions({ applicationName: classicDesktop.displayName });
     const scheme = getScheme();
     protocol.handle(scheme, (_request) => {
       if (mainWindow) {
@@ -1247,8 +1277,8 @@ if (!gotTheLock) {
       return new Response("App focused");
     });
 
-    if (!app.isDefaultProtocolClient(scheme)) {
-      app.setAsDefaultProtocolClient(scheme);
+    if (!registerClassicDesktopProtocol(app, scheme, process.platform)) {
+      Logger.warn("Unable to complete Classic protocol registration", scheme);
     }
 
     if (isMac() && isDev) {
@@ -1259,14 +1289,19 @@ if (!gotTheLock) {
     try {
       PORT = await resolveRendererPort({
         remembered: getValue(RENDERER_PORT_STORE_KEY),
-        listen: prepareNext,
+        listen: (port) =>
+          prepareNext(port, (req, res) =>
+            handleBrowserWalletEndpoint(req, res, {
+              claim: (id) => browserWalletRequests.claim(id),
+            }),
+          ),
         remember: (port) => setValue(RENDERER_PORT_STORE_KEY, port),
       });
       Logger.info("PORT:", PORT);
     } catch (error) {
       Logger.error("Failed to start the Desktop renderer server", error);
       dialog.showErrorBox(
-        "Unable to start 6529 Desktop",
+        `Unable to start ${classicDesktop.displayName}`,
         "The local Desktop interface could not start. Fully quit and reopen the app. If the problem continues, check the application logs.",
       );
       app.exit(1);
@@ -1480,7 +1515,7 @@ function trayIconPath(): string {
 let coreReady: Promise<void> | null = null;
 
 /**
- * The database, its migrations and the process error handlers: once per run.
+ * The wallet database and process error handlers: once per run.
  * Reopening the window from background mode must not open a second database
  * connection or register the IPC handlers again.
  */
@@ -1488,9 +1523,6 @@ function initCoreOnce(): Promise<void> {
   coreReady ??= (async () => {
     updateSplashMessage("Initializing Database");
     await initDb();
-
-    updateSplashMessage("Running Database Migrations");
-    await runCoreMigrations(getDb());
 
     process.on("uncaughtException", (error) => {
       Logger.error("Uncaught Exception:", error);
@@ -1502,10 +1534,6 @@ function initCoreOnce(): Promise<void> {
   })();
   return coreReady;
 }
-
-// The background jobs start with the first window and keep running while the
-// app is in the background; reopening the window does not restart them.
-let scheduledTasksStarted = false;
 
 let windowCreation: Promise<void> | null = null;
 
@@ -1558,13 +1586,14 @@ async function openMainWindow() {
     y: windowState?.y ?? undefined,
     width: windowState?.width ?? 500,
     height: windowState?.height ?? 500,
+    title: classicDesktop.displayName,
     icon: iconPath,
     backgroundColor: "#222",
     titleBarStyle: "hidden",
     titleBarOverlay: {
       color: "#000",
       symbolColor: "#fff",
-      height: 30,
+      height: CORE_TITLEBAR_HEIGHT_PX,
     },
     webPreferences: {
       nodeIntegration: false,
@@ -1577,18 +1606,13 @@ async function openMainWindow() {
 
   updateSplashMessage("Loading main window");
 
-  const url = `http://localhost:${PORT}`;
+  const rendererOrigin = `http://localhost:${PORT}`;
 
   observeLocalGatewayFrameFailures(
     mainWindow.webContents,
-    url,
+    rendererOrigin,
     IPFS_SERVER.getGatewayEndpoint(),
   );
-  mainWindow.loadURL(url);
-
-  // IPFS starts once the main window is loading and never holds it back;
-  // if a step fails the app runs with IPFS marked unavailable.
-  void IPFS_SERVER.start(PORT);
 
   localShortcut.register("CommandOrControl+Shift+C", () => {
     mainWindow?.webContents.openDevTools();
@@ -1602,7 +1626,7 @@ async function openMainWindow() {
   let painted = false;
   let profilesReady = false;
   let revealed = false;
-  const revealMainWindow = async () => {
+  const revealMainWindow = () => {
     if (!painted || !profilesReady || revealed || openingWindow.isDestroyed()) {
       return;
     }
@@ -1620,17 +1644,6 @@ async function openMainWindow() {
     // Reopened from background mode: the window is visible, so the tray
     // icon can go. It stays while the window loads, in case loading stalls.
     hideBackgroundTray();
-    if (scheduledTasksStarted) {
-      return;
-    }
-    scheduledTasksStarted = true;
-    try {
-      await createScheduledTasks();
-    } catch (error) {
-      // Let the next window (reopened from background mode) try again.
-      scheduledTasksStarted = false;
-      Logger.error("Could not initialize scheduled tasks", error);
-    }
   };
   openingWindow.once("ready-to-show", () => {
     painted = true;
@@ -1660,13 +1673,24 @@ async function openMainWindow() {
     requestMainWindowCloseConfirmation();
   });
 
-  initListeners(mainWindow);
+  initListeners(openingWindow, rendererOrigin);
+  openingWindow.loadURL(rendererOrigin);
+
+  // IPFS starts once the main window is loading and never holds it back;
+  // if a step fails the app runs with IPFS marked unavailable.
+  void IPFS_SERVER.start(PORT);
 }
 
-function initListeners(mw: BrowserWindow) {
+function initListeners(mw: BrowserWindow, rendererOrigin: string) {
   mw.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) navigationReadyWindows.delete(mw);
+    if (isMainFrame && !isInPlace) {
+      navigationReadyWindows.delete(mw);
+      walletPasswordNavigation++;
+      walletSavePrompt?.abort();
+      seedWalletSession.lock();
+    }
   });
+  mw.webContents.on("render-process-gone", () => seedWalletSession.lock());
   mw.webContents.on("did-finish-load", () => pendingDeepLinks.flush());
 
   mw.webContents.setWindowOpenHandler(({ url }) => {
@@ -1679,7 +1703,7 @@ function initListeners(mw: BrowserWindow) {
       return { action: "deny" };
     }
 
-    if (shouldOpenInExternalBrowser(mw.webContents.getURL(), url)) {
+    if (shouldOpenInExternalBrowser(rendererOrigin, url)) {
       Logger.info(
         "Opening external web URL in the default browser:",
         getNavigationLogUrl(url),
@@ -1693,7 +1717,11 @@ function initListeners(mw: BrowserWindow) {
     return { action: "allow" };
   });
 
-  mw.webContents.on("will-navigate", (event, url) => {
+  const handleExternalNavigation = (
+    event: ElectronEvent<{ url: string; isMainFrame: boolean }>
+  ) => {
+    if (!event.isMainFrame) return;
+    const { url } = event;
     if (isLocalIpfsApiUrl(url)) {
       Logger.info(
         "Preventing main window IPFS navigation and opening dedicated BrowserWindow:",
@@ -1704,7 +1732,7 @@ function initListeners(mw: BrowserWindow) {
       return;
     }
 
-    if (shouldOpenInExternalBrowser(mw.webContents.getURL(), url)) {
+    if (shouldOpenInExternalBrowser(rendererOrigin, url)) {
       Logger.info(
         "Preventing external main-window navigation and opening the default browser:",
         getNavigationLogUrl(url)
@@ -1714,7 +1742,9 @@ function initListeners(mw: BrowserWindow) {
         Logger.error("Failed to open external web URL:", getNavigationLogUrl(url));
       });
     }
-  });
+  };
+  mw.webContents.on("will-navigate", handleExternalNavigation);
+  mw.webContents.on("will-redirect", handleExternalNavigation);
 
   mw.webContents.on("did-navigate", updateNavigationState);
   mw.webContents.on("did-navigate-in-page", updateNavigationState);
@@ -1728,37 +1758,6 @@ function initListeners(mw: BrowserWindow) {
       // user behind a splash. Aborted/subframe loads are not startup failure.
       if (isMainFrame && errorCode !== -3) profileReadinessCallbacks.get(mw)?.();
     },
-  );
-}
-
-async function createScheduledTasks() {
-  await stopSchedulers(scheduledWorkers);
-  rpcProviders = await getRpcProviders();
-  const rpcProvider = rpcProviders.find((provider) => provider.active);
-  const [pendingTransactionReconciliation, incompleteTdhRun] =
-    await Promise.all([
-      getTransactionReconciliationState(getDb().manager),
-      getTdhRunIncomplete(getDb().manager),
-    ]);
-  let consolidationSettingsRequest;
-  try {
-    const config = getPublicRuntimeConfig();
-    consolidationSettingsRequest = {
-      url: `${getApiEndpoint(config)}/api/settings`,
-      headers: getStagingApiHeaders(config),
-    };
-  } catch {
-    Logger.error(
-      "Consolidation settings request is unavailable; TDH will wait for backend configuration",
-    );
-  }
-  scheduledWorkers = startSchedulers(
-    rpcProvider?.url ?? null,
-    getLogDirectory(),
-    postWorkerUpdate,
-    pendingTransactionReconciliation,
-    incompleteTdhRun,
-    consolidationSettingsRequest,
   );
 }
 
@@ -1797,6 +1796,8 @@ ipcMain.on(IMPORT_SEED_WALLET, (event, args) => {
   Logger.info(`Importing seed wallet: ${name}`);
   importSeedWallet(name, pass, address, mnemonic, privateKey)
     .then(() => {
+      seedWalletSession.invalidateWallet(address);
+      mainWindow?.webContents.send("seed-wallet-lock-changed", address);
       event.returnValue = {
         error: false,
       };
@@ -1851,8 +1852,14 @@ ipcMain.on(GET_SEED_WALLET, (event, args) => {
 ipcMain.on(DELETE_SEED_WALLET, (event, args) => {
   const address = args[0];
   Logger.info(`Deleting seed wallet: ${address}`);
-  deleteSeedWallet(address)
-    .then(() => {
+  walletKeychain.deleteWallet(address, deleteSeedWallet)
+    .then((result) => {
+      if (!result.ok) {
+        event.returnValue = { error: true, code: result.code };
+        return;
+      }
+      seedWalletSession.invalidateWallet(address);
+      mainWindow?.webContents.send("seed-wallet-lock-changed", address);
       event.returnValue = {
         error: false,
       };
@@ -1863,7 +1870,6 @@ ipcMain.on(DELETE_SEED_WALLET, (event, args) => {
       Logger.error(`Error deleting seed wallet: ${error}`);
       event.returnValue = {
         error: true,
-        data: error,
       };
     });
 });
@@ -1904,6 +1910,40 @@ ipcMain.on("open-external-brave", (event, url) => {
   Logger.info("Opening external URL in Brave:", getNavigationLogUrl(url));
   // apps.brave names Brave per platform; "Brave Browser" is its macOS name only.
   openInBrowser(url, apps.brave, "Brave", browserLaunchDeps);
+});
+
+const BROWSER_WALLET_LAUNCHERS = {
+  chrome: { app: apps.chrome, name: "Chrome" },
+  firefox: { app: apps.firefox, name: "Firefox" },
+  brave: { app: apps.brave, name: "Brave" },
+} as const;
+
+/**
+ * Issues a browser wallet request for the app window, opens the browser
+ * connector page for it and resolves with the checked result. The page
+ * reads the request by its one-time id from this app's server.
+ */
+ipcMain.handle("browser-wallet:request", async (event, input: unknown) => {
+  if (!isMainRenderer(event) || !input || typeof input !== "object") {
+    return { ok: false, code: "invalid", message: "The wallet request is malformed." };
+  }
+  const { browser, ...request } = input as Record<string, unknown>;
+  const launcher =
+    typeof browser === "string" && Object.prototype.hasOwnProperty.call(BROWSER_WALLET_LAUNCHERS, browser)
+      ? BROWSER_WALLET_LAUNCHERS[browser as keyof typeof BROWSER_WALLET_LAUNCHERS]
+      : null;
+  if (!launcher || !PORT) {
+    return { ok: false, code: "invalid", message: "The wallet request is malformed." };
+  }
+  const created = browserWalletRequests.create(request);
+  if (!created.ok) return created;
+  const url = `http://localhost:${PORT}/browser-connector?${new URLSearchParams({
+    task: "provider",
+    scheme: getScheme(),
+  }).toString()}#request=${created.id}`;
+  Logger.info(`Opening a browser wallet request in ${launcher.name}`);
+  openInBrowser(url, launcher.app, launcher.name, browserLaunchDeps);
+  return created.done;
 });
 
 ipcMain.on("open-logs", (_event, name: string, logFile: string) => {
@@ -1997,6 +2037,8 @@ function destroyMainWindow(): void {
 
   isMainWindowCloseAuthorized = true;
   try {
+    seedWalletSession.lock();
+    browserWalletRequests.cancelAll();
     windowToDestroy.webContents.removeAllListeners();
     windowToDestroy.destroy();
     if (mainWindow === windowToDestroy) {
@@ -2035,16 +2077,16 @@ async function quitApplication(): Promise<void> {
 
   destroyMainWindow();
   try {
-    const [schedulersResult, ipfsResult] = await Promise.allSettled([
-      runShutdownStepWithTimeout("Stopping scheduled workers", () =>
-        stopSchedulers(scheduledWorkers),
-      ),
+    const [storageResult, ipfsResult] = await Promise.allSettled([
+      runShutdownStepWithTimeout("Finishing local storage maintenance", async () => {
+        await legacyStorageOperation;
+      }),
       runShutdownStepWithTimeout("Stopping IPFS", () => IPFS_SERVER.shutdown()),
     ]);
-    if (schedulersResult.status === "rejected") {
+    if (storageResult.status === "rejected") {
       Logger.error(
-        "Failed to stop schedulers while quitting",
-        schedulersResult.reason,
+        "Local storage maintenance did not finish before quit",
+        storageResult.reason,
       );
     }
     if (ipfsResult.status === "rejected") {
@@ -2095,25 +2137,6 @@ function updateNavigationState() {
     canGoForward: mainWindow?.webContents.navigationHistory.canGoForward(),
   };
   mainWindow?.webContents.send("nav-state-change", navState);
-}
-
-function postWorkerUpdate(
-  namespace: string,
-  status: ScheduledWorkerStatus,
-  message: string,
-  action?: string,
-  statusPercentage?: number,
-) {
-  if (!mainWindow?.isDestroyed()) {
-    mainWindow?.webContents?.send(
-      "worker-update",
-      namespace,
-      status,
-      message,
-      action,
-      statusPercentage,
-    );
-  }
 }
 
 ipcMain.on("nav-back", () => {
@@ -2203,37 +2226,80 @@ ipcMain.handle("restart-for-local-ipfs", (event) => {
   return requestApplicationQuit({ restart: true });
 });
 
+let legacyStorageOperation: Promise<unknown> | null = null;
+
+async function withLegacyStorageDialog<T>(
+  event: IpcMainInvokeEvent,
+  operation: (owner: BrowserWindow) => Promise<T>,
+): Promise<T> {
+  const owner = mainWindow;
+  if (!owner || !isMainRenderer(event)) {
+    throw new Error("Local storage controls are only available in the main window");
+  }
+  if (legacyStorageOperation || quitApplicationPromise) {
+    throw new Error("A desktop operation is already in progress");
+  }
+  const pending = operation(owner);
+  legacyStorageOperation = pending;
+  try {
+    return await pending;
+  } finally {
+    legacyStorageOperation = null;
+  }
+}
+
+ipcMain.handle("legacy-storage:status", async (event) => {
+  if (!isMainRenderer(event)) {
+    throw new Error("Local storage controls are only available in the main window");
+  }
+  await legacyStorageOperation?.catch(() => undefined);
+  return runLegacyStorage(databasePath, { action: "status" });
+});
+
+ipcMain.handle("legacy-storage:export", (event) =>
+  withLegacyStorageDialog(event, async (owner) => {
+    const { canceled, filePath } = await dialog.showSaveDialog(owner, {
+      title: "Export legacy indexing data to a new file",
+      defaultPath: "6529-classic-legacy.sqlite",
+      filters: [{ name: "SQLite database", extensions: ["sqlite"] }],
+    });
+    if (canceled || !filePath || owner.isDestroyed() || quitApplicationPromise) return null;
+    return runLegacyStorage(databasePath, { action: "export", destination: filePath });
+  }),
+);
+
+ipcMain.handle("legacy-storage:clear", (event) =>
+  withLegacyStorageDialog(event, async (owner) => {
+    const { hasLegacyData, compactionPending } = await runLegacyStorage(databasePath, { action: "status" });
+    if (owner.isDestroyed() || quitApplicationPromise) return null;
+    if (!hasLegacyData) {
+      return compactionPending ? runLegacyStorage(databasePath, { action: "clear" }) : null;
+    }
+
+    const { response } = await dialog.showMessageBox(owner, {
+      type: "warning",
+      title: "Clear legacy indexing data",
+      message: "Permanently clear legacy indexing data?",
+      detail: "This removes the old transaction, NFT, delegation and TDH data and their indexing settings. Your wallets and local services are kept.",
+      buttons: ["Cancel", "Clear legacy data"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (response !== 1 || owner.isDestroyed() || quitApplicationPromise) return null;
+    return runLegacyStorage(databasePath, { action: "clear" });
+  }),
+);
+
 ipcMain.handle("get-main-worker", () => {
   const mainTask = {
     namespace: "6529 Desktop",
-    display: "6529 Desktop",
+    display: classicDesktop.displayName,
     logFile: getMainLogsPath(),
     cronExpression: null,
   };
   return {
     homeDir: getHomeDir(),
     mainTask,
-  };
-});
-
-ipcMain.handle("get-scheduled-workers", () => {
-  const tasks: any[] = [];
-  scheduledWorkers.forEach((worker) => {
-    const task: any = {
-      namespace: worker.getNamespace(),
-      display: worker.getDisplay(),
-      logFile: worker.getLogFilePath(),
-      cronExpression: worker.getCronExpression(),
-      status: worker.getStatus(),
-      description: worker.getDescription(),
-      resetable: worker instanceof ResettableScheduledWorker,
-    };
-    tasks.push(task);
-  });
-  return {
-    homeDir: getHomeDir(),
-    rpcProviders,
-    tasks,
   };
 });
 
@@ -2247,10 +2313,12 @@ ipcMain.handle("store:get", (_event, key) => {
 
 ipcMain.handle("store:set", (_event, key, value) => {
   setValue(key, value);
+  if (key === SEED_WALLET_CONNECTION_STORE) seedWalletSession.connectionChanged();
 });
 
 ipcMain.handle("store:remove", (_event, key) => {
   removeValue(key);
+  if (key === SEED_WALLET_CONNECTION_STORE) seedWalletSession.connectionChanged();
 });
 
 ipcMain.handle("native-auth:is-available", () => {
@@ -2258,14 +2326,252 @@ ipcMain.handle("native-auth:is-available", () => {
 });
 
 /** Restrict privileged desktop calls to the owned main frame at the bound origin. */
-function isMainRenderer(event: IpcMainInvokeEvent): boolean {
+function isMainRenderer(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
   return Boolean(
     mainWindow &&
+      !mainWindow.isDestroyed() &&
+      event.senderFrame &&
       event.sender === mainWindow.webContents &&
       event.senderFrame === mainWindow.webContents.mainFrame &&
       new URL(event.senderFrame.url).origin === `http://localhost:${PORT}`
   );
 }
+
+let nativeWalletKeychain: MacWalletKeychainNative | null = null;
+if (process.platform === "darwin") {
+  try {
+    nativeWalletKeychain = createRequire(__filename)(
+      path.join(__dirname, "assets", "native", "macos-wallet-keychain.node"),
+    ) as MacWalletKeychainNative;
+  } catch {
+    Logger.warn("macOS wallet Keychain bridge is unavailable");
+  }
+}
+
+let walletPasswordNavigation = 0;
+let walletSavePrompt: AbortController | null = null;
+let walletAuthenticationSignal: AbortSignal | undefined;
+const walletKeychain = new WalletKeychain(
+  nativeWalletKeychain,
+  path.resolve(app.getPath("userData")),
+  async (address, password) => {
+    const wallet = await getSeedWallet(address);
+    if (!wallet) return false;
+    try {
+      const decrypted = await decryptData(
+        wallet.address,
+        wallet.address_hashed,
+        password,
+      );
+      return decrypted.toLowerCase() === wallet.address.toLowerCase();
+    } catch {
+      return false;
+    }
+  },
+);
+
+const seedWalletSession = new SeedWalletSession(
+  getSeedWallet,
+  (address) => walletKeychain.request(address),
+  () => getValue(SEED_WALLET_CONNECTION_STORE),
+  (requestId) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("seed-connector-settled", requestId);
+    }
+  },
+);
+
+function requireWalletPasswordRenderer(event: IpcMainInvokeEvent): void {
+  if (!isMainRenderer(event)) {
+    throw new Error("Wallet password request is not allowed");
+  }
+}
+
+ipcMain.handle("wallet-passwords:is-available", (event) => {
+  requireWalletPasswordRenderer(event);
+  return walletKeychain.isAvailable();
+});
+
+ipcMain.handle("wallet-passwords:generate", (event) => {
+  requireWalletPasswordRenderer(event);
+  return walletKeychain.generate();
+});
+
+ipcMain.handle("wallet-passwords:prepare-unlock", (event, address: unknown, attempt: unknown) => {
+  requireWalletPasswordRenderer(event);
+  const owner = mainWindow;
+  const navigation = walletPasswordNavigation;
+  const isCurrent = () =>
+    Boolean(owner?.isVisible()) &&
+    navigation === walletPasswordNavigation && isMainRenderer(event);
+  return seedWalletSession.prepareSavedUnlock(address, attempt, async (signal) => {
+    if (!isCurrent()) return { ok: false, code: "unavailable" };
+    if (walletSavePrompt) return { ok: false, code: "busy" };
+    walletAuthenticationSignal = signal;
+    try {
+      if (!(await walletKeychain.hasSavedPassword(address))) {
+        return { ok: false, code: "not-saved" };
+      }
+      if (!isCurrent() || signal.aborted || !(await walletKeychain.authenticate(signal))) {
+        return { ok: false, code: "cancelled" };
+      }
+      return { ok: true, value: null };
+    } finally {
+      if (walletAuthenticationSignal === signal) walletAuthenticationSignal = undefined;
+    }
+  }, isCurrent);
+});
+
+ipcMain.handle("wallet-passwords:cancel-unlock", (event, attempt: unknown) => {
+  requireWalletPasswordRenderer(event);
+  seedWalletSession.cancelSavedUnlock(attempt);
+});
+
+ipcMain.handle("wallet-passwords:unlock", (event, address: unknown, password: unknown, attempt: unknown) => {
+  requireWalletPasswordRenderer(event);
+  const navigation = walletPasswordNavigation;
+  return seedWalletSession.unlock(
+    address,
+    password,
+    () => navigation === walletPasswordNavigation && isMainRenderer(event),
+    attempt,
+  );
+});
+
+ipcMain.handle("wallet-passwords:lock", (event) => {
+  requireWalletPasswordRenderer(event);
+  walletSavePrompt?.abort();
+  seedWalletSession.lock();
+});
+
+ipcMain.handle("wallet-passwords:recover", async (event, address: unknown, field: unknown, password: unknown) => {
+  requireWalletPasswordRenderer(event);
+  const owner = mainWindow;
+  if (!owner || !owner.isVisible() || walletSavePrompt || walletAuthenticationSignal) {
+    return { ok: false, code: "busy" };
+  }
+  if (
+    typeof address !== "string" ||
+    !isAddress(address) ||
+    (field !== "mnemonic" && field !== "privateKey" && field !== "both")
+  ) {
+    return { ok: false, code: "failed" };
+  }
+  const displayAddress = getAddress(address);
+  const navigation = walletPasswordNavigation;
+  const controller = new AbortController();
+  walletSavePrompt = controller;
+  const isCurrent = () => !controller.signal.aborted &&
+    navigation === walletPasswordNavigation && isMainRenderer(event);
+  try {
+    const result = await seedWalletSession.recover(address, field, password, async () => {
+      if (!isCurrent()) return false;
+      const { response } = await dialog.showMessageBox(owner, {
+        type: "warning",
+        message: "Show this wallet’s recovery information?",
+        detail: `Wallet address: ${displayAddress}\nAnyone with this information can control the wallet.`,
+        buttons: ["Cancel", "Continue"],
+        defaultId: 0,
+        cancelId: 0,
+        signal: controller.signal,
+      });
+      return response === 1 && isCurrent();
+    });
+    return isCurrent() ? result : { ok: false, code: "unavailable" };
+  } finally {
+    walletSavePrompt = null;
+  }
+});
+
+ipcMain.handle("wallet-passwords:has-saved", (event, address: unknown) => {
+  requireWalletPasswordRenderer(event);
+  return walletKeychain.hasSavedPassword(address);
+});
+
+function walletSaveConfirmation(event: IpcMainInvokeEvent, settingUp = false) {
+  const owner = mainWindow;
+  const navigation = walletPasswordNavigation;
+  const isCurrent = () => navigation === walletPasswordNavigation && isMainRenderer(event);
+  const confirm = async () => {
+    if (!owner?.isVisible() || !isCurrent()) return "cancelled" as const;
+    // The owner can display one native sheet at a time.
+    if (walletSavePrompt || walletAuthenticationSignal) return "busy" as const;
+    const controller = new AbortController();
+    walletSavePrompt = controller;
+    try {
+      const { response } = await dialog.showMessageBox(owner, {
+        type: "question",
+        message: "Save this wallet password on this Mac?",
+        detail: "The password stays in this Mac’s Keychain. You can remove it in the wallet’s settings.",
+        buttons: ["Save Password", settingUp ? "Cancel" : "Not Now"],
+        defaultId: 0,
+        cancelId: 1,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || !isCurrent()) return "cancelled" as const;
+      return response === 0 ? ("save" as const) : ("skip" as const);
+    } finally {
+      walletSavePrompt = null;
+    }
+  };
+  return { confirm, isCurrent };
+}
+
+ipcMain.handle(
+  "wallet-passwords:offer-save",
+  (event, address: unknown, password: unknown) => {
+    requireWalletPasswordRenderer(event);
+    return walletKeychain.offerSave(address, password, walletSaveConfirmation(event).confirm);
+  },
+);
+
+ipcMain.handle(
+  "wallet-passwords:setup-with-keychain",
+  async (event, name: unknown, password: unknown, source: unknown): Promise<WalletPasswordResult<null>> => {
+    requireWalletPasswordRenderer(event);
+    if (!walletKeychain.isAvailable()) return { ok: false, code: "unavailable" };
+    if (
+      typeof name !== "string" || !/^[a-zA-Z0-9 ]+$/.test(name) ||
+      typeof password !== "string" || password.length < 6 || password.length > 4096 ||
+      /\s/.test(password)
+    ) return { ok: false, code: "wallet-setup-failed" };
+
+    const { confirm, isCurrent } = walletSaveConfirmation(event, true);
+    try {
+      let imported: SeedWalletImport | undefined;
+      if (source !== undefined) {
+        if (!source || typeof source !== "object") return { ok: false, code: "wallet-setup-failed" };
+        const { address, mnemonic, privateKey } = source as Record<string, unknown>;
+        if (
+          typeof address !== "string" || !isAddress(address) ||
+          typeof mnemonic !== "string" || typeof privateKey !== "string" ||
+          computeAddress(privateKey) !== getAddress(address)
+        ) return { ok: false, code: "wallet-setup-failed" };
+        imported = { address: getAddress(address), mnemonic, privateKey };
+        if (await getSeedWallet(imported.address)) return { ok: false, code: "wallet-setup-failed" };
+      }
+
+      const wallet = await prepareSeedWallet(name, password, imported);
+      const result = await walletKeychain.saveForSetup(wallet.address, password, confirm, async () => {
+        if (!isCurrent()) throw new Error("Wallet setup was cancelled");
+        await insertSeedWallet(wallet);
+      });
+      if (result.ok && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("seed-wallets-change");
+      }
+      return result;
+    } catch {
+      return { ok: false, code: "wallet-setup-failed" };
+    }
+  },
+);
+
+ipcMain.handle("wallet-passwords:forget", async (event, address: unknown) => {
+  requireWalletPasswordRenderer(event);
+  const result = await walletKeychain.forget(address);
+  if (result.ok) seedWalletSession.invalidateSavedUnlock(address);
+  return result;
+});
 
 const DESKTOP_VALIDATOR_VISIBLE_KEY = "desktop-validator-visible";
 
@@ -2289,6 +2595,13 @@ ipcMain.handle("desktop-validator:status", (event) => {
     throw new Error("Validator status is only available in the main window");
   }
   return getDesktopValidatorStatus();
+});
+
+ipcMain.handle("desktop-validator:is-installed", (event) => {
+  if (!isMainRenderer(event)) {
+    throw new Error("Validator installation is only available in the main window");
+  }
+  return isDesktopValidatorInstalled();
 });
 
 ipcMain.handle("desktop-validator:open", (event) => {
@@ -2319,6 +2632,15 @@ ipcMain.handle("native-auth:restore-profiles", (event, state: unknown) => {
 ipcMain.handle("native-auth:profiles-ready", (event) => {
   desktopProfileBackend(event);
   if (mainWindow) profileReadinessCallbacks.get(mainWindow)?.();
+});
+ipcMain.handle("native-auth:restart-profile-restore", (event) => {
+  const backend = desktopProfileBackend(event);
+  if (!desktopProfiles.hasRestoreFailure(backend)) {
+    throw new Error("No Desktop profile restore failure requires a restart");
+  }
+  // Chromium's synchronous macOS Safe Storage can cache a failed key lookup
+  // for the life of the process. A new renderer alone cannot retry it.
+  return requestApplicationQuit({ restart: true });
 });
 ipcMain.handle("native-auth:save-profiles", (event, state: unknown) =>
   desktopProfiles.save(desktopProfileBackend(event), state),
@@ -2444,236 +2766,37 @@ ipcMain.on("install-update", () => {
   installUpdate();
 });
 
-ipcMain.on(
+ipcMain.handle(
   "seed-connector-init-request",
-  (_event, request: SeedWalletRequest) => {
-    Logger.info(`Seed connector init request: ${request.requestId}`);
-    mainWindow?.webContents.send("seed-connector-init-request", request);
+  (event, request: unknown) => {
+    requireWalletPasswordRenderer(event);
+    return seedWalletSession.start(request, (pending) =>
+      event.sender.send("seed-connector-init-request", pending),
+    );
   },
 );
 
 ipcMain.on(
   "seed-connector-show-toast",
-  (_event, toast: { type: string; message: string }) => {
-    mainWindow?.webContents.send("seed-connector-show-toast", toast);
+  (event, toast: { type: string; message: string }) => {
+    if (isMainRenderer(event)) event.sender.send("seed-connector-show-toast", toast);
   },
 );
 
-ipcMain.on("seed-connector-confirm", (_event, request: SeedWalletRequest) => {
-  Logger.info(`Seed connector confirm: ${request.requestId}`);
-  mainWindow?.webContents.send("seed-connector-confirm", request);
+ipcMain.on("seed-connector-confirm", (event, requestId: unknown) => {
+  if (isMainRenderer(event)) void seedWalletSession.confirm(requestId);
 });
 
-ipcMain.on("seed-connector-reject", (_event, request: SeedWalletRequest) => {
-  Logger.info(`Seed connector reject: ${request.requestId}`);
-  mainWindow?.webContents.send("seed-connector-reject", request);
+ipcMain.on("seed-connector-reject", (event, requestId: unknown) => {
+  if (isMainRenderer(event)) seedWalletSession.reject(requestId);
 });
 
-ipcMain.on("seed-connector-disconnect", () => {
-  Logger.info(`Seed connector disconnect`);
-  mainWindow?.webContents.send("seed-connector-disconnect");
-});
-
-ipcMain.on(ADD_RPC_PROVIDER, (event, args: [string, string]) => {
-  const [name, url] = args;
-  Logger.info(`Adding RPC provider: ${name}-${url}`);
-  addRpcProvider(name, url)
-    .then(async (id) => {
-      Logger.info(`RPC provider added: ${id}`);
-      rpcProviders = await getRpcProviders();
-      event.returnValue = {
-        error: false,
-        data: id,
-      };
-    })
-    .catch((error) => {
-      Logger.error(`Error adding RPC provider: ${error}`);
-      event.returnValue = {
-        error: true,
-        data: error,
-      };
-    });
-});
-
-ipcMain.on(SET_RPC_PROVIDER_ACTIVE, async (event, id: number) => {
-  setRpcProviderActive(id)
-    .then(async () => {
-      await createScheduledTasks();
-      event.returnValue = {
-        error: false,
-      };
-    })
-    .catch((error) => {
-      event.returnValue = {
-        error: true,
-        data: error,
-      };
-    });
-});
-
-ipcMain.on(DEACTIVATE_RPC_PROVIDER, (event, id: number) => {
-  deactivateRpcProvider(id)
-    .then(async () => {
-      await createScheduledTasks();
-      event.returnValue = { error: false };
-    })
-    .catch((error) => {
-      event.returnValue = { error: true, data: error };
-    });
-});
-
-ipcMain.on(DELETE_RPC_PROVIDER, (event, id: number) => {
-  deleteRpcProvider(id)
-    .then(async () => {
-      rpcProviders = await getRpcProviders();
-      event.returnValue = { error: false };
-    })
-    .catch((error) => {
-      event.returnValue = { error: true, data: error };
-    });
-});
-
-ipcMain.on(MANUAL_START_WORKER, (event, args: [string]) => {
-  const [namespace] = args;
-  const worker = scheduledWorkers.find(
-    (worker) => worker.getNamespace() === namespace,
-  );
-  if (worker) {
-    const data = worker.manualStart();
-    event.returnValue = { error: !data.status, data: data.message };
-  } else {
-    event.returnValue = { error: true, data: "Worker not found" };
-  }
-});
-
-ipcMain.handle(FULL_REFRESH_WORKER, async (_event, args: [string]) => {
-  const [namespace] = args;
-  Logger.info(`[${namespace}] Full refresh worker`);
-  const worker = scheduledWorkers.find(
-    (worker) =>
-      worker instanceof ResettableScheduledWorker &&
-      worker.getNamespace() === namespace,
-  ) as ResettableScheduledWorker | undefined;
-  if (!worker) {
-    return {
-      error: true,
-      data: "Worker not found",
-    };
-  }
-
-  const data = await worker.fullRefresh();
-  return { error: !data.status, data: data.message };
-});
-
-ipcMain.on(RESET_TRANSACTIONS_TO_BLOCK, (event, args: [string, number]) => {
-  const [namespace, blockNo] = args;
-  Logger.info(`[${namespace}] Reset to block: ${blockNo}`);
-  const transactionsWorker = scheduledWorkers.find(
-    (worker) =>
-      worker instanceof TransactionsScheduledWorker &&
-      worker.getNamespace() === namespace,
-  ) as TransactionsScheduledWorker | undefined;
-  if (!transactionsWorker) {
-    event.returnValue = {
-      error: true,
-      data: "Transactions worker not found",
-    };
-  } else {
-    transactionsWorker.resetToBlock(blockNo).then((data) => {
-      event.returnValue = { error: !data.status, data: data.message };
-    });
-  }
-});
-
-ipcMain.on(RECALCULATE_TRANSACTIONS_OWNERS, (event) => {
-  Logger.info(`Recalculating owners`);
-  const transactionsWorker = scheduledWorkers.find(
-    (worker) => worker instanceof TransactionsScheduledWorker,
-  );
-  if (!transactionsWorker) {
-    event.returnValue = { error: true, data: "Transactions worker not found" };
-  } else {
-    transactionsWorker.recalculateTransactionsOwners().then((data) => {
-      event.returnValue = { error: !data.status, data: data.message };
-    });
-  }
-});
-
-ipcMain.handle(RECONCILE_TRANSACTIONS, async (_event, args: [number]) => {
-  const [fromBlock] = args;
-  Logger.info(`Reconciling transactions from block ${fromBlock}`);
-  if (!Number.isInteger(fromBlock) || fromBlock < TRANSACTIONS_START_BLOCK) {
-    return {
-      error: true,
-      data: `Reconciliation block must be an integer at or above ${TRANSACTIONS_START_BLOCK}`,
-    };
-  }
-  const transactionBlock = await getDb()
-    .getRepository(TransactionBlock)
-    .findOne({ where: { id: 1 } });
-  if (!transactionBlock) {
-    return {
-      error: true,
-      data: "Transactions must be synced before reconciliation",
-    };
-  }
-  if (fromBlock > transactionBlock.block) {
-    return {
-      error: true,
-      data: `Reconciliation block cannot exceed the local transaction block ${transactionBlock.block}`,
-    };
-  }
-  const transactionsWorker = scheduledWorkers.find(
-    (worker) => worker instanceof TransactionsScheduledWorker,
-  ) as TransactionsScheduledWorker | undefined;
-  if (!transactionsWorker) {
-    return { error: true, data: "Transactions worker not found" };
-  }
-
-  const data = await transactionsWorker.reconcileTransactions(
-    fromBlock,
-    transactionBlock.block,
-  );
-  return { error: !data.status, data: data.message };
-});
-
-ipcMain.on(RESET_WORKER, (event, args: [string]) => {
-  const [namespace] = args;
-  Logger.info(`[${namespace}] Reset worker`);
-  const worker = scheduledWorkers.find(
-    (worker) =>
-      worker instanceof ResettableScheduledWorker &&
-      worker.getNamespace() === namespace,
-  ) as ResettableScheduledWorker | undefined;
-  if (!worker) {
-    event.returnValue = {
-      error: true,
-      data: "Worker not found",
-    };
-  } else {
-    worker.reset().then((data) => {
-      event.returnValue = { error: !data.status, data: data.message };
-    });
-  }
-});
-
-ipcMain.on(STOP_WORKER, (event, args: [string]) => {
-  const [namespace] = args;
-  Logger.info(`[${namespace}] Stop worker`);
-  const worker = scheduledWorkers.find(
-    (worker) =>
-      worker instanceof ScheduledWorker && worker.getNamespace() === namespace,
-  ) as ScheduledWorker | undefined;
-  if (!worker) {
-    event.returnValue = {
-      error: true,
-      data: "Worker not found",
-    };
-  } else {
-    worker.manualStop().then((data) => {
-      event.returnValue = { error: !data.status, data: data.message };
-    });
-  }
+ipcMain.handle("seed-connector-disconnect", (event) => {
+  requireWalletPasswordRenderer(event);
+  removeValue(SEED_WALLET_CONNECTION_STORE);
+  walletSavePrompt?.abort();
+  seedWalletSession.lock();
+  event.sender.send("seed-connector-disconnect");
 });
 
 ipcMain.handle(

@@ -1,10 +1,13 @@
 "use client";
 
+import IconButton from "@/components/utils/button/IconButton";
+
 import DropsListItemDeleteDropModal from "@/components/drops/view/item/options/delete/DropsListItemDeleteDropModal";
 import CommonAnimationOpacity from "@/components/utils/animation/CommonAnimationOpacity";
 import CommonAnimationWrapper from "@/components/utils/animation/CommonAnimationWrapper";
 import CommonDropdownItemsDefaultWrapper from "@/components/utils/select/dropdown/CommonDropdownItemsDefaultWrapper";
 import { useAuth } from "@/components/auth/Auth";
+import { canReplyFromSession } from "@/helpers/waves/drop-reply-eligibility";
 import type { ExtendedDrop } from "@/helpers/waves/drop.helpers";
 import {
   type QuickCurationAction,
@@ -14,6 +17,7 @@ import { useDropCurationMembershipMutation } from "@/hooks/drops/useDropCuration
 import { useDropInteractionRules } from "@/hooks/drops/useDropInteractionRules";
 import { getProfileWaveIdentity } from "@/hooks/useProfileWave";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import useIsMobileLayoutViewport from "@/hooks/useIsMobileLayoutViewport";
 import { t } from "@/i18n/messages";
 import {
   EllipsisVerticalIcon,
@@ -56,8 +60,13 @@ export default function WaveDropActionsMore({
   showOnlyQuickRemove = false,
   standaloneQuickRemoveCuration = null,
 }: WaveDropActionsMoreProps) {
-  const { connectedProfile } = useAuth();
+  const auth = useAuth();
+  const { connectedProfile } = auth;
+  const standaloneRemoval = canReplyFromSession(auth)
+    ? standaloneQuickRemoveCuration
+    : null;
   const locale = useBrowserLocale();
+  const isMobileLayoutViewport = useIsMobileLayoutViewport();
   const [isOpen, setIsOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isCurationsDialogOpen, setIsCurationsDialogOpen] = useState(false);
@@ -81,7 +90,7 @@ export default function WaveDropActionsMore({
       Boolean(connectedProfile?.handle),
   });
   const quickRemoveCuration = showOnlyQuickRemove
-    ? standaloneQuickRemoveCuration
+    ? standaloneRemoval
     : availableQuickRemoveCuration;
   const { updateMembershipAsync } = useDropCurationMembershipMutation({
     dropId: drop.id,
@@ -150,10 +159,13 @@ export default function WaveDropActionsMore({
         content={<span className="tw-text-xs">More</span>}
         disabled={isOpen}
       >
-        <button
+        <IconButton
+          type="submit"
+          size={32}
+          variant="ghost"
+          shape="circle"
           ref={buttonRef}
           data-curation-card-actions
-          className="tw-flex tw-size-8 tw-cursor-pointer tw-items-center tw-justify-center tw-rounded-full tw-border-0 tw-bg-transparent tw-p-0 tw-text-iron-400 tw-transition-colors tw-duration-200 tw-ease-out desktop-hover:hover:tw-bg-iron-800 desktop-hover:hover:tw-text-iron-200"
           onClick={(event) => {
             event.stopPropagation();
             handleOpenChange(!isOpen);
@@ -163,12 +175,20 @@ export default function WaveDropActionsMore({
           aria-expanded={isOpen}
         >
           <EllipsisVerticalIcon className="tw-h-5 tw-w-5 tw-flex-shrink-0 tw-transition tw-duration-300 tw-ease-out" />
-        </button>
+        </IconButton>
       </DropActionTooltip>
       <CommonDropdownItemsDefaultWrapper
         isOpen={isOpen}
         setOpen={handleOpenChange}
         buttonRef={buttonRef}
+        scrollCue={
+          !showOnlyQuickRemove && !isMobileLayoutViewport
+            ? {
+                downLabel: t(locale, "waves.drop.actions.scrollForMore"),
+                upLabel: t(locale, "waves.drop.actions.scrollUp"),
+              }
+            : undefined
+        }
       >
         <li className="tw-list-none">
           <div className="tw-flex tw-flex-col tw-gap-y-1 tw-py-1">

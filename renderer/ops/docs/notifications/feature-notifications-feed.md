@@ -11,8 +11,8 @@ with a multi-select cause filter, grouped reactions, and inline drop previews.
 ## Location in the Site
 
 - Route: `/notifications`.
-- Reached by clicking the desktop sidebar bell, choosing `View all
-  notifications` in its preview, or using mobile/app notifications navigation.
+- Reached by clicking the desktop sidebar bell, choosing `View all notifications`
+  in its preview, or using mobile/app notifications navigation.
 - Opened directly from URL, including `/notifications?reload=true`.
 
 ## Entry Points
@@ -22,6 +22,10 @@ with a multi-select cause filter, grouped reactions, and inline drop previews.
   navigation opens the full feed directly.
 - Open `/notifications` directly.
 - Open `/notifications?reload=true` to force one refetch/read pass.
+
+Select the gear beside **Notifications** in the desktop inbox or full feed
+to open the **Notifications** tab in [Preferences](feature-profile-preferences.md).
+In the mobile app, the gear is to the left of the feed filter.
 
 ## Desktop Inbox
 
@@ -40,6 +44,21 @@ reactor avatars, and one drop preview, including reactions loaded through
 many avatars. Additional reaction types show a `+N more` count. Unavailable emojis show
 their text code instead. Mentions and wave tags
 in previews appear as `@handle` and `#wave`, without storage brackets.
+
+Regular and encrypted message previews render Markdown formatting, including
+bold, italic, strikethrough, lists, and code, within two compact lines. Drop titles
+keep their original plain-text formatting, and separate message parts retain
+their Markdown block boundaries. A wave drop preview can show one inline image
+uploaded to 6529 as a thumbnail beside the text. Links, external images, and
+images in encrypted previews appear as text labels. Selecting the row opens
+the related message. Encrypted previews are available from this device's local
+history.
+Known custom emoji shortcodes render as compact emoji images in regular and
+encrypted previews, including encrypted rows on the full notifications page.
+Native emoji shortcodes render as their Unicode emoji, which keep their normal
+appearance. Unknown shortcodes remain readable
+as text, and code spans keep shortcodes literal. Encrypted previews use the full
+trusted emoji catalog without requesting individual emoji from the message.
 
 Grouped reactions and returned voting credits use the wave picture as their
 main image. A single reaction uses the person's profile picture. The bell is
@@ -82,7 +101,9 @@ provides filters, grouped reactions, and richer drop interactions.
   `Loading notifications is taking longer than expected. Please try again.`
   with `Try again`.
 - Empty state: `No notifications found` with `Explore Waves` and
-  `Create a Wave`.
+  `Create a Wave`. The icon, message, and actions are centered in the available
+  feed area, with compact actions stacked on narrow screens. The description's
+  `following` link opens Waves, and `creating a Wave` opens wave creation.
 
 ## Feed Filters
 

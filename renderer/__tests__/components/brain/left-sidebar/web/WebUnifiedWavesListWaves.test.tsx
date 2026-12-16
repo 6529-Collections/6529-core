@@ -1,3 +1,4 @@
+import type WebBrainLeftSidebarWave from "@/components/brain/left-sidebar/web/WebBrainLeftSidebarWave";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import {
@@ -16,6 +17,7 @@ import { useSeizeSettingsOptional } from "@/contexts/SeizeSettingsContext";
 import { useMyStream } from "@/contexts/wave/MyStreamContext";
 import { createMockMinimalWave } from "@/__tests__/utils/mockFactories";
 
+const mockOpenWave = jest.fn();
 let mockIsTouchDevice = false;
 let mockAuthResult = {
   connectedProfile: { handle: "alice" } as { readonly handle: string } | null,
@@ -27,7 +29,7 @@ jest.mock("@/components/utils/button/PrimaryButton", () => (props: any) => (
 ));
 jest.mock("@/hooks/useCreateModalState", () => ({
   __esModule: true,
-  default: () => ({ openWave: jest.fn(), isApp: false }),
+  default: () => ({ openWave: mockOpenWave, isApp: false }),
 }));
 jest.mock("@/hooks/useIsTouchDevice", () => ({
   __esModule: true,
@@ -113,6 +115,14 @@ const flushAnimatedSidebarRows = async () => {
   });
 };
 
+const advanceAnimatedSidebarRowsPastEnter = async () => {
+  await act(async () => {
+    jest.advanceTimersToNextFrame();
+    jest.advanceTimersToNextFrame();
+    await Promise.resolve();
+  });
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
   globalThis.localStorage.clear();
@@ -160,9 +170,11 @@ const renderWebWaves = (
     />
   );
 
-jest.mock(
-  "@/components/brain/left-sidebar/web/WebBrainLeftSidebarWave",
-  () => (props: any) => (
+jest.mock("@/components/brain/left-sidebar/web/WebBrainLeftSidebarWave", () => {
+  const { SidebarSubwavesToggle } = jest.requireActual<
+    typeof import("@/components/brain/left-sidebar/waves/SidebarSubwavesToggle")
+  >("@/components/brain/left-sidebar/waves/SidebarSubwavesToggle");
+  return (props: React.ComponentProps<typeof WebBrainLeftSidebarWave>) => (
     <div
       data-testid={`wave-${props.wave.id}`}
       data-pin={String(props.showPin)}
@@ -170,8 +182,37 @@ jest.mock(
       data-can-expand={String(props.canExpand)}
       data-unread-subwaves={String(props.hasUnreadSubwaves)}
       data-score-details-disabled={String(props.scoreDetailsDisabled)}
-    ></div>
-  )
+    >
+      {props.onToggleSubwaves && (
+        <SidebarSubwavesToggle
+          isExpanded={props.subwavesExpanded ?? false}
+          isLoading={props.subwavesLoading ?? false}
+          onClick={() => props.onToggleSubwaves?.(props.wave.id)}
+          parentWaveName={props.wave.name}
+          unreadDropsCount={props.unreadSubwaveDropsCount ?? 0}
+        />
+      )}
+    </div>
+  );
+});
+
+it.each([false, true])(
+  "keeps the create action named and operable with isCollapsed=%s",
+  (isCollapsed) => {
+    renderWebWaves({ isCollapsed });
+
+    const createButton = screen.getByRole("button", {
+      name: /^Create wave$/,
+    });
+    expect(createButton).toHaveAttribute("data-tooltip-content", "Create wave");
+    if (isCollapsed) {
+      expect(within(createButton).queryByText("Create wave")).toBeNull();
+    } else {
+      expect(within(createButton).getByText("Create wave")).toBeVisible();
+    }
+    fireEvent.click(createButton);
+    expect(mockOpenWave).toHaveBeenCalledTimes(1);
+  }
 );
 
 it("suppresses announcement and wave-row score details during an empty search", () => {
@@ -567,70 +608,87 @@ it("passes pin controls through for pinned announcement waves", () => {
 });
 
 it("expands regular subwaves and keeps child rows unpinned", async () => {
-  renderWebWaves({
-    waves: [
-      createMockMinimalWave({
-        id: "parent",
-        hasSubwaves: true,
-      }),
-      createMockMinimalWave({
-        id: "child",
-        parentWaveId: "parent",
-        hasSubwaves: true,
-        createdAt: 10,
-        unreadDropsCount: 1,
-        isFollowing: true,
-      }),
-    ],
-  });
+  // Fake animation frames keep the entering state observable under CI load.
+  jest.useFakeTimers();
 
-  expect(screen.getByTestId("wave-parent")).toHaveAttribute(
-    "data-unread-subwaves",
-    "true"
-  );
-  expect(screen.queryByTestId("wave-child")).toBeNull();
-  const collapsedVirtualizerOptions =
-    mockUseVirtualizedWaves.mock.calls.at(-1)?.[0];
-  expect(
-    collapsedVirtualizerOptions.rowHeight(collapsedVirtualizerOptions.items[0])
-  ).toBe(62);
-  expect(
-    collapsedVirtualizerOptions.rowHeight(collapsedVirtualizerOptions.items[1])
-  ).toBe(42);
+  try {
+    renderWebWaves({
+      waves: [
+        createMockMinimalWave({
+          id: "parent",
+          hasSubwaves: true,
+        }),
+        createMockMinimalWave({
+          id: "child",
+          parentWaveId: "parent",
+          hasSubwaves: true,
+          createdAt: 10,
+          unreadDropsCount: 1,
+          isFollowing: true,
+        }),
+      ],
+    });
 
-  fireEvent.click(
-    screen.getByRole("button", {
-      name: "View 1 subwave for Mock Wave",
-    })
-  );
-  await flushAnimatedSidebarRows();
+    expect(screen.getByTestId("wave-parent")).toHaveAttribute(
+      "data-unread-subwaves",
+      "true"
+    );
+    expect(screen.queryByTestId("wave-child")).toBeNull();
+    const collapsedVirtualizerOptions =
+      mockUseVirtualizedWaves.mock.calls.at(-1)?.[0];
+    expect(
+      collapsedVirtualizerOptions.rowHeight(
+        collapsedVirtualizerOptions.items[0]
+      )
+    ).toBe(62);
+    expect(collapsedVirtualizerOptions.items).toHaveLength(1);
 
-  expect(loadSubwavesForParent).toHaveBeenCalledWith("parent");
-  expect(
-    screen.getByRole("button", {
-      name: "Hide Mock Wave subwaves",
-    })
-  ).toHaveAttribute("aria-expanded", "true");
-  expect(screen.getByTestId("wave-parent")).toHaveAttribute(
-    "data-unread-subwaves",
-    "false"
-  );
-  expect(screen.getByTestId("wave-child")).toHaveAttribute("data-depth", "1");
-  expect(screen.getByTestId("wave-child")).toHaveAttribute(
-    "data-can-expand",
-    "false"
-  );
-  expect(screen.getByTestId("wave-child").parentElement).toHaveAttribute(
-    "data-sidebar-subwave-row-state",
-    "entering"
-  );
-  const expandedVirtualizerOptions =
-    mockUseVirtualizedWaves.mock.calls.at(-1)?.[0];
-  const expandedToggleRow = expandedVirtualizerOptions.items.find(
-    (row: { readonly key: string }) => row.key === "parent:subwaves-toggle"
-  );
-  expect(expandedVirtualizerOptions.rowHeight(expandedToggleRow)).toBe(38);
-  expect(screen.getByTestId("wave-child")).toHaveAttribute("data-pin", "false");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Expand Mock Wave subwaves",
+      })
+    );
+    await flushAnimatedSidebarRows();
+
+    expect(loadSubwavesForParent).toHaveBeenCalledWith("parent");
+    expect(
+      screen.getByRole("button", {
+        name: "Collapse Mock Wave subwaves",
+      })
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("wave-parent")).toHaveAttribute(
+      "data-unread-subwaves",
+      "false"
+    );
+    expect(screen.getByTestId("wave-child")).toHaveAttribute("data-depth", "1");
+    expect(screen.getByTestId("wave-child")).toHaveAttribute(
+      "data-can-expand",
+      "false"
+    );
+    expect(screen.getByTestId("wave-child").parentElement).toHaveAttribute(
+      "data-sidebar-subwave-row-state",
+      "entering"
+    );
+    const expandedVirtualizerOptions =
+      mockUseVirtualizedWaves.mock.calls.at(-1)?.[0];
+    const expandedChildRow = expandedVirtualizerOptions.items.find(
+      (row: { readonly key: string }) => row.key === "parent:child"
+    );
+    expect(expandedVirtualizerOptions.rowHeight(expandedChildRow)).toBe(48);
+    expect(screen.getByTestId("wave-child")).toHaveAttribute(
+      "data-pin",
+      "false"
+    );
+
+    await advanceAnimatedSidebarRowsPastEnter();
+
+    expect(screen.getByTestId("wave-child").parentElement).toHaveAttribute(
+      "data-sidebar-subwave-row-state",
+      "entered"
+    );
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it("hides expanded child rows immediately while the sidebar is collapsed", async () => {
@@ -659,7 +717,7 @@ it("hides expanded child rows immediately while the sidebar is collapsed", async
 
   fireEvent.click(
     screen.getByRole("button", {
-      name: "View 1 subwave for Mock Wave",
+      name: "Expand Mock Wave subwaves",
     })
   );
   await flushAnimatedSidebarRows();
@@ -679,12 +737,12 @@ it("hides expanded child rows immediately while the sidebar is collapsed", async
   expect(screen.queryByTestId("wave-child")).toBeNull();
   expect(
     screen.queryByRole("button", {
-      name: "Hide Mock Wave subwaves",
+      name: "Collapse Mock Wave subwaves",
     })
   ).toBeNull();
   expect(
     screen.queryByRole("button", {
-      name: "View 1 subwave for Mock Wave",
+      name: "Expand Mock Wave subwaves",
     })
   ).toBeNull();
   expect(screen.getByTestId("wave-parent")).toHaveAttribute(
@@ -707,7 +765,7 @@ it("hides expanded child rows immediately while the sidebar is collapsed", async
 
   expect(
     screen.getByRole("button", {
-      name: "Hide Mock Wave subwaves",
+      name: "Collapse Mock Wave subwaves",
     })
   ).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByTestId("wave-child")).toBeInTheDocument();
@@ -738,7 +796,7 @@ it("keeps child rows mounted while collapse animation runs", async () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "View 1 subwave for Mock Wave",
+        name: "Expand Mock Wave subwaves",
       })
     );
     await flushAnimatedSidebarRows();
@@ -747,7 +805,7 @@ it("keeps child rows mounted while collapse animation runs", async () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Hide Mock Wave subwaves",
+        name: "Collapse Mock Wave subwaves",
       })
     );
     await flushAnimatedSidebarRows();
@@ -799,7 +857,7 @@ it("drops highly rated child rows when their parent leaves the section", async (
     );
     fireEvent.click(
       within(worthCheckingOutWaves).getByRole("button", {
-        name: "View 1 subwave for Mock Wave",
+        name: "Expand Mock Wave subwaves",
       })
     );
     await flushAnimatedSidebarRows();
@@ -859,7 +917,7 @@ it("auto-expands the parent for the active subwave", () => {
 
   expect(
     screen.getByRole("button", {
-      name: "Hide Mock Wave subwaves",
+      name: "Collapse Mock Wave subwaves",
     })
   ).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByTestId("wave-child")).toBeInTheDocument();
@@ -900,9 +958,9 @@ it("keeps the active parent tree ahead of newly paginated roots", async () => {
   expect(
     mockUseVirtualizedWaves.mock.calls
       .at(-1)?.[0]
-      .items.slice(0, 3)
+      .items.slice(0, 2)
       .map((row: any) => row.key)
-  ).toEqual(["parent", "parent:subwaves-toggle", "parent:child"]);
+  ).toEqual(["parent", "parent:child"]);
 
   rerender(
     <WebUnifiedWavesListWaves
@@ -917,9 +975,9 @@ it("keeps the active parent tree ahead of newly paginated roots", async () => {
   expect(
     mockUseVirtualizedWaves.mock.calls
       .at(-1)?.[0]
-      .items.slice(0, 3)
+      .items.slice(0, 2)
       .map((row: any) => row.key)
-  ).toEqual(["parent", "parent:subwaves-toggle", "parent:child"]);
+  ).toEqual(["parent", "parent:child"]);
 });
 
 it("keeps active root waves in normal activity order", () => {

@@ -3,6 +3,8 @@ import displayTimeZoneMessages from "@/i18n/messages/displayTimeZone.fr-FR.json"
 import shareDropsImageMessages from "@/i18n/messages/shareDropsImage.fr-FR.json";
 import delegationTapGuideMessages from "@/i18n/messages/delegationTapGuide.fr-FR.json";
 import networkTdhConsolidationMessages from "@/i18n/messages/networkTdhConsolidation.fr-FR.json";
+import identityMoveMessages from "@/i18n/messages/identityMove.fr-FR.json";
+import safeCollectingNetworkMessages from "@/i18n/messages/safeCollectingNetwork.fr-FR.json";
 import { FR_FR_DROP_METADATA_MESSAGES } from "@/i18n/messages/drop-metadata";
 import { FR_SUBMISSION_DISCOVERY_MESSAGES } from "@/i18n/messages/submission-discovery";
 import { FR_FR_DROP_REQUIREMENT_MESSAGES } from "@/i18n/messages/drop-requirements";
@@ -30,13 +32,21 @@ import profileCmsStudioMessages from "@/i18n/messages/profileCmsStudio.fr-FR.jso
 const LOADING_LABEL = "Chargement…";
 
 export const FR_FR_MESSAGES = {
-  "waves.historyGap.load": "Charger les messages manqués",
-  "waves.historyGap.loaded": "Messages manqués chargés",
-  "waves.historyGap.loading": "Chargement des messages manqués…",
-  "waves.historyGap.retry":
-    "Impossible de charger les messages manqués. Réessayer",
+  "rep.categories.validation.unavailable":
+    "Ce nom de catégorie ne peut pas être utilisé. Essayez un autre nom.",
+  "waves.drops.searchModal.result.emoji": "Émoji {shortcode}",
+  "waves.discovery.activeSubmissions.one": "{count} soumission active",
+  "waves.discovery.activeSubmissions.other": "{count} soumissions actives",
+  "waves.historyGap.load": "Charger d’autres messages",
+  "waves.historyGap.loaded": "Autres messages chargés",
+  "waves.historyGap.loading": "Chargement d’autres messages…",
+  "waves.historyGap.retry": "Impossible de charger les messages. Réessayer",
 
   "waves.myVotes.sort": "Trier par",
+  "waves.myVotes.select": "Sélectionner",
+  "waves.myVotes.yourVotesInCredit": "Vos votes en {credit}",
+  "waves.myVotes.maxRating": "{label} {value}",
+  "waves.myVotes.doneSelecting": "Terminé",
   "waves.myVotes.sort.voteAmount": "Votre nombre de votes",
   "waves.myVotes.sort.leaderboard": "Position au classement",
   "waves.myVotes.sort.lastVoted": "Dernier vote",
@@ -48,6 +58,8 @@ export const FR_FR_MESSAGES = {
   ...shareDropsImageMessages,
   ...delegationTapGuideMessages,
   ...networkTdhConsolidationMessages,
+  ...identityMoveMessages,
+  ...safeCollectingNetworkMessages,
   ...FR_SUBMISSION_DISCOVERY_MESSAGES,
   ...FR_FR_DROP_REQUIREMENT_MESSAGES,
   ...FR_FR_DROP_METADATA_MESSAGES,
@@ -258,12 +270,67 @@ export const FR_FR_MESSAGES = {
   "waves.drop.actions.copied": "Copie !",
   "waves.drop.actions.copyFailed": "Echec de la copie",
   "waves.drop.actions.menuLabel": "Actions du drop",
+  "waves.drop.actions.scrollForMore":
+    "Plus d’actions, faire défiler vers le bas",
+  "waves.drop.actions.scrollUp": "Faire défiler vers le haut",
   "waves.drop.actions.reactionPickerLabel": "Ajouter une réaction au drop",
   "waves.drop.actions.showMore": "Afficher plus",
   "waves.drop.actions.showLess": "Afficher moins",
   "media.video.captions": "Sous-titres",
   "media.video.download": "Telecharger le media",
   "media.video.downloading": "Telechargement du media",
+  "media.saveOrShare": "Enregistrer ou partager",
+  "media.saveOrShareNamed": "Enregistrer ou partager {name}",
+  "media.close": "Fermer le média",
+  "media.cancelDownload": "Annuler le téléchargement",
+  "media.downloadComplete": "Téléchargement terminé",
+  "media.downloadDone": "Terminé",
+  "media.dismissDownloadComplete": "Fermer l’avis de téléchargement terminé",
+  "media.downloadFile": "Télécharger le fichier",
+  "media.downloadingFile": "Téléchargement du fichier",
+  "media.downloadingProgress": "Téléchargement {percentage} %",
+  "media.openInNewTab": "Ouvrir dans un nouvel onglet",
+  "nextgen.token.resolutionLoading": "{resolution} Chargement…",
+  "nextgen.token.resolutionComingSoon": "{resolution} Bientôt disponible",
+  "nextgen.token.comingSoon": "Bientôt disponible",
+  "nextgen.token.openResolutionInNewTab":
+    "Ouvrir l’image {resolution} dans un nouvel onglet",
+  "waves.voteInsights.downloadError": "Impossible de télécharger les votants.",
+  "waves.voteInsights.downloadErrorDescription": "Veuillez réessayer.",
+  "media.download": "Télécharger",
+  "media.downloading": "Téléchargement en cours",
+  "media.saveOrShareMedia": "Enregistrer ou partager le média",
+  "saveToDevice.share": "Partager",
+  "saveToDevice.shareNamed": "Partager {name}",
+  "saveToDevice.shareMedia": "Partager le média",
+  "saveToDevice.downloadNamed": "Télécharger {name}",
+  "saveToDevice.savedToGallery": "Enregistré dans votre galerie.",
+  "saveToDevice.savedToDownloads":
+    "Enregistré dans le dossier Téléchargements.",
+  "saveToDevice.failed":
+    "Impossible d’enregistrer sur votre téléphone. Réessayez ou utilisez Partager.",
+  "saveToDevice.denied":
+    "Impossible d’enregistrer sans accès au stockage. Autorisez-le dans les réglages de votre téléphone, puis réessayez.",
+  "saveToDevice.sharePage": "Partager la page",
+  "saveToDevice.shareAllPages": "Partager toutes les pages",
+  "saveToDevice.shareResolution": "Partager l’image {resolution}",
+  "saveToDevice.shareTokenImage": "Partager l’image du jeton",
+  "saveToDevice.shareTokenImageOptions":
+    "Options de partage de l’image du jeton",
+  "saveToDevice.shareAllVoters": "Partager tous les votants en CSV",
+  "leaderboard.downloadPage": "Télécharger la page",
+  "leaderboard.downloadAllPages": "Télécharger toutes les pages",
+  "nextgen.token.downloadResolution": "Télécharger l'image {resolution}",
+  "nextgen.token.downloadImage": "Télécharger l'image du jeton",
+  "nextgen.token.downloadImageOptions":
+    "Options de téléchargement de l'image du jeton",
+  "nextgen.token.saveOrShareOptions": "Options d'enregistrement ou de partage",
+  "leaderboard.saveOrSharePage": "Enregistrer ou partager la page",
+  "leaderboard.saveOrShareAllPages": "Enregistrer ou partager toutes les pages",
+  "nextgen.token.saveOrShareResolution":
+    "Enregistrer ou partager l'image {resolution}",
+  "waves.voteInsights.saveOrShareAllVoters":
+    "Enregistrer ou partager tous les votants en CSV",
   "media.video.exitFullscreen": "Quitter le plein ecran",
   "media.video.fullscreen": "Plein ecran",
   "media.video.mute": "Couper le son de la video",
@@ -913,7 +980,6 @@ export const FR_FR_MESSAGES = {
     "Audience actuelle indisponible",
   "waves.create.groups.members.view": "Voir les membres",
   "waves.create.groups.members.previewDraft": "Prévisualiser les résultats",
-  "waves.create.groups.members.dialogTitle": "{role} : {group}",
   "waves.create.groups.members.dynamicDescription":
     "Cet aperçu en direct repose sur les données actuelles de profil, de réputation et de propriété. L’appartenance peut évoluer.",
   "waves.create.groups.members.criteriaSummary":
@@ -1319,8 +1385,33 @@ export const FR_FR_MESSAGES = {
   "desktop.about.portPending": "En attente…",
   "desktop.about.portNotApplicable": "Sans objet",
   "desktop.about.portUnavailable": "Indisponible",
-  "desktop.profiles.restoreError": "Impossible de restaurer vos profils enregistrés. Veuillez réessayer.",
+  "desktop.profiles.restoreError": "Impossible d’ouvrir vos profils enregistrés. Vous pouvez naviguer sans vous connecter ou redémarrer 6529 Desktop Classic et autoriser l’accès au trousseau pour les restaurer.",
+  "desktop.profiles.restart": "Redémarrer pour restaurer les profils",
+  "desktop.profiles.restartError": "Impossible de redémarrer 6529 Desktop Classic. Quittez puis rouvrez l’application.",
   "desktop.profiles.saveError": "Impossible d’enregistrer vos profils. Réessayez avant de quitter pour conserver vos modifications.",
   "desktop.profiles.saveRetrying": "Nouvelle tentative d’enregistrement des profils…",
   "desktop.profiles.retry": "Réessayer",
+  "e2ee.list.pinned": "Épinglée",
+  "e2ee.list.pinnedChat": "{title}, discussion épinglée",
+  "e2ee.list.pinChat": "Épingler {title} en haut",
+  "e2ee.list.pinDragInstructions":
+    "Appuyez sur Espace pour saisir cette discussion. Utilisez les flèches pour la déplacer, Espace pour la déposer ou Échap pour annuler.",
+  "e2ee.list.pinDragStarted": "Discussion épinglée saisie.",
+  "e2ee.list.pinDragPosition": "Position {position}.",
+  "e2ee.list.pinDragCancelled": "Réorganisation annulée.",
+  "e2ee.list.pinOrderSaved": "Ordre des discussions épinglées enregistré.",
+  "e2ee.list.pinOrderError":
+    "Impossible d’enregistrer l’ordre des discussions épinglées. Réessayez.",
+  "e2ee.info.pin": "Épingler en haut",
+  "e2ee.info.unpin": "Désépingler la discussion",
+  "e2ee.info.pinSyncHelp":
+    "Les discussions épinglées se synchronisent de façon privée avec vos autres appareils de confiance.",
+  "e2ee.info.pinLocalHelp":
+    "Les discussions épinglées restent sur cet appareil jusqu’à ce que la synchronisation chiffrée soit disponible.",
+  "e2ee.info.pinFailed": "Impossible de modifier l’épingle. Réessayez.",
+  "e2ee.message.taskChecked": "Tâche cochée",
+  "e2ee.message.taskUnchecked": "Tâche non cochée",
+  "e2ee.message.imageLink": "Lien vers l’image",
+  "e2ee.message.imageLinkFrom": "Image de {host}",
+  "e2ee.message.markdownTable": "Tableau du message",
 } satisfies Partial<Record<MessageKey, string>>;

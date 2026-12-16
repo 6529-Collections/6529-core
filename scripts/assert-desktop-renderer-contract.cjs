@@ -584,16 +584,13 @@ function hasBoundedShutdownSequence(node) {
           element.expression.text === "runShutdownStepWithTimeout" &&
           element.arguments[1] !== undefined,
       );
-      const schedulerShutdown = timeoutWrappedOperations.find((operation) =>
+      const storageShutdown = timeoutWrappedOperations.find((operation) =>
         findDescendant(
           operation.arguments[1],
           (child) =>
-            ts.isCallExpression(child) &&
+            ts.isAwaitExpression(child) &&
             ts.isIdentifier(child.expression) &&
-            child.expression.text === "stopSchedulers" &&
-            child.arguments.length === 1 &&
-            ts.isIdentifier(child.arguments[0]) &&
-            child.arguments[0].text === "scheduledWorkers",
+            child.expression.text === "legacyStorageOperation",
         ),
       );
       const ipfsShutdown = timeoutWrappedOperations.find((operation) =>
@@ -608,9 +605,9 @@ function hasBoundedShutdownSequence(node) {
       );
 
       return (
-        schedulerShutdown !== undefined &&
+        storageShutdown !== undefined &&
         ipfsShutdown !== undefined &&
-        schedulerShutdown !== ipfsShutdown &&
+        storageShutdown !== ipfsShutdown &&
         quitsInFinally
       );
     }),
@@ -707,6 +704,17 @@ function assertContract(condition, relativePath, message) {
 
 const desktopNextConfigPath = "next.config.ts";
 const desktopNextConfig = parseSource(desktopNextConfigPath);
+for (const product of ["ai", "desktop"]) {
+  assertContract(
+    desktopNextConfig.text.includes(`source: "/${product}/download/:path*"`) &&
+      desktopNextConfig.text.includes(
+        `destination: "https://6529.io/${product}/download/:path*"`,
+      ) &&
+      !desktopNextConfig.text.includes(`source: "/${product}/:path*"`),
+    desktopNextConfigPath,
+    `${product} pages must stay in Desktop and hand downloads to 6529.io`,
+  );
+}
 const localeDictionaryAlias = findDescendant(
   desktopNextConfig,
   (node) =>
@@ -1081,7 +1089,7 @@ const quitApplication = findFunction(mainSource, "quitApplication");
 assertContract(
   quitApplication && hasBoundedShutdownSequence(quitApplication),
   mainPath,
-  "app shutdown must await timeout-wrapped scheduler and IPFS cleanup before quitting",
+  "app shutdown must await timeout-wrapped local storage and IPFS cleanup before quitting",
 );
 for (const channel of ipcChannels) {
   assertContract(
@@ -1194,7 +1202,8 @@ assertContract(
         (node) => ts.isIdentifier(node) && node.text === "isDisconnecting",
       ),
     ) &&
-    callsIdentifier(authFunction, "setDismissedAuthPromptAddress"),
+    cancelSignRequest &&
+    callsIdentifier(cancelSignRequest, "setDismissedAuthPrompt"),
   authProviderPath,
   "Auth must preserve explicit dismissal while disconnect settles",
 );
@@ -1391,6 +1400,12 @@ const connectProvider = parseSource(
 );
 const connectProviderPath =
   "renderer/components/auth/SeizeConnectProvider.tsx";
+const appKitModalHook = parseSource(
+  "renderer/components/auth/useOpenConnectModal.ts",
+);
+const connectController = parseSource(
+  "renderer/components/auth/capacitorConnectController.ts",
+);
 const seizeDisconnect = findVariable(connectProvider, "seizeDisconnect");
 assertContract(
   seizeDisconnect &&
@@ -1431,10 +1446,13 @@ const authSignOutGuard = authFunction
 const shouldShowSignModal = findVariable(authProvider, "shouldShowSignModal");
 assertContract(
   Boolean(signOutAllResetEffect) &&
-    countIdentifierCalls(
-      connectProvider,
-      "hasSignOutAllGenerationChanged",
-    ) >= 4 &&
+    callsIdentifier(connectProvider, "hasSignOutAllGenerationChanged") &&
+    callsIdentifier(
+      findVariable(connectProvider, "seizeConnectFresh"),
+      "openFreshUserConnection",
+    ) &&
+    callsIdentifier(connectController, "hasSignOutAllGenerationChanged") &&
+    callsIdentifier(appKitModalHook, "hasSignOutAllGenerationChanged") &&
     callsIdentifier(connectProvider, "getSignOutAllGeneration"),
   connectProviderPath,
   "atomic sign-out must close desktop connector state and fence delayed connect/add continuations",
@@ -1469,6 +1487,7 @@ const electronChooserDirectOpenGuard = openConnectModal
         callsIdentifier(node.expression, "isElectron") &&
         callsIdentifier(node.thenStatement, "setShowConnectModal") &&
         !callsIdentifier(node.thenStatement, "waitForAppKitReady") &&
+        !callsIdentifier(node.thenStatement, "openAppKitConnectModal") &&
         Boolean(
           findDescendant(node.thenStatement, (child) =>
             ts.isReturnStatement(child),
@@ -1476,13 +1495,14 @@ const electronChooserDirectOpenGuard = openConnectModal
         ),
     )
   : undefined;
-const appKitReadinessWait = openConnectModal
+const appKitModalOpener = findVariable(connectProvider, "openAppKitConnectModal");
+const appKitModalDelegate = openConnectModal
   ? findDescendant(
       openConnectModal,
       (node) =>
         ts.isCallExpression(node) &&
         ts.isIdentifier(node.expression) &&
-        node.expression.text === "waitForAppKitReady",
+        node.expression.text === "openAppKitConnectModal",
     )
   : undefined;
 const seizeAddConnectedAccount = findVariable(
@@ -1728,8 +1748,11 @@ assertContract(
 );
 assertContract(
   electronChooserDirectOpenGuard &&
-    appKitReadinessWait &&
-    electronChooserDirectOpenGuard.getStart() < appKitReadinessWait.getStart(),
+    appKitModalDelegate &&
+    electronChooserDirectOpenGuard.getStart() < appKitModalDelegate.getStart() &&
+    appKitModalOpener &&
+    callsIdentifier(appKitModalOpener.initializer, "useOpenConnectModal") &&
+    callsIdentifier(appKitModalHook, "waitForAppKitReady"),
   "renderer/components/auth/SeizeConnectProvider.tsx",
   "Electron connector chooser must open before and independently of AppKit readiness",
 );
@@ -2103,15 +2126,42 @@ const seedConnectorFunction = findFunction(
   "seedWalletConnector",
 );
 assertContract(
-  seedConnectorFunction && callsIdentifier(seedConnectorFunction, "signSeedWalletTypedData"),
-  seedConnectorPath,
-  "Core seed wallets must support EIP-712 signing for app device grants",
+  callsIdentifier(findFunction(parseSource("electron-src/seed-wallet-signing.ts"), "signSeedWalletRequest"), "signSeedWalletTypedData"),
+  "electron-src/seed-wallet-signing.ts",
+  "Core seed wallets must support EIP-712 signing for app device grants in main",
 );
 assertContract(
   callsIdentifier(findFunction(parseSource("renderer/components/browser-connector/BrowserConnectorProvider.tsx"), "BrowserConnectorProvider"), "useSignTypedData"),
   "renderer/components/browser-connector/BrowserConnectorProvider.tsx",
   "browser wallet handoffs must support EIP-712 app device grants",
 );
+{
+  const providerPath =
+    "renderer/components/browser-connector/BrowserConnectorProvider.tsx";
+  const provider = findFunction(
+    parseSource(providerPath),
+    "BrowserConnectorProvider",
+  );
+  assertContract(
+    provider &&
+      callsIdentifier(provider, "readBrowserWalletRequestId") &&
+      callsIdentifier(provider, "fetchBrowserWalletRequest") &&
+      callsIdentifier(provider, "describeBrowserWalletRequest") &&
+      !callsIdentifier(provider, "useSearchParams"),
+    providerPath,
+    "browser wallet requests must come from the app server by their one-time id, be described before signing, and never be read from the page URL",
+  );
+  const connectorProvider = findFunction(
+    parseSource("renderer/wagmiConfig/browserConnector.ts"),
+    "browserConnector",
+  );
+  assertContract(
+    connectorProvider &&
+      connectorProvider.getText().includes("window.api.browserWalletRequest("),
+    "renderer/wagmiConfig/browserConnector.ts",
+    "browser wallet requests must be issued by the main process",
+  );
+}
 assertContract(
   callsIdentifier(findFunction(parseSource("renderer/components/browser-connector/BrowserConnectorProvider.tsx"), "BrowserConnectorProvider"), "assertTypedDataRoot") &&
     callsIdentifier(findFunction(parseSource("renderer/wagmiConfig/seedWalletTypedData.ts"), "signSeedWalletTypedData"), "assertTypedDataRoot"),
@@ -2121,10 +2171,9 @@ assertContract(
 assertContract(
   seedConnectorFunction &&
     callsIdentifier(seedConnectorFunction, "parseSeedWalletConnectionState") &&
-    callsIdentifier(seedConnectorFunction, "rejectAllPendingRequests") &&
     callsIdentifier(seedConnectorFunction, "requireSupportedSeedWalletChainId"),
   seedConnectorPath,
-  "Core wallet connectors must stay address-bound, chain-bound, and reject pending work on disconnect",
+  "Core wallet connectors must stay address-bound and chain-bound",
 );
 const seedConnectionStatePath =
   "renderer/wagmiConfig/seedWalletConnectionState.ts";
@@ -2134,44 +2183,6 @@ assertContract(
     !importsModulePrefix(seedConnectionState, "ox"),
   seedConnectionStatePath,
   "Electron-tested Core wallet state must remain dependency-light and must not import viem or ox source",
-);
-
-const rpcProviderModalPath =
-  "renderer/components/core/eth-scanner/RpcProviderModal.tsx";
-const rpcProviderModal = parseSource(rpcProviderModalPath);
-const addRpcProviderModal = findFunction(
-  rpcProviderModal,
-  "AddRpcProviderModal",
-);
-assertContract(
-  addRpcProviderModal &&
-    allJsxElementsUseIdentifier(
-      addRpcProviderModal,
-      "ConfirmModalShell",
-      "overlayClassName",
-      "NON_WALLET_MODAL_OVERLAY_CLASS",
-    ),
-  rpcProviderModalPath,
-  "RPC provider dialogs must remain below authentication and wallet prompts",
-);
-
-const workersPath = "renderer/components/core/eth-scanner/Workers.tsx";
-const workers = parseSource(workersPath);
-assertContract(
-  allJsxElementsUseIdentifier(
-    workers,
-    "Confirm",
-    "overlayClassName",
-    "NON_WALLET_MODAL_OVERLAY_CLASS",
-  ) &&
-    allJsxElementsUseIdentifier(
-      workers,
-      "ConfirmModalShell",
-      "overlayClassName",
-      "NON_WALLET_MODAL_OVERLAY_CLASS",
-    ),
-  workersPath,
-  "worker administration dialogs must remain below authentication and wallet prompts",
 );
 
 const routeFeaturesPath =
@@ -2333,6 +2344,19 @@ assertContract(
   "profile drop overlays must remain below the native titlebar",
 );
 
+const searchBarPath = "renderer/components/core/search-bar/SearchBar.tsx";
+const searchBarFunction = findFunction(parseSource(searchBarPath), "SearchBar");
+assertContract(
+  searchBarFunction &&
+    objectPropertyReferencesIdentifier(
+      searchBarFunction,
+      "top",
+      "CORE_TITLEBAR_HEIGHT_PX",
+    ),
+  searchBarPath,
+  "Find in Page must use the native titlebar height as its top offset",
+);
+
 for (const headerPath of [
   "renderer/components/header/AppSidebarHeader.tsx",
   "renderer/components/layout/SmallScreenHeader.tsx",
@@ -2447,15 +2471,82 @@ for (const seedWalletRendererPath of [
 }
 
 const museumSnapshotPath = "renderer/scripts/build-museum-publication-snapshot.ts";
-const museumSnapshot = parseSource(museumSnapshotPath).text;
+const rendererPackagePath = "renderer/package.json";
+const rendererScripts = JSON.parse(
+  fs.readFileSync(path.join(repositoryRoot, rendererPackagePath), "utf8"),
+).scripts;
+// Guard immutable Git refs if a renderer still includes the legacy build path.
+if (
+  fs.existsSync(path.join(repositoryRoot, museumSnapshotPath)) ||
+  Object.values(rendererScripts).some(
+    (script) => script.includes("museum:publication-snapshot") ||
+      script.includes("build-museum-publication-snapshot.ts"),
+  )
+) {
+  const museumSnapshot = parseSource(museumSnapshotPath).text;
+  assertContract(
+    museumSnapshot.includes('"ls-remote"') &&
+      museumSnapshot.includes("isExactGitCommit(commit)") &&
+      museumSnapshot.includes("pRetry(resolveMuseumBuildCommit, retryOptions)") &&
+      /new GitHubMuseumPublicationSource\(\{\s*ref,/.test(museumSnapshot) &&
+      museumSnapshot.includes("catalogResolver: museumPublicationCatalogResolver"),
+    museumSnapshotPath,
+    "Museum build snapshots must pin the public Git ref without anonymous REST API lookup and retain publication validation",
+  );
+}
+
+const museumRuntimePath = "renderer/lib/museum/onchain/runtime.server.ts";
+const museumRuntime = parseSource(museumRuntimePath);
+const museumRegistryRead = findFunction(
+  museumRuntime,
+  "readRegistryTwiceOnTrustError",
+);
+const museumRegistryReads = museumRegistryRead
+  ?.getText()
+  .match(/readRegistrySnapshot\(createServerPublicClient\)/g);
 assertContract(
-  museumSnapshot.includes('"ls-remote"') &&
-    museumSnapshot.includes("isExactGitCommit(commit)") &&
-    museumSnapshot.includes("pRetry(resolveMuseumBuildCommit, retryOptions)") &&
-    /new GitHubMuseumPublicationSource\(\{\s*ref,/.test(museumSnapshot) &&
-    museumSnapshot.includes("catalogResolver: museumPublicationCatalogResolver"),
-  museumSnapshotPath,
-  "Museum build snapshots must pin the public Git ref without anonymous REST API lookup and retain publication validation",
+  museumRuntime.text.includes('import { createServerPublicClient } from "@/lib/ethereum/serverPublicClient"') &&
+    /buildOnchainMuseum\(\s*await readRegistryTwiceOnTrustError\(\),\s*networkFetcher,/.test(
+      museumRuntime.text,
+    ) &&
+    museumRegistryReads?.length === 2,
+  museumRuntimePath,
+  "Museum runtime must build the catalogue from the on-chain registry snapshot using the shared server RPC client",
+);
+const museumRegistryPath = "renderer/lib/museum/onchain/registry.ts";
+const museumRegistry = parseSource(museumRegistryPath).text;
+assertContract(
+  museumRegistry.includes('rpc.getBlock({ blockTag: "finalized" })') &&
+    museumRegistry.includes("const blockNumber = block.number") &&
+    museumRegistry.includes("address: ONCHAIN_MUSEUM_SOURCE.registry") &&
+    museumRegistry.includes("chainId !== expectedChainId") &&
+    museumRegistry.includes("readHead(rpc, blockNumber)") &&
+    museumRegistry.includes("readListing(rpc, blockNumber, head)") &&
+    museumRegistry.includes("readDetails(rpc, blockNumber, listing)") &&
+    /client\.multicall\(\{[^}]*\bblockNumber,/.test(museumRegistry),
+  museumRegistryPath,
+  "Museum registry reads must use the configured chain and one finalized block",
+);
+const museumRecordsPath = "renderer/lib/museum/onchain/museum.ts";
+const museumPayload = findFunction(parseSource(museumRecordsPath), "loadPayload");
+assertContract(
+  museumPayload &&
+    museumPayload.getText().includes("contentHash: version.contentHash") &&
+    callsIdentifier(museumPayload, "verifyOnchainContent") &&
+    museumPayload.getText().includes('if (result.status !== "verified")'),
+  museumRecordsPath,
+  "Museum registry payloads must pass content verification before use",
+);
+const museumVerificationPath = "renderer/lib/museum/onchain/verify.ts";
+const museumVerification = parseSource(museumVerificationPath).text;
+assertContract(
+  /computedDigest\.toLowerCase\(\) !== expected\.contentHash\.digest\.toLowerCase\(\)[\s\S]*?return \{ status: "digest_mismatch"/.test(museumVerification) &&
+    museumVerification.includes("const cid = checkCid(expected.cid, bytes)") &&
+    /if \(cid === "mismatch"\) \{\s*return \{ status: "cid_mismatch"/.test(museumVerification) &&
+    /if \(cid === "unchecked"\) \{\s*return \{ status: "cid_unchecked"/.test(museumVerification) &&
+    museumVerification.includes('if (!cidMatchesBytes(decoded, bytes)) return "mismatch"'),
+  museumVerificationPath,
+  "Museum content verification must reject digest mismatches, CID mismatches and unchecked CIDs",
 );
 
 const ipfsContextPath = "renderer/components/ipfs/IPFSContext.tsx";
@@ -2557,8 +2648,6 @@ assertContract(
 for (const page of [
   "core-wallet/SeedWallets",
   "core-wallet/SeedWalletImport",
-  "eth-scanner/ETHScanner",
-  "tdh-calculation/TDHCalculation",
   "app-info/AppInfo",
 ]) {
   const headingPath = `renderer/components/core/${page}.tsx`;
@@ -2594,9 +2683,30 @@ assertContract(
   desktopIpfsItemPath,
   "deliberately disabled IPFS must retain an actionable Off menu entry leading to its setting",
 );
+const classicAboutPath = "renderer/components/core/app-info/AppInfo.tsx";
+assertContract(
+  parseSource(classicAboutPath).text.includes("<LocalStorageSettings"),
+  classicAboutPath,
+  "Classic About must expose legacy storage management after upgrading",
+);
+for (const route of ["eth-transactions", "tdh-calculation"]) {
+  const page = `renderer/app/core/${route}/page.tsx`;
+  assertContract(
+    parseSource(page).text.includes('redirect("/core/core-info")'),
+    page,
+    "Retired Classic indexing routes must redirect to About",
+  );
+}
 const desktopSectionsPath = "renderer/hooks/useSidebarSections.ts";
 const desktopSections = parseSource(desktopSectionsPath);
 const desktopSection = findFunction(desktopSections, "getDesktopSection");
+assertContract(
+  desktopSection &&
+    !/\/core\/(eth-transactions|tdh-calculation)/.test(desktopSection.getText(desktopSections)),
+  desktopSectionsPath,
+  "The Classic menu must omit retired indexing and TDH pages",
+);
+
 assertContract(
   desktopSection?.getText(desktopSections).includes('id: "desktop-ipfs"'),
   desktopSectionsPath,
@@ -2619,10 +2729,33 @@ const validatorDownloadPath = findFunction(
   parseSource(validatorFilesPath),
   "getReleaseDownloadPath",
 );
+const validatorDownloadStatements = validatorDownloadPath?.body?.statements;
+const validatorDownloadReturn = validatorDownloadStatements?.[0];
+const validatorDownloadTemplate =
+  validatorDownloadReturn && ts.isReturnStatement(validatorDownloadReturn)
+    ? validatorDownloadReturn.expression
+    : undefined;
 assertContract(
-  validatorDownloadPath?.getText().includes("https://6529.io/validator/download/") &&
-    validatorDownloadPath.getText().includes("encodeURIComponent(release.version)") &&
-    validatorDownloadPath.getText().includes("encodeURIComponent(file.name)"),
+  validatorDownloadStatements?.length === 1 &&
+    validatorDownloadTemplate !== undefined &&
+    ts.isTemplateExpression(validatorDownloadTemplate) &&
+    validatorDownloadTemplate.head.text === "https://6529.io/validator/download/" &&
+    validatorDownloadTemplate.templateSpans.length === 2 &&
+    [
+      ["release", "version", "/"],
+      ["file", "name", ""],
+    ].every(([receiver, property, suffix], index) => {
+      const { expression, literal } =
+        validatorDownloadTemplate.templateSpans[index];
+      return (
+        literal.text === suffix &&
+        ts.isCallExpression(expression) &&
+        ts.isIdentifier(expression.expression) &&
+        expression.expression.text === "encodeURIComponent" &&
+        expression.arguments.length === 1 &&
+        isMemberExpression(expression.arguments[0], receiver, property)
+      );
+    }),
   validatorFilesPath,
   "Desktop Validator download links must open the hosted access-controlled download in the browser",
 );
