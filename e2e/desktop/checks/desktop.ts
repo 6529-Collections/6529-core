@@ -25,10 +25,10 @@ import { expectRendered } from "./pages";
 // Hardhat's published test account; never holds value.
 const TEST_MNEMONIC = "test test test test test test test test test test test junk";
 const WALLET_PASSWORD = "function-suite-password-1";
-// The suite runs on Node 22. Core's Node 20 types predate node:sqlite.
-const { DatabaseSync } = createRequire(__filename)("node:sqlite");
 
 async function insertSavedWalletFixture(profileDir: string, imported: boolean) {
+  // Only wallet fixtures need Node's SQLite module. Core's Node 20 types predate it.
+  const { DatabaseSync } = createRequire(__filename)("node:sqlite");
   const wallet = ethers.Wallet.createRandom();
   assert(wallet.mnemonic, "fixture wallet has no recovery phrase");
   const secrets = await encryptSeedWalletSecrets(
