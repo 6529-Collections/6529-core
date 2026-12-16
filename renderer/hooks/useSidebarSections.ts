@@ -33,14 +33,6 @@ function getDesktopSection(
         name: t(locale, "navigation.desktop.wallets"),
         href: "/core/core-wallets",
       },
-      {
-        name: t(locale, "navigation.desktop.ethTransactions"),
-        href: "/core/eth-transactions",
-      },
-      {
-        name: t(locale, "navigation.desktop.tdhCalculation"),
-        href: "/core/tdh-calculation",
-      },
       { name: t(locale, "navigation.primary.about"), href: "/core/core-info" },
     ],
     subsections: [

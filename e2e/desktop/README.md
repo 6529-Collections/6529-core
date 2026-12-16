@@ -1,9 +1,8 @@
 # Desktop function suite and runtime budget
 
-Checks that a packaged 6529 Desktop build still does everything the
-previous release did, and measures what it costs to run. Both drive the
-packaged app over the Chrome DevTools Protocol with a scratch profile; neither
-touches the real user profile.
+The function suite checks the features of a packaged 6529 Desktop Classic
+build. The runtime suite measures startup and resource use. Both drive the
+packaged app over the Chrome DevTools Protocol with a scratch profile by default.
 
 ## Function suite
 
@@ -32,11 +31,11 @@ function list of the desktop slimming plan:
 | | Function | Checked by |
 | --- | --- | --- |
 | F1 | Every page route | Route pass: no server error, error page or blank page. Dynamic routes use the build's prerendered paths, public NFT ids, or a public profile and wave looked up at run time; a route without a sample value is reported as skipped |
-| F2 | Desktop-only pages | `/core/*` render; core info shows the ports |
+| F2 | Desktop-only pages | About shows the app port, Wallets renders, and the retired ETH Transactions and TDH Calculation routes redirect to About |
 | F3 | Seed wallets | Create, list, import (Hardhat's public test mnemonic), decrypt with the password, sign and verify, reject a wrong password, delete; new wallets use the v2 envelope |
 | F4 | Wallet connections | The external-browser connector page in Chrome and Firefox; "Open in Chrome/Brave/Firefox" with `--external-browsers` |
 | F5 | IPFS | Endpoints reported; add a file through the API and read it back through the gateway; the WebUI window opens |
-| F6 | Background jobs and RPC providers | Add, activate, deactivate and delete a provider (a closed local port, so no chain is touched); start, stop, reset, full refresh, recalculate owners, reconcile |
+| F6 | Legacy storage and IPC | A fresh profile has no legacy storage, and generic IPC calls reach only allowlisted channels |
 | F7 | Renderer server functions | Link preview, image proxy allowlist, meme calendar, Alchemy contract read, version |
 | F8 | Shell | Notification, badge, title bar label, Ctrl+F search shortcut, deep link from a second launch (single instance), connection-sharing deep link, close dialog |
 | F9 | Background mode and splash | Splash at launch; Run in Background keeps the app serving; restore reopens the window |

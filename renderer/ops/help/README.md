@@ -60,6 +60,9 @@ from the corpus.
 ## 6529 Desktop Classic (Core)
 
 Desktop knowledge uses `desktop.*` records tagged `desktop-core`, with native
-menu labels and pinned Core source references. See [Desktop corpus maintenance](desktop-core-sources.md)
-and the [Desktop guides](../docs/desktop/README.md). Keep recovery effects and
-local-data boundaries explicit; do not publish nonexistent website `/core` links.
+menu labels and Core source references. Current guidance covers **About > Legacy
+Data** for optional export and cleanup after an upgrade. Worker, RPC setup,
+and TDH recovery procedures apply to older builds that still show the indexing
+pages. See [Desktop corpus maintenance](desktop-core-sources.md) and the
+[Desktop guides](../docs/desktop/README.md). Keep recovery effects and
+local-data boundaries explicit and use public help links for native controls.

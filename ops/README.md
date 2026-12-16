@@ -36,6 +36,11 @@ contract guard require that boundary. Pure renderer contract modules imported
 by Electron tests must stay free of `viem`, `ox`, and other frontend dependency
 source so the test-inclusive Electron type-check remains isolated too.
 
+Classic's local Ethereum indexing and TDH calculation have been retired.
+The [Legacy Data guide](../renderer/ops/docs/desktop/flow-getting-started.md#legacy-indexing-data)
+covers upgrade cleanup. The [four-wallet index notes](docs/native-four-wallet-consolidation.md)
+record the behavior of older Classic releases.
+
 Tracked follow-ups:
 
 - [Desktop notification localization follow-up](desktop-notification-localization.md)

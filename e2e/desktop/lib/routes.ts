@@ -131,8 +131,6 @@ export const SMOKE_ROUTES = [
   "/museum",
   "/core/core-info",
   "/core/core-wallets",
-  "/core/eth-transactions",
-  "/core/tdh-calculation",
   "/tools",
   "/xtdh",
 ];
