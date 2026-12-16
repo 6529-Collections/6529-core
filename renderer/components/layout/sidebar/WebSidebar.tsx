@@ -175,7 +175,7 @@ function WebSidebar({
           ref={scrollContainerRef}
         >
           <div
-            className="tw-flex tw-h-full tw-min-h-0 tw-flex-col tw-pt-10"
+            className="tw-flex tw-h-full tw-min-h-0 tw-flex-col tw-pt-[max(0px,calc(2.5rem_-_var(--classic-titlebar-height,0px)))]"
             data-sidebar-content="true"
           >
             <WebSidebarHeader
