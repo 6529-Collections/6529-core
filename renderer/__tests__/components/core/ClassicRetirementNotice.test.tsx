@@ -132,7 +132,7 @@ it("says nothing about wallets to users without Classic seed wallets", async () 
     screen.queryByText(/Wallets created or imported in Classic/)
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Export wallets" })
+    screen.queryByRole("button", { name: "Export Wallets" })
   ).not.toBeInTheDocument();
 });
 
@@ -233,15 +233,15 @@ it("refreshes the export action when wallets change while the notice is open", a
   render(<ClassicRetirementNotice />);
   await openNotice(user);
   const [notifyWalletsChanged] = jest.mocked(window.api.onSeedWalletsChange).mock.calls[0]!;
-  expect(screen.queryByRole("button", { name: "Export wallets" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Export Wallets" })).toBeNull();
 
   jest.mocked(getSeedWallets).mockResolvedValueOnce({ error: false, data: [savedWallet] });
   await act(async () => notifyWalletsChanged());
-  expect(screen.getByRole("button", { name: "Export wallets" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Export Wallets" })).toBeInTheDocument();
 
   jest.mocked(getSeedWallets).mockRejectedValueOnce(new Error("wallet list unavailable"));
   await act(async () => notifyWalletsChanged());
-  expect(screen.queryByRole("button", { name: "Export wallets" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Export Wallets" })).toBeNull();
 });
 
 it("keeps the notice snoozed and offers a retry if saving fails", async () => {
@@ -267,7 +267,7 @@ it("sends seed-wallet users to their wallets to export them", async () => {
     await screen.findByText(/Wallets created or imported in Classic/)
   ).toBeInTheDocument();
   const getDesktop = screen.getByRole("button", { name: "Get 6529 Desktop" });
-  const exportWallets = screen.getByRole("button", { name: "Export wallets" });
+  const exportWallets = screen.getByRole("button", { name: "Export Wallets" });
   expect(getDesktop.nextElementSibling).toBe(exportWallets);
   await user.click(exportWallets);
   expect(push).toHaveBeenCalledWith("/core/core-wallets");

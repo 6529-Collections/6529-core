@@ -231,9 +231,12 @@ says so in a notice and lets seed-wallet users take their keys out.
   local IPFS enabled to serve its files. Closing the notice leaves the banner
   visible. **Remind me later** hides it for three days and shows the yellow
   desktop button. Select that button to reopen the notice.
-  The wallet lines and **Export wallets** appear only when the user has
+  The wallet lines and **Export Wallets** appear only when the user has
   Classic seed wallets. Standalone routes, including the browser connector,
   do not show it.
+- **Saved wallets.** Open **Wallets** to unlock, use, or export the wallets
+  already saved in Classic. Set up new wallets in a browser or mobile wallet
+  app and connect them to 6529 Desktop.
 - **Encrypted keystore file.** On a wallet's page, **Save encrypted file** asks
   for the wallet password and a new file password (printable ASCII, 12-256
   characters, typed twice). The main process checks the wallet password, shows

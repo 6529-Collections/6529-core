@@ -48,10 +48,11 @@ const BANNER_CLASS =
   "tailwind-scope tw-w-full tw-border-0 tw-border-b tw-border-solid tw-border-amber-400/25 tw-bg-[#231d13] tw-text-sm tw-text-amber-50";
 const STICKY_CLASS =
   "tw-sticky tw-top-[var(--classic-titlebar-height)] tw-z-[90]";
-const PRIMARY_CLASS =
-  "tw-min-h-11 tw-rounded-lg tw-border-0 tw-bg-white tw-px-4 tw-py-2 tw-font-semibold tw-text-black focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400";
+const ACTION_CLASS =
+  "tw-min-h-11 tw-break-words tw-rounded-lg tw-border tw-border-solid tw-px-4 tw-py-2 tw-font-semibold focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400";
+const PRIMARY_CLASS = `${ACTION_CLASS} tw-border-white tw-bg-white tw-text-black`;
 const SECONDARY_CLASS =
-  "tw-min-h-11 tw-rounded-lg tw-border tw-border-solid tw-border-iron-600 tw-bg-transparent tw-px-4 tw-py-2 tw-font-semibold tw-text-white focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400";
+  `${ACTION_CLASS} tw-border-iron-600 tw-bg-transparent tw-text-white`;
 const REMIND_CLASS =
   "tw-ml-auto tw-min-h-11 tw-rounded-lg tw-border-0 tw-bg-transparent tw-px-2 tw-py-2 tw-text-iron-300 hover:tw-text-white focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-primary-400";
 
@@ -295,7 +296,7 @@ export default function ClassicRetirementNotice() {
               </section>
             </div>
             <footer className="tw-flex tw-shrink-0 tw-flex-wrap tw-items-center tw-gap-x-4 tw-gap-y-2 tw-border-0 tw-border-t tw-border-solid tw-border-iron-800 tw-px-5 tw-py-3 tw-text-sm">
-              <div className="tw-flex tw-flex-wrap tw-gap-2">
+              <div className="tw-grid tw-min-w-0 tw-max-w-full tw-gap-2 min-[450px]:tw-auto-cols-fr min-[450px]:tw-grid-flow-col">
                 <button type="button" className={PRIMARY_CLASS} onClick={getDesktop}>
                   {t(locale, "desktop.classicRetirement.getDesktop")}
                 </button>

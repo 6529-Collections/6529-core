@@ -40,7 +40,6 @@ function installBridge() {
   const releaseWindowProtection = jest.fn().mockResolvedValue(undefined);
   window.walletPasswords = {
     isAvailable: jest.fn(),
-    generate: jest.fn(),
     hasSavedPassword: jest.fn(),
     prepareUnlock: jest.fn(),
     cancelUnlock: jest.fn(),
@@ -51,7 +50,6 @@ function installBridge() {
     copyPrivateKey,
     releaseWindowProtection,
     offerSave: jest.fn(),
-    setupWithKeychain: jest.fn(),
     forget: jest.fn(),
   };
   return { exportKeystore, copyPrivateKey, releaseWindowProtection };

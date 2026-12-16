@@ -3598,42 +3598,10 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.profiles.saveError": "Could not save your profiles. Retry before quitting to keep your changes.",
   "desktop.profiles.saveRetrying": "Retrying profile save…",
   "desktop.profiles.retry": "Retry",
-  "desktop.walletPasswords.generate": "Generate",
-  "desktop.walletPasswords.generateFailed": "Could not generate a password. Enter one manually.",
-  "desktop.walletPasswords.confirmBackup":
-    "I’ve saved this password somewhere I can access if I lose access to this Mac.",
-  "desktop.walletPasswords.backupHint":
-    "Reveal or copy the password and keep it somewhere you can access from another device.",
-  "desktop.walletPasswords.generatedKeychainHint":
-    "Save this generated password in Keychain to unlock the wallet on this Mac.",
-  "desktop.walletPasswords.savePasswordMyself": "Save it myself",
-  "desktop.walletPasswords.saveInKeychainInstead": "Save to Keychain instead",
-  "desktop.walletPasswords.useOwnPassword": "Use my own password",
-  "desktop.walletPasswords.copyPassword": "Copy password",
-  "desktop.walletPasswords.passwordCopied": "Wallet password copied.",
-  "desktop.walletPasswords.copyFailed": "Could not copy the password. You can reveal it and save it yourself.",
-  "desktop.walletPasswords.finishKeychainSetup":
-    "The password wasn’t saved in Keychain. Retry, save it yourself, or choose your own password.",
-  "desktop.walletPasswords.walletName": "Wallet Name",
-  "desktop.walletPasswords.walletNamePlaceholder": "My Wallet…",
   "desktop.walletPasswords.walletPassword": "Wallet Password",
   "desktop.walletPasswords.cancel": "Cancel",
   "desktop.walletPasswords.close": "Close",
-  "desktop.walletPasswords.createTitle": "Create New Wallet",
-  "desktop.walletPasswords.importTitle": "Import Wallet",
-  "desktop.walletPasswords.create": "Create",
-  "desktop.walletPasswords.createAndSave": "Create & Save to Keychain",
-  "desktop.walletPasswords.import": "Import",
-  "desktop.walletPasswords.importAndSave": "Import & Save to Keychain",
-  "desktop.walletPasswords.createFailed": "Could not create the wallet.",
-  "desktop.walletPasswords.importFailed": "Could not import the wallet.",
-  "desktop.walletPasswords.created":
-    "Wallet “{name}” created. Back up its recovery phrase so you can restore it on another device.",
-  "desktop.walletPasswords.imported": "Wallet imported successfully.",
-  "desktop.walletPasswords.setupPrompt": "Enter a name and password for the wallet.",
-  "desktop.walletPasswords.invalidName": "Use only letters, numbers, and spaces in the wallet name.",
   "desktop.walletPasswords.passwordWhitespace": "The password cannot contain whitespace.",
-  "desktop.walletPasswords.passwordTooShort": "Use at least {count} characters for the password.",
   "desktop.walletPasswords.unlockTitle": "Unlock Wallet",
   "desktop.walletPasswords.unlock": "Unlock",
   "desktop.walletPasswords.unlocking": "Unlocking…",
@@ -3739,13 +3707,19 @@ export const EN_US_ROOT_MESSAGES = {
   "desktop.classicRetirement.legacyDataLocation":
     "To manage old indexing data, open {about} → {legacyData} in Classic.",
   "desktop.classicRetirement.getDesktop": "Get 6529 Desktop",
-  "desktop.classicRetirement.exportWallets": "Export wallets",
+  "desktop.classicRetirement.exportWallets": "Export Wallets",
   "desktop.classicRetirement.remindLater": "Remind me later",
   "desktop.classicRetirement.reminderSaveFailed":
     "Classic couldn’t save your reminder. The notice may return when you reopen the app.",
   "desktop.classicRetirement.retryReminderSave": "Retry saving reminder",
   "desktop.classicRetirement.titlebarButtonLabel":
     "6529 Desktop replaces Classic. Show what to do",
+  "desktop.classicWallets.emptyTitle": "No wallets saved in Classic",
+  "desktop.classicWallets.emptyDescription":
+    "Classic’s built-in wallet is being retired. To get started with 6529 Desktop, connect a browser wallet such as MetaMask or Rabby, or use a mobile wallet with WalletConnect.",
+  "desktop.classicWallets.loading": "Loading saved wallets…",
+  "desktop.classicWallets.loadFailed":
+    "Could not load your saved wallets. Leave Wallets and reopen it to try again.",
   "desktop.localStorage.title": "Legacy Data",
   "desktop.localStorage.estimate": "Old indexing data uses about {size} of disk space.",
   "desktop.localStorage.pending": "The old data has been cleared. Compact the database to reclaim the disk space.",

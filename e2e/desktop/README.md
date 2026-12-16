@@ -32,7 +32,7 @@ function list of the desktop slimming plan:
 | --- | --- | --- |
 | F1 | Every page route | Route pass: no server error, error page or blank page. Dynamic routes use the build's prerendered paths, public NFT ids, or a public profile and wave looked up at run time; a route without a sample value is reported as skipped |
 | F2 | Desktop-only pages | About shows the app port, Wallets renders, and the retired ETH Transactions and TDH Calculation routes redirect to About |
-| F3 | Seed wallets | Create, list, import (Hardhat's public test mnemonic), decrypt with the password, sign and verify, reject a wrong password, delete; new wallets use the v2 envelope |
+| F3 | Seed wallets | Insert fixtures in the test profile, open a saved wallet and verify its export controls, decrypt and sign, reject a wrong password, and delete the test wallets |
 | F4 | Wallet connections | The external-browser connector page in Chrome and Firefox; "Open in Chrome/Brave/Firefox" with `--external-browsers` |
 | F5 | IPFS | Endpoints reported; add a file through the API and read it back through the gateway; the WebUI window opens |
 | F6 | Legacy storage and IPC | A fresh profile has no legacy storage, and generic IPC calls reach only allowlisted channels |

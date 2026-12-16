@@ -20,7 +20,6 @@ import contextMenu from "electron-context-menu";
 import localShortcut from "electron-localshortcut";
 import Logger from "electron-log";
 import { app, BrowserWindow, dialog, Menu, Notification } from "electron/main";
-import { computeAddress, getAddress, isAddress } from "ethers";
 import fs from "fs";
 import { getPort } from "get-port-please";
 import { createRequire } from "node:module";
@@ -30,11 +29,9 @@ import open, { apps } from "open";
 import { platform } from "os";
 import { Tail } from "tail";
 import {
-  ADD_SEED_WALLET,
   DELETE_SEED_WALLET,
   GET_SEED_WALLET,
   GET_SEED_WALLETS,
-  IMPORT_SEED_WALLET,
 } from "../electron-constants";
 import { CORE_TITLEBAR_HEIGHT_PX } from "../shared/desktop-titlebar";
 import { decryptData } from "../shared/encrypt";
@@ -48,7 +45,6 @@ import {
   createWalletSecretIpc,
 } from "./seed-wallet-secret-ipc";
 import { PRIVATE_KEY_CLIPBOARD_CLEAR_MS } from "../shared/seed-wallet-export";
-import type { SeedWalletImport, WalletPasswordResult } from "../shared/wallet-passwords";
 import { SEED_WALLET_CONNECTION_STORE } from "../renderer/wagmiConfig/seedWalletConnectionState";
 import type { NotificationNavigationContext } from "../shared/preload-types";
 import {
@@ -56,14 +52,10 @@ import {
   serializeNativeAuthResult,
 } from "../shared/native-auth-result";
 import {
-  addSeedWallet,
   deleteSeedWallet,
   getSeedWallet,
   getSeedWallets,
-  importSeedWallet,
   initDb,
-  insertSeedWallet,
-  prepareSeedWallet,
 } from "./db/db";
 import {
   getDesktopValidatorStatus,
@@ -1799,54 +1791,6 @@ protocol.registerSchemesAsPrivileged([
   { scheme: getScheme(), privileges: { secure: true, standard: true } },
 ]);
 
-ipcMain.on(ADD_SEED_WALLET, (event, args) => {
-  const name = args[0];
-  const pass = args[1];
-  Logger.info(`Creating seed wallet: ${name}`);
-  addSeedWallet(name, pass)
-    .then((data) => {
-      event.returnValue = {
-        error: false,
-        data,
-      };
-      Logger.info(`Seed wallet created: ${name}`);
-      mainWindow?.webContents.send("seed-wallets-change");
-    })
-    .catch((error) => {
-      Logger.error(`Error creating seed wallet: ${error}`);
-      event.returnValue = {
-        error: true,
-        data: error,
-      };
-    });
-});
-
-ipcMain.on(IMPORT_SEED_WALLET, (event, args) => {
-  const name = args[0];
-  const pass = args[1];
-  const address = args[2];
-  const mnemonic = args[3];
-  const privateKey = args[4];
-  Logger.info(`Importing seed wallet: ${name}`);
-  importSeedWallet(name, pass, address, mnemonic, privateKey)
-    .then(() => {
-      seedWalletSession.invalidateWallet(address);
-      mainWindow?.webContents.send("seed-wallet-lock-changed", address);
-      event.returnValue = {
-        error: false,
-      };
-      Logger.info(`Seed wallet imported: ${name}`);
-      mainWindow?.webContents.send("seed-wallets-change");
-    })
-    .catch((error) => {
-      Logger.error(`Error importing seed wallet: ${error}`);
-      event.returnValue = {
-        error: true,
-        data: error,
-      };
-    });
-});
-
 ipcMain.on(GET_SEED_WALLETS, (event) => {
   getSeedWallets()
     .then((data) => {
@@ -2426,11 +2370,6 @@ ipcMain.handle("wallet-passwords:is-available", (event) => {
   return walletKeychain.isAvailable();
 });
 
-ipcMain.handle("wallet-passwords:generate", (event) => {
-  requireWalletPasswordRenderer(event);
-  return walletKeychain.generate();
-});
-
 ipcMain.handle("wallet-passwords:prepare-unlock", (event, address: unknown, attempt: unknown) => {
   requireWalletPasswordRenderer(event);
   const owner = mainWindow;
@@ -2581,7 +2520,7 @@ ipcMain.handle("wallet-passwords:has-saved", (event, address: unknown) => {
   return walletKeychain.hasSavedPassword(address);
 });
 
-function walletSaveConfirmation(event: IpcMainInvokeEvent, settingUp = false) {
+function walletSaveConfirmation(event: IpcMainInvokeEvent) {
   const owner = mainWindow;
   const navigation = walletPasswordNavigation;
   const isCurrent = () => navigation === walletPasswordNavigation && isMainRenderer(event);
@@ -2596,7 +2535,7 @@ function walletSaveConfirmation(event: IpcMainInvokeEvent, settingUp = false) {
         type: "question",
         message: "Save this wallet password on this Mac?",
         detail: "The password stays in this Mac’s Keychain. You can remove it in the wallet’s settings.",
-        buttons: ["Save Password", settingUp ? "Cancel" : "Not Now"],
+        buttons: ["Save Password", "Not Now"],
         defaultId: 0,
         cancelId: 1,
         signal: controller.signal,
@@ -2607,55 +2546,14 @@ function walletSaveConfirmation(event: IpcMainInvokeEvent, settingUp = false) {
       walletSavePrompt = null;
     }
   };
-  return { confirm, isCurrent };
+  return confirm;
 }
 
 ipcMain.handle(
   "wallet-passwords:offer-save",
   (event, address: unknown, password: unknown) => {
     requireWalletPasswordRenderer(event);
-    return walletKeychain.offerSave(address, password, walletSaveConfirmation(event).confirm);
-  },
-);
-
-ipcMain.handle(
-  "wallet-passwords:setup-with-keychain",
-  async (event, name: unknown, password: unknown, source: unknown): Promise<WalletPasswordResult<null>> => {
-    requireWalletPasswordRenderer(event);
-    if (!walletKeychain.isAvailable()) return { ok: false, code: "unavailable" };
-    if (
-      typeof name !== "string" || !/^[a-zA-Z0-9 ]+$/.test(name) ||
-      typeof password !== "string" || password.length < 6 || password.length > 4096 ||
-      /\s/.test(password)
-    ) return { ok: false, code: "wallet-setup-failed" };
-
-    const { confirm, isCurrent } = walletSaveConfirmation(event, true);
-    try {
-      let imported: SeedWalletImport | undefined;
-      if (source !== undefined) {
-        if (!source || typeof source !== "object") return { ok: false, code: "wallet-setup-failed" };
-        const { address, mnemonic, privateKey } = source as Record<string, unknown>;
-        if (
-          typeof address !== "string" || !isAddress(address) ||
-          typeof mnemonic !== "string" || typeof privateKey !== "string" ||
-          computeAddress(privateKey) !== getAddress(address)
-        ) return { ok: false, code: "wallet-setup-failed" };
-        imported = { address: getAddress(address), mnemonic, privateKey };
-        if (await getSeedWallet(imported.address)) return { ok: false, code: "wallet-setup-failed" };
-      }
-
-      const wallet = await prepareSeedWallet(name, password, imported);
-      const result = await walletKeychain.saveForSetup(wallet.address, password, confirm, async () => {
-        if (!isCurrent()) throw new Error("Wallet setup was cancelled");
-        await insertSeedWallet(wallet);
-      });
-      if (result.ok && mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send("seed-wallets-change");
-      }
-      return result;
-    } catch {
-      return { ok: false, code: "wallet-setup-failed" };
-    }
+    return walletKeychain.offerSave(address, password, walletSaveConfirmation(event));
   },
 );
 

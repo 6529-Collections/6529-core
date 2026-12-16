@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { WalletPasswordResult } from "../shared/wallet-passwords";
 
 export interface MacWalletKeychainNative {
@@ -45,11 +45,6 @@ export class WalletKeychain {
     }
   }
 
-  generate(): WalletPasswordResult<string> {
-    if (!this.native) return { ok: false, code: "unavailable" };
-    return { ok: true, value: randomBytes(18).toString("base64url") };
-  }
-
   async hasSavedPassword(address: unknown): Promise<boolean> {
     const result = await this.run<boolean>(address, async (native, _address, account) => ({
       ok: true,
@@ -93,30 +88,6 @@ export class WalletKeychain {
       // Saving updates an existing item after consent without reading it first.
       await native.save(this.service, account, password);
       return { ok: true, value: true };
-    });
-  }
-
-  saveForSetup(
-    address: string,
-    password: string,
-    confirm: () => Promise<SaveDecision>,
-    persist: () => Promise<void>,
-  ): Promise<WalletPasswordResult<null>> {
-    return this.run<null>(address, async (native, _address, account) => {
-      const decision = await confirm();
-      if (decision === "busy") return { ok: false, code: "busy" };
-      if (decision !== "save") return { ok: false, code: "cancelled" };
-
-      // Rollback must only remove the item provisioned by this setup.
-      if (await native.contains(this.service, account)) return { ok: false, code: "failed" };
-      await native.save(this.service, account, password);
-      try {
-        await persist();
-      } catch {
-        await native.forget(this.service, account);
-        return { ok: false, code: "wallet-setup-failed" };
-      }
-      return { ok: true, value: null };
     });
   }
 

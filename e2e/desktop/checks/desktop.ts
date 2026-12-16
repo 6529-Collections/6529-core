@@ -3,14 +3,16 @@
 // process has to keep these working.
 
 import os from "node:os";
+import path from "node:path";
+import Database from "better-sqlite3";
 import { ethers } from "ethers";
 import {
-  ADD_SEED_WALLET,
   DELETE_SEED_WALLET,
   GET_SEED_WALLET,
   GET_SEED_WALLETS,
-  IMPORT_SEED_WALLET,
+  SEED_WALLET_TABLE,
 } from "../../../electron-constants";
+import { encryptSeedWalletSecrets } from "../../../electron-src/db/seed-wallet-secrets";
 import { decryptData, getEncryptionVersion } from "../../../shared/encrypt";
 import { SEED_WALLET_CONNECTION_STORE } from "../../../renderer/wagmiConfig/seedWalletConnectionState";
 import type { ElectronSeedConnector } from "../../../shared/preload-types";
@@ -21,8 +23,36 @@ import { expectRendered } from "./pages";
 
 // Hardhat's published test account; never holds value.
 const TEST_MNEMONIC = "test test test test test test test test test test test junk";
-const TEST_ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 const WALLET_PASSWORD = "function-suite-password-1";
+
+async function insertSavedWalletFixture(profileDir: string, imported: boolean) {
+  const wallet = ethers.Wallet.createRandom();
+  assert(wallet.mnemonic, "fixture wallet has no recovery phrase");
+  const secrets = await encryptSeedWalletSecrets(
+    wallet.address,
+    wallet.mnemonic.phrase,
+    wallet.privateKey,
+    WALLET_PASSWORD,
+  );
+  const database = new Database(path.join(profileDir, "database.sqlite"), { fileMustExist: true });
+  try {
+    database.prepare(`
+      INSERT INTO ${SEED_WALLET_TABLE} (address, address_hashed, name, mnemonic, private_key, imported)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+      wallet.address,
+      secrets.address_hashed,
+      `Function suite wallet ${wallet.address}`,
+      secrets.mnemonic,
+      secrets.private_key,
+      Number(imported),
+    );
+    return wallet.address;
+  } finally {
+    database.close();
+  }
+}
+
 export async function runDesktopChecks(ctx: SuiteContext): Promise<void> {
   const { recorder: r, page } = ctx;
 
@@ -34,6 +64,12 @@ export async function runDesktopChecks(ctx: SuiteContext): Promise<void> {
   });
   await r.check("F2", "core-wallets", "Classic wallet page renders", async () => {
     await expectRendered(ctx, "/core/core-wallets");
+    const setupButtons = page.getByRole("button", { name: /^(Create|Import) Wallet$/i });
+    assert((await setupButtons.count()) === 0, "wallet setup is still available");
+  });
+  await r.check("F2", "retired-wallet-import", "The old import page redirects to Wallets", async () => {
+    await page.goto(new URL("/core/core-wallets/import-wallet", ctx.baseUrl).href);
+    await page.waitForURL("**/core/core-wallets");
   });
   for (const route of ["/core/eth-transactions", "/core/tdh-calculation"]) {
     await r.check("F2", `retired${route}`, `${route} redirects to About`, async () => {
@@ -44,16 +80,21 @@ export async function runDesktopChecks(ctx: SuiteContext): Promise<void> {
 
   // F3 seed wallets
   let createdAddress: string | undefined;
-  await r.check("F3", "wallet-create", "Create a seed wallet; secrets stored in the v2 envelope", async () => {
-    const created = await sendSync(page, ADD_SEED_WALLET, "Function suite wallet", WALLET_PASSWORD);
-    assert(!created.error && ethers.isAddress(created.data), `create failed: ${JSON.stringify(created.data)}`);
-    createdAddress = created.data as string;
+  await r.check("F3", "wallet-create", "Read a saved wallet with secrets stored in the v2 envelope", async () => {
+    createdAddress = await insertSavedWalletFixture(ctx.app.options.profileDir, false);
     ctx.samples.seedWallet = createdAddress;
     const stored = await sendSync(page, GET_SEED_WALLET, createdAddress);
-    assert(!stored.error && stored.data, "created wallet not found");
+    assert(!stored.error && stored.data, "saved wallet not found");
     assert(getEncryptionVersion(stored.data.private_key) === 2, "private key not in the v2 envelope");
     assert(getEncryptionVersion(stored.data.mnemonic) === 2, "mnemonic not in the v2 envelope");
     return createdAddress;
+  });
+  await r.check("F3", "saved-wallet-export", "A saved wallet still links to its export controls", async () => {
+    if (!createdAddress) skip("no created wallet");
+    await expectRendered(ctx, "/core/core-wallets");
+    await page.locator(`a[href="/core/core-wallets/${createdAddress}"]`).click();
+    await page.waitForURL(`**/core/core-wallets/${createdAddress}`);
+    await page.getByRole("button", { name: "Save encrypted file" }).waitFor();
   });
   await r.check("F3", "wallet-decrypt-sign", "Decrypt the created wallet and sign a message", async () => {
     if (!createdAddress) skip("no created wallet");
@@ -111,24 +152,14 @@ export async function runDesktopChecks(ctx: SuiteContext): Promise<void> {
       await bridge(page, "seedConnector", "disconnect");
     }
   });
-  await r.check("F3", "wallet-import", "Import a wallet from a mnemonic and list it", async () => {
-    const wallet = ethers.Wallet.fromPhrase(TEST_MNEMONIC);
-    assert(wallet.address === TEST_ADDRESS, "test mnemonic changed");
-    const imported = await sendSync(
-      page,
-      IMPORT_SEED_WALLET,
-      "Function suite import",
-      WALLET_PASSWORD,
-      wallet.address,
-      TEST_MNEMONIC,
-      wallet.privateKey,
-    );
-    assert(!imported.error, `import failed: ${JSON.stringify(imported.data)}`);
+  await r.check("F3", "wallet-import", "List and decrypt a previously imported wallet", async () => {
+    const address = await insertSavedWalletFixture(ctx.app.options.profileDir, true);
+    ctx.samples.importedSeedWallet = address;
     const list = await sendSync(page, GET_SEED_WALLETS);
-    const row = (list.data as any[]).find((entry) => entry.address === TEST_ADDRESS);
+    const row = (list.data as any[]).find((entry) => entry.address === address);
     assert(row && row.imported === true, "imported wallet missing from the list");
-    const key = await decryptData(TEST_ADDRESS, row.private_key, WALLET_PASSWORD);
-    assert(new ethers.Wallet(key).address === TEST_ADDRESS, "imported key does not round-trip");
+    const key = await decryptData(address, row.private_key, WALLET_PASSWORD);
+    assert(new ethers.Wallet(key).address === address, "imported key does not round-trip");
   });
 
   // F5 IPFS
@@ -276,12 +307,13 @@ export async function runDesktopChecks(ctx: SuiteContext): Promise<void> {
 export async function runDesktopCleanup(ctx: SuiteContext): Promise<void> {
   const { recorder: r, page } = ctx;
   await r.check("F3", "wallet-delete", "Delete the suite's wallets", async () => {
-    for (const address of [ctx.samples.seedWallet, TEST_ADDRESS]) {
+    const addresses = [ctx.samples.seedWallet, ctx.samples.importedSeedWallet];
+    for (const address of addresses) {
       if (!address) continue;
       const removed = await sendSync(page, DELETE_SEED_WALLET, address);
       assert(!removed.error, `delete ${address} failed`);
     }
     const list = await sendSync(page, GET_SEED_WALLETS);
-    assert(!(list.data as any[]).some((entry) => entry.address === TEST_ADDRESS), "wallet still listed");
+    assert(!(list.data as any[]).some((entry) => addresses.includes(entry.address)), "wallet still listed");
   });
 }
