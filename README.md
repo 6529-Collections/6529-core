@@ -17,14 +17,19 @@ Classic links after upgrading. The `core6529://` scheme belongs to the new
 6529 Desktop app. For browser Connect Device on staging, use a Classic
 Staging build configured for the test backend.
 
-## NFTDelegation snapshot
+## Legacy indexing data
 
-Classic automatically imports its bundled Ethereum delegation and consolidation
-snapshot when the local index needs it. In **ETH Transactions → App Workers**,
-expand **NFTDelegation snapshot** below **NFTs** to see logs or retry a
-failed import. The collapsed row shows the import status and the freeze block
-once ready. TDH fetches its own finalized 6529 Chain snapshot during calculation.
-[Snapshot and TDH details](ops/docs/native-four-wallet-consolidation.md#nftdelegation-snapshot)
+Classic has retired local Ethereum indexing and TDH calculation. The old
+**ETH Transactions** and **TDH Calculation** pages now open **About**.
+Classic displays profile TDH from 6529.io. For independent daily TDH
+verification, open the standalone **6529 Validator** from **Local Services**.
+
+Upgrades retain old indexing data until you choose to clear it.
+Open **About → Legacy Data** to **Export** an optional SQLite archive or
+select **Clear data** to reclaim disk space. Cleanup preserves wallets,
+profiles, and local services. Fresh installs have no old index to clear.
+See the [Legacy Data guide](renderer/ops/docs/desktop/flow-getting-started.md#legacy-indexing-data)
+for export, cleanup, and full database backup instructions.
 
 ## Native notification previews
 
@@ -213,6 +218,59 @@ Encrypted desktop notifications contain no sender, message text or image.
 Clicking one restores/focuses the existing main window and opens the chat;
 foreign navigation targets fall back to Notifications.
 
+## Moving to 6529 Desktop
+
+6529 Desktop replaces Classic (6529 decision D256). The last Classic update
+says so in a notice and lets seed-wallet users take their keys out.
+
+- **Notice.** The card links to https://6529.io/desktop and marks this as the
+  last planned update. Sign in with the same wallet to keep your identity,
+  waves and drops. Classic's seed wallets, local IPFS files, pins and any
+  legacy indexing data stay on this computer. **Remind me later** hides the
+  notice for three days. A yellow title-bar button reopens it at any time.
+  The wallet lines and **Export wallets** appear only when the user has
+  Classic seed wallets. Standalone routes, including the browser connector,
+  do not show it.
+- **Encrypted keystore file.** On a wallet's page, **Save encrypted file** asks
+  for the wallet password and a new file password (printable ASCII, 12-256
+  characters, typed twice). The main process checks the wallet password, shows
+  a native warning and Save dialog, then writes a Web3 Secret Storage v3 file
+  (scrypt N=2^17, r=8, p=1; aes-128-ctr; lowercase `crypto`, no `x-ethers`),
+  checked by decrypting it again, under geth's `UTC--<time>--<address>.json`
+  name. On macOS and Linux the file gets mode 0600 before anything is written
+  to it; on Windows, and on drives that do not keep Unix modes (FAT or exFAT
+  USB sticks, network shares), it takes the folder's or the drive's
+  permissions. When replacing a file, Classic writes and syncs a new file
+  beside the destination before renaming it over the original. A failed
+  replacement leaves the original backup intact. The renderer receives only
+  the file name.
+- **Recovery phrase and private key.** Each is shown once in its own dialog
+  after the wallet password and the native warning, with copy/cut/drag/context
+  menu blocked on the whole page. The phrase dialog has no copy button and
+  closes with **Done** after confirming the words were written down. Both
+  warn 30 seconds before closing. **More time** restarts the five-minute
+  timer. Minimizing or hiding the window closes the dialog immediately.
+  Opening it again requires the wallet password.
+- **No clipboard by default.** The phrase cannot be copied. The private key
+  dialog's **Copy private key** needs a confirmation; the main process clears
+  the clipboard after a minute or at quit if it still holds the key.
+  The old plain-text recovery file download is gone.
+- **Screen capture.** The main process asks Windows and macOS to keep the
+  window out of screenshots and screen sharing before it returns a phrase or
+  private key to the page, and allows capture again only after the last one
+  has closed, the page has drawn without it while visible, and a short delay
+  has passed; a minimized or hidden window stays protected until it is back on
+  screen. A reload or navigation resets it, with capture allowed again a few
+  seconds later (Linux ignores all of this).
+
+Users without seed wallets see only the notice.
+
+The native reveal, keystore warning, and Save dialogs currently use English
+for every locale, so users may miss safety instructions in their preferred
+language. The Classic maintainers own this localization follow-up. Pass the
+selected locale through the wallet IPC bridge and resolve the native copy
+from a shared message table.
+
 ## Building and Publishing
 
 For the separate 6529 Validator Companion app, see [Companion release signing](.github/companion-signing/README.md).
@@ -361,9 +419,9 @@ It defaults to on and is saved in the current user-data profile. Changes take
 effect only after fully quitting and reopening the app, not after refreshing
 the renderer or closing a window while the app remains in the background.
 The compact panel keeps a stable status/action row when the preference changes.
-**Restart now** directly restarts the same app/profile after stopping workers
-and IPFS; it does not show the Quit/Run in Background chooser. Saving alone
-never restarts the app. More details expands the explanation. When IPFS is off, the
+**Restart now** restarts the app with the same profile. It gives active
+Legacy Data operations and IPFS shutdown time to finish before relaunching.
+Saving alone never restarts the app. More details expands the explanation. When IPFS is off, the
 My IPFS menu item shows an Off badge and links directly to this setting.
 
 When disabled, the app does not initialize, migrate, configure, attach to or

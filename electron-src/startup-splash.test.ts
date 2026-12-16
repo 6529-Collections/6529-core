@@ -44,12 +44,11 @@ const compiled = ts.transpileModule(code, {
 /** Run the real lifecycle with fake windows; record any startup delay. */
 function createHarness(
   savedArtwork = false,
-  createScheduledTasks: () => Promise<void> = async () => undefined,
   initializeDatabase: () => Promise<void> = async () => undefined,
   startupRedirect?: string,
 ) {
   const timerDelays: number[] = [];
-  const calls = { initDb: 0, migrations: 0, scheduledTasks: 0 };
+  const calls = { initDb: 0 };
   const sent: Array<{ channel: string; payload: unknown }> = [];
   const errors: unknown[][] = [];
   const externalUrls: string[] = [];
@@ -125,13 +124,8 @@ function createHarness(
       calls.initDb++;
       await initializeDatabase();
     },
-    runCoreMigrations: async () => {
-      calls.migrations++;
-    },
     coreReady: null,
-    scheduledTasksStarted: false,
     profileReadinessCallbacks: new WeakMap(),
-    getDb: noop,
     IPFS_SERVER: {
       start: async () => "starting",
       getGatewayEndpoint: () => "http://127.0.0.1:8080",
@@ -139,10 +133,6 @@ function createHarness(
     observeLocalGatewayFrameFailures,
     localShortcut: { register: noop },
     hideBackgroundTray: noop,
-    createScheduledTasks: () => {
-      calls.scheduledTasks++;
-      return createScheduledTasks();
-    },
     process: { on: noop },
     isLocalIpfsApiUrl: () => false,
     shouldOpenInExternalBrowser,
@@ -202,7 +192,7 @@ test("startup shows the splash immediately while database initialization is pend
   const database = new Promise<void>((resolve) => {
     finishDatabase = resolve;
   });
-  const h = createHarness(false, undefined, () => database);
+  const h = createHarness(false, () => database);
   const launch = h.launch();
   assert.equal(h.windows.length, 1);
   assert.equal(h.splash.options.show, true);
@@ -227,7 +217,7 @@ test("even fast startup shows a splash and switches to the ready main window wit
 
 test("startup keeps the staging access redirect in the renderer at its bound port", async () => {
   const url = "http://localhost:3000/access?returnTo=%2F";
-  const h = createHarness(false, undefined, undefined, url);
+  const h = createHarness(false, undefined, url);
   await h.launch();
   assert.equal(h.main.startupRedirectCanceled, false);
   assert.deepEqual(h.externalUrls, []);
@@ -238,7 +228,7 @@ test("startup keeps the staging access redirect in the renderer at its bound por
 
 test("startup opens a hosted release redirect in the system browser", async () => {
   const url = "https://6529.io/desktop/releases";
-  const h = createHarness(false, undefined, undefined, url);
+  const h = createHarness(false, undefined, url);
   await h.launch();
   assert.equal(h.main.startupRedirectCanceled, true);
   assert.deepEqual(h.externalUrls, [url]);
@@ -251,12 +241,10 @@ test("profile restoration stays behind the splash until the renderer commits its
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(h.splash.visible, true);
   assert.equal(h.main.visible, false);
-  assert.equal(h.calls.scheduledTasks, 0);
   h.context.profileReadinessCallbacks.get(h.main)?.();
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(h.splash.destroyed, true);
   assert.equal(h.main.visible, true);
-  assert.equal(h.calls.scheduledTasks, 1);
   assert.deepEqual(h.timerDelays, []);
 });
 
@@ -271,7 +259,7 @@ test("early profile readiness still waits for main-window paint", async () => {
   assert.equal(h.splash.destroyed, true);
 });
 
-test("reopening the window from background mode keeps the database and jobs", async () => {
+test("reopening the window from background mode keeps the wallet database", async () => {
   const h = createHarness();
   await h.launch();
   await h.ready();
@@ -284,25 +272,7 @@ test("reopening the window from background mode keeps the database and jobs", as
   h.context.profileReadinessCallbacks.get(reopened)?.();
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(reopened.visible, true);
-  assert.deepEqual(h.calls, { initDb: 1, migrations: 1, scheduledTasks: 1 });
-});
-
-test("a window reopened after failed scheduler setup tries the setup again", async () => {
-  let attempts = 0;
-  const h = createHarness(false, async () => {
-    attempts++;
-    if (attempts === 1) throw new Error("setup failed");
-  });
-  await h.launch();
-  await h.ready();
-  h.main.destroy();
-  h.context.mainWindow = null;
-  await h.launch();
-  h.windows.at(-1)!.emit("ready-to-show");
-  h.context.profileReadinessCallbacks.get(h.windows.at(-1)!)?.();
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(attempts, 2);
-  assert.deepEqual(h.calls, { initDb: 1, migrations: 1, scheduledTasks: 2 });
+  assert.deepEqual(h.calls, { initDb: 1 });
 });
 
 test("the splash gets the saved image as a file URL, never as data", async () => {
@@ -322,71 +292,6 @@ test("requests that arrive while the window opens share one window", async () =>
   await Promise.all([h.launch(), h.launch()]);
   assert.equal(h.windows.length, 2);
   assert.equal(h.calls.initDb, 1);
-});
-
-test("main window is visible before scheduler setup starts or finishes", async () => {
-  let finishSetup!: () => void;
-  const setup = new Promise<void>((resolve) => {
-    finishSetup = resolve;
-  });
-  let visibleDuringSetup = false;
-  const h = createHarness(false, () => {
-    visibleDuringSetup = h.main.visible;
-    return setup;
-  });
-  await h.launch();
-  await h.ready();
-  assert.equal(h.windows.length, 2);
-  assert.equal(h.main.visible, true);
-  assert.equal(visibleDuringSetup, true);
-  finishSetup();
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(h.main.visible, true);
-});
-
-test("late splash paint stays hidden while ready main window finishes scheduler setup", async () => {
-  let finishSetup!: () => void;
-  const setup = new Promise<void>((resolve) => {
-    finishSetup = resolve;
-  });
-  const h = createHarness(false, () => setup);
-  await h.launch();
-  const splash = h.splash;
-  await h.ready();
-  splash.emit("ready-to-show");
-  splash.webContents.emit("did-finish-load");
-  assert.equal(splash.visible, false);
-  assert.equal(splash.destroyed, true);
-  assert.equal(h.main.visible, true);
-  finishSetup();
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(splash.destroyed, true);
-  assert.equal(h.main.visible, true);
-});
-
-test("visible splash closes without waiting for scheduler setup", async () => {
-  const h = createHarness(false, () => new Promise<void>(() => undefined));
-  await h.launch();
-  const splash = h.splash;
-  splash.emit("ready-to-show");
-  splash.webContents.emit("did-finish-load");
-  assert.equal(splash.visible, true);
-  await h.ready();
-  assert.equal(h.main.visible, true);
-  assert.equal(splash.destroyed, true);
-});
-
-test("scheduler setup failure is logged without hiding the main window", async () => {
-  const failure = new Error("Scheduler setup failed");
-  const h = createHarness(false, async () => {
-    throw failure;
-  });
-  await h.launch();
-  await h.ready();
-  assert.equal(h.main.visible, true);
-  assert.deepEqual(h.errors, [
-    ["Could not initialize scheduled tasks", failure],
-  ]);
 });
 
 test("splash paint and artwork events do not gate main-window display", async () => {
