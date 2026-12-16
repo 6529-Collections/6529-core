@@ -3719,7 +3719,7 @@ export const EN_US_ROOT_MESSAGES = {
     "Classic’s built-in wallet is being retired. To get started with 6529 Desktop, connect a browser wallet such as MetaMask or Rabby, or use a mobile wallet with WalletConnect.",
   "desktop.classicWallets.loading": "Loading saved wallets…",
   "desktop.classicWallets.loadFailed":
-    "Could not load your saved wallets. Leave Wallets and reopen it to try again.",
+    "Could not load your saved wallets. Leave Wallets and reopen it to try again. If it still fails, quit and reopen 6529 Desktop Classic.",
   "desktop.localStorage.title": "Legacy Data",
   "desktop.localStorage.estimate": "Old indexing data uses about {size} of disk space.",
   "desktop.localStorage.pending": "The old data has been cleared. Compact the database to reclaim the disk space.",

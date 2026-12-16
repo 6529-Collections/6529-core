@@ -2,9 +2,10 @@
 // same IPC surface the renderer uses, so a narrowed preload or a moved main
 // process has to keep these working.
 
+import { accessSync } from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import Database from "better-sqlite3";
 import { ethers } from "ethers";
 import {
   DELETE_SEED_WALLET,
@@ -24,6 +25,8 @@ import { expectRendered } from "./pages";
 // Hardhat's published test account; never holds value.
 const TEST_MNEMONIC = "test test test test test test test test test test test junk";
 const WALLET_PASSWORD = "function-suite-password-1";
+// The suite runs on Node 22. Core's Node 20 types predate node:sqlite.
+const { DatabaseSync } = createRequire(__filename)("node:sqlite");
 
 async function insertSavedWalletFixture(profileDir: string, imported: boolean) {
   const wallet = ethers.Wallet.createRandom();
@@ -34,8 +37,11 @@ async function insertSavedWalletFixture(profileDir: string, imported: boolean) {
     wallet.privateKey,
     WALLET_PASSWORD,
   );
-  const database = new Database(path.join(profileDir, "database.sqlite"), { fileMustExist: true });
+  const databasePath = path.join(profileDir, "database.sqlite");
+  accessSync(databasePath);
+  const database = new DatabaseSync(databasePath);
   try {
+    database.exec("PRAGMA busy_timeout = 5000");
     database.prepare(`
       INSERT INTO ${SEED_WALLET_TABLE} (address, address_hashed, name, mnemonic, private_key, imported)
       VALUES (?, ?, ?, ?, ?, ?)
@@ -92,7 +98,7 @@ export async function runDesktopChecks(ctx: SuiteContext): Promise<void> {
   await r.check("F3", "saved-wallet-export", "A saved wallet still links to its export controls", async () => {
     if (!createdAddress) skip("no created wallet");
     await expectRendered(ctx, "/core/core-wallets");
-    await page.locator(`a[href="/core/core-wallets/${createdAddress}"]`).click();
+    await page.getByRole("link", { name: `Function suite wallet ${createdAddress}` }).click();
     await page.waitForURL(`**/core/core-wallets/${createdAddress}`);
     await page.getByRole("button", { name: "Save encrypted file" }).waitFor();
   });
