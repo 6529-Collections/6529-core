@@ -839,6 +839,7 @@
         "Coming up shows the next mint when available and current vote leaders. Below 768px, cards stack vertically at full width with space between them. Scroll the page to see the remaining cards. Keyboard users can tab through their links. Tablet and desktop show a grid. Status and mint date or TDH have their own row above uncropped artwork. Card titles open the drop, artist names open profiles, and View all opens the wave.",
         "The Coming up subtitle adds the next scheduled voting result from the wave when available, in the visitor's device time zone with daylight-saving adjustment and 24-hour time. It says today for the current local day, tomorrow for the following day, a weekday for two to six calendar days ahead, and a short month/day without a year for later dates. Hovering shows the full local date, time, and timezone. The time appears after the page loads; missing or passed result times are omitted until updated wave data supplies a future result. This is the voting result time, not the mint time.",
         "Coming up cards with collaborators show overlapping avatars beside the artist, with up to two collaborator names on a quieter line below. Up to four avatars are shown including the artist; extra avatars use a +N chip. The +N more link opens the drop to see all collaborators. Visible names open their profiles.",
+        "In the 6529 Desktop app, interactive HTML artwork in Latest Drop starts with a still preview. Use Play artwork in the lower right to start it. Use Stop artwork to end playback and return to the preview, especially before scrolling away. You can also focus the control and press Enter or Space.",
         "After the current Meme mint ends, the homepage keeps Latest Drop through a configurable grace period before replacing it with a mapped Next Drop.",
         "For GIFs uploaded to 6529, Next Drop shows a still while the animation loads. If the animation is unavailable, the still stays visible. Use View original in the artwork controls to load the full GIF.",
         "The homepage includes the selected featured artwork on the initial page when its data is available. If the homepage cannot yet determine which drop to feature, the slot stays hidden until the decision is available. If artwork data fails to load, use Try again. An already visible card stays visible during a background refresh of the same drop; unavailable mint stats can show Unavailable.",
@@ -1077,6 +1078,7 @@
         "Status: the 6529 Network Museum's registry runs on Ethereum mainnet, 0x03412407fB9B9c38fFBA1046712a6d8cd9D52707, and 6529's test registries run on the Sepolia test network. The contract has not been audited and no audit is planned; it moves no money and cannot be upgraded.",
         "/provenance/explore reads any registry on any EVM chain from the browser, given a chain and an address; without a chain and address it opens the 6529 Network Museum's registry on Ethereum mainnet, 0x03412407fB9B9c38fFBA1046712a6d8cd9D52707. It shows the build, owner, releases, registrations and records with version history, and checks each version's file from IPFS against its hash.",
         "On /provenance/explore, choose AB5D beside 6529 Network Museum to read the collector-led archive of the first 500 Art Blocks projects. Who runs AB5D? opens the operator's site. Use Sepolia test registries for historical deployments or Custom registry or RPC endpoint for another address or node. Registry details shows the owner and contract. Releases and registrations shows both tables. The operator maintains the records. Listing a registry does not imply endorsement by the 6529 Network Museum.",
+        "Independent explorers can fetch /provenance/registries.v1.json without a wallet. The JSON directory separates Ethereum registries from Sepolia tests and includes operator links and verification steps. Use chainId and registry together to identify each contract.",
         "/provenance/deploy lists what a deployer needs (an owner, normally a Safe; a network; a wallet for the fee; optionally a publisher key; IPFS pinning), the steps from deployment to a first release, measured gas, and the second-person recompute before a network with real money.",
         "/provenance/deploy/wizard deploys a registry from the visitor's wallet through the standard CREATE2 deployer: choose a network, connect the wallet that pays, choose the owner, name the registry (which sets its address), check the contract code against release v1.0.0, deploy, and check the new registry's code and owner. It accepts a plain wallet as owner only on a test network, and asks for the second-person recompute on other networks. The page never holds a key; the wallet signs.",
         "After deployment, /provenance/governance builds the owner Safe's transactions for the new registry, including a button that adds the profile registrations the Museum's registry holds."
@@ -1084,6 +1086,7 @@
       "canonical_path": "/provenance",
       "related_paths": [
         "/provenance/explore",
+        "/provenance/registries.v1.json",
         "/provenance/deploy",
         "/provenance/deploy/wizard",
         "/provenance/governance",
@@ -1094,6 +1097,7 @@
       "source_refs": [
         "app/provenance/page.tsx",
         "app/provenance/explore/page.tsx",
+        "app/provenance/registries.v1.json/route.ts",
         "app/provenance/deploy/page.tsx",
         "app/provenance/deploy/wizard/page.tsx",
         "app/provenance/governance/page.tsx",
