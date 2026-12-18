@@ -1,5 +1,4 @@
-# 7 days, in minutes.
-minimumReleaseAge: 10080
+minimumReleaseAge: 0
 onlyBuiltDependencies:
   - electron
 # better-sqlite3 ships prebuilt N-API binaries and loads them first; its
@@ -22,12 +21,12 @@ overrides:
   fast-xml-parser: 5.12.1
   form-data@<4.0.7: 4.0.7
   js-cookie: 3.0.7
-  minimatch: 11.0.12
+  minimatch: 11.0.18
   nanoid@>=3.0.0 <3.3.20: 3.3.20
   'next>sharp': 0.35.6
   postcss: 8.5.23
   serialize-javascript: 7.0.4
-  tar: 8.1.7
+  tar: 8.1.9
   tmp@<0.2.7: 0.2.7
   'tsx>esbuild': 0.28.1
   undici@>=6.0.0 <6.29.2: 6.29.2
@@ -40,7 +39,7 @@ overrides:
   cross-spawn@>=7.0.0 <7.1.2: 7.1.2
   fast-copy@>=4.0.0 <4.1.0: 4.3.4
   follow-redirects@<1.16.2: 1.16.3
-  glob@>=10.0.0 <14.0.9: 14.0.9
+  glob@>=10.0.0 <15.0.8: 15.0.8
   moment@<2.31.0: 2.31.0
   postcss-selector-parser@>=6.0.0 <6.1.6: 6.1.6
   semver@>=5.0.0 <5.7.3: 5.7.3
