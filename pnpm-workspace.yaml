@@ -13,6 +13,7 @@ peerDependencyRules:
 overrides:
   '@tootallnate/once': 3.0.1
   '@babel/core@<7.29.6': 7.29.7
+  '@babel/generator@>=7.0.0 <7.29.15': 7.29.17
   brace-expansion@>=1.0.0 <1.1.18: 1.1.18
   brace-expansion@>=5.0.0 <5.1.4: 5.1.4
   builder-util-runtime@<9.7.0: 9.7.0
