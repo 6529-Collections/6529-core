@@ -124,7 +124,8 @@ test("macOS afterPack replaces the pre-repack hash and preserves bundle metadata
     const { ElectronAsarIntegrity: _integrity, ...metadata } = refreshed;
     const { ElectronAsarIntegrity: _oldIntegrity, ...originalMetadata } = info;
     assert.deepEqual(metadata, originalMetadata);
-    assert.equal(asar.extractFile(archive, "node_modules/next/index.js").toString(), "after");
+    const nextEntry = path.join("node_modules", "next", "index.js");
+    assert.equal(asar.extractFile(archive, nextEntry).toString(), "after");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
