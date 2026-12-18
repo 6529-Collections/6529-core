@@ -86,7 +86,7 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: pnpm/action-setup@v4
         with:
-          version: 10.33.0
+          version: 10.34.10
           run_install: false
 
       - name: Set up Node
@@ -220,7 +220,7 @@ jobs:
         if: ${{ inputs.should_run }}
         uses: pnpm/action-setup@v4
         with:
-          version: 10.33.0
+          version: 10.34.10
           run_install: false
 
       - name: Set up Node
@@ -300,7 +300,7 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 10.33.0
+          version: 10.34.10
           run_install: false
 
       - name: Set up Node

@@ -1,6 +1,5 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { finished } = require("node:stream/promises");
 const asar = require("@electron/asar");
 
 // Native loaders need real neighbouring files, not ASAR's temporary extraction
@@ -55,8 +54,8 @@ async function repackAsar(sourceDir, archivePath, previousUnpackedPaths) {
     }
   }
   visit("");
-  const stream = await asar.createPackageFromStreams(archivePath, entries);
-  await finished(stream);
+  // ASAR 4 resolves after the archive writer finishes and returns no stream.
+  await asar.createPackageFromStreams(archivePath, entries);
   // afterPack read the original header before rewriting this same path.
   asar.uncache(archivePath);
 }
