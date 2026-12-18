@@ -62,7 +62,7 @@ export function singleBlockIpfsUri(sha256Hash: Hex): string {
 export function ipfsGateways(): string[] {
   const origins: string[] = [];
   for (const value of [publicEnv.IPFS_GATEWAY_ENDPOINT, publicEnv.MEDIA_RESOLVER_ENDPOINT]) {
-    const trimmed = value.trim();
+    const trimmed = value?.trim() ?? "";
     if (!trimmed.startsWith("https://")) continue;
     // The setting is the gateway's origin; some environments write it with its /ipfs path.
     const origin = trimmed.replace(/\/+$/, "").replace(/\/ipfs$/, "");
