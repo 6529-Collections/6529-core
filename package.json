@@ -147,5 +147,5 @@
     "typeorm": "0.3.31",
     "typescript": "^5.9.3"
   },
-  "packageManager": "pnpm@10.34.10"
+  "packageManager": "pnpm@11.29.1"
 }

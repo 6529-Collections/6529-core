@@ -1,10 +1,17 @@
 minimumReleaseAge: 0
-onlyBuiltDependencies:
-  - electron
-# better-sqlite3 ships prebuilt N-API binaries and loads them first; its
-# node-gyp step would only find that prebuilt and build nothing.
-ignoredBuiltDependencies:
-  - better-sqlite3
+# Only the secure install wrapper should install dependencies.
+verifyDepsBeforeRun: false
+pmOnFail: error
+useStderr: true
+allowBuilds:
+  electron: true
+  # better-sqlite3 loads the N-API binaries it ships first.
+  better-sqlite3: false
+  electron-winstaller: false
+  esbuild: false
+  minidump: false
+  sharp: false
+  unrs-resolver: false
 peerDependencyRules:
   allowedVersions:
     # TypeORM 0.3.31 lists better-sqlite3 up to 12; 13 keeps the same API on N-API.
