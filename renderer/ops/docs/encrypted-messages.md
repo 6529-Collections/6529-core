@@ -499,14 +499,15 @@ appear.
   renames, admin changes and safety-code changes.
 - When a member's device is added to or removed from the chat, every member's
   timeline names the device and shows the time. A new device's line also
-  names the wallet that signed it, as in **alice added a new device: “Chrome
-  on Windows”. Wallet 0x1234…abcd signed it**. Your own devices appear on your
-  other devices too, as **You added a new device: …**. A screen reader
-  announces these lines as they arrive. The device name is the one 6529.io
-  stores with the device; the wallet signature does not cover it. **Verify**
-  on the line opens **Chat info** with the [safety code](#safety-code) to
-  compare in person. Devices that join with a new chat or a new member get no
-  line of their own.
+  names the wallet that signed it, as in **alice added a new device:
+  “Chrome on Windows”. Wallet 0x1234…abcd signed it**. Your own devices
+  appear on your other devices too, as **You added a new device: …**. While
+  the newest messages are shown, a screen reader announces new lines as they
+  arrive, up to three at a time. The device name is the one 6529.io stores
+  with the device; the wallet signature does not cover it. **Verify** on the
+  line opens **Chat info** with the [safety code](#safety-code) to compare in
+  person. Devices that join with a new chat or a new member get no line of
+  their own.
 
 ### Browsing saved history
 
@@ -576,8 +577,8 @@ for that member and has checked its signature. When someone else adds a
 member's new device that your device has not verified, the timeline says so.
 It names who added the device and whose it is:
 
-> alice added a new device: “Chrome on Windows”. Wallet 0x1234…abcd signed
-> it, and that wallet isn’t verified for bob on this device
+> alice added a new device for bob: “Chrome on Windows”. Wallet 0x1234…abcd
+> signed it, and that wallet isn’t verified for bob on this device
 
 **Chat info** marks that device **Not verified for bob on this device**.
 
@@ -630,14 +631,13 @@ device of your profile once, whether it can sign posts, read encrypted DMs or
 both. The encrypted inbox header's **Devices & security** button opens it, and
 opening the tab starts encrypted messages in that browser so backup can show.
 
-- **This device** is pinned first, with its permissions as chips (a missing one
-  shows dashed, for example **Encrypted DMs off**, next to a **Turn on…**
-  button), **Active now**, the date it expires and its wallet. **Rename**
-  changes its name on the server for all your devices.
-- **Other devices** lists the rest, each with its permissions, when it was set
-  up, when it was last active and when it expires, where its signing
-  permission was authorized (**Authorized from**, for example 6529.io), and
-  **Revoke**. A device whose wallet signature couldn't be checked says so.
+- **This device** appears first with its permissions, **Active now**, the
+  expiry date and the wallet. A dashed chip marks each missing permission,
+  for example **Encrypted DMs off**. Select **Turn on** to enable it.
+- **Other devices** shows each device's permissions, setup date, last
+  activity and expiry date. **Authorized from** shows where you granted
+  signing permission, for example 6529.io. The row warns you if the browser
+  couldn't check the wallet signature.
 - **Earlier setups of this browser** groups devices with the same name as this
   browser that haven't been active since it was set up, usually this browser
   before it lost its saved keys. **Clean up…** lists them with their dates,
@@ -653,6 +653,10 @@ opening the tab starts encrypted messages in that browser so backup can show.
 - **Revoked or expired in the last 30 days** stays collapsed to one line;
   expanded, each ended device is one row.
 - **What these permissions mean** explains both permissions.
+
+Open the three-dot menu beside a device’s name to see the available actions.
+This works for this browser, other devices and earlier setups. **Rename**
+changes the name across your devices.
 
 **Revoke** asks first, naming the device, what stops and what happens to the
 encrypted chats saved on it; posts it signed stay verifiable. If the device
@@ -775,8 +779,8 @@ restore it on a new device.
     up backup** and **Remind me in 7 days**, then **Remind me in 30 days**.
     It never blocks reading or sending, and comes back if the browser
     clears its data;
-  - the account security status adds **Encrypted backup: off**, and its
-    shield turns amber;
+  - the avatar shield turns amber and **Encrypted backup** reads **off** or
+    **not restored here**;
   - the **Devices & security** tab shows an amber dot;
   - signing out with encrypted messages in this browser says chats removed
     here can't be restored, with **Set up backup first**; while a backup
@@ -816,7 +820,7 @@ restore it on a new device.
   device ever restored the backup, it may still hold its key. One device is
   named; several (for example after a clean-up) are counted in one warning,
   with one **Replace recovery code** action.
-- **Turn off backup…** is in the section's **More backup options** menu.
+- **Turn off backup** appears at the top of the **Encrypted backup** card.
   After confirmation it deletes the encrypted backup from 6529. Your recovery
   code stops working; messages on your devices stay, but can't be restored if
   this browser clears its data later.

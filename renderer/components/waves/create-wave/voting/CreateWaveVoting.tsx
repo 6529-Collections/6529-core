@@ -26,11 +26,12 @@ import CreateWaveAdvancedSection from "../utils/CreateWaveAdvancedSection";
 import CreateWaveStepHeader from "../utils/CreateWaveStepHeader";
 import { DECISION_EDITOR_MOBILE_STYLES } from "../utils/createWaveFormStyles";
 
+// xTDH is retired, so new waves can't pick TDH + XTDH or XTDH.
 const VOTING_TYPES_ORDER: Record<ApiWaveCreditType, number | undefined> = {
-  [ApiWaveCreditType.TdhPlusXtdh]: 0,
-  [ApiWaveCreditType.Tdh]: 1,
-  [ApiWaveCreditType.Rep]: 2,
-  [ApiWaveCreditType.CardSetTdh]: 3,
+  [ApiWaveCreditType.Tdh]: 0,
+  [ApiWaveCreditType.Rep]: 1,
+  [ApiWaveCreditType.CardSetTdh]: 2,
+  [ApiWaveCreditType.TdhPlusXtdh]: undefined,
   [ApiWaveCreditType.Xtdh]: undefined,
 };
 
@@ -56,6 +57,12 @@ const VOTING_SETTINGS_GRID_CLASSES =
 const VOTING_OPTIONS_GRID_CLASSES =
   "tw-mt-3 tw-grid tw-grid-cols-1 tw-gap-3 sm:tw-grid-cols-2 md:tw-grid-cols-4 [&>div]:tw-gap-x-2 [&>div]:tw-px-3 [&>div]:tw-py-3";
 const CREDIT_SCOPE_PREVIEW_ITEMS = [0, 1, 2] as const;
+
+/** The credits a decision on the 6529 Network takes (rule version 7). */
+const CHAIN_VOTING_TYPES: ReadonlySet<ApiWaveCreditType> = new Set([
+  ApiWaveCreditType.Tdh,
+  ApiWaveCreditType.Rep,
+]);
 
 const getCreateWaveVotingLabel = (votingType: ApiWaveCreditType): string => {
   if (votingType === ApiWaveCreditType.CardSetTdh) {
@@ -283,6 +290,7 @@ function CreateWaveCreditScopeSelect({
 export default function CreateWaveVoting({
   isCompetition = false,
   lockVotingCredits = false,
+  chainDecision = false,
   waveType,
   selectedType,
   category,
@@ -316,6 +324,11 @@ export default function CreateWaveVoting({
   readonly creditNfts: ApiWaveCreditNft[];
   readonly isCompetition?: boolean;
   readonly lockVotingCredits?: boolean;
+  /**
+   * A decision published on the 6529 Network, which takes TDH or REP votes
+   * and, for approvals, no time weighting and no threshold hold yet.
+   */
+  readonly chainDecision?: boolean;
   readonly creditScope: ApiWaveCreditScope;
   readonly memeCount: number | null;
   readonly isMemeCountLoading: boolean;
@@ -419,7 +432,9 @@ export default function CreateWaveVoting({
         <div className={VOTING_OPTIONS_GRID_CLASSES}>
           {(Object.keys(VOTING_TYPES_ORDER) as ApiWaveCreditType[])
             .filter(
-              (votingType) => VOTING_TYPES_ORDER[votingType] !== undefined
+              (votingType) =>
+                VOTING_TYPES_ORDER[votingType] !== undefined &&
+                (!chainDecision || CHAIN_VOTING_TYPES.has(votingType))
             )
             .map((votingType) => (
               <CommonBorderedRadioButton
@@ -510,28 +525,33 @@ export default function CreateWaveVoting({
 
               {waveType === ApiWaveType.Approve ? (
                 <>
-                  <TimeWeightedVoting
-                    decisionEditor={isCompetition}
-                    config={timeWeighted}
-                    errorMessage={timeWeightedErrorMessage}
-                    onChange={onTimeWeightedChange}
-                  />
-
-                  <CreateWaveApprovalHold
-                    selectedMode={approvalHoldMode}
-                    onModeChange={onApprovalHoldModeChange}
-                  />
-
-                  {approvalHoldMode === CreateWaveApprovalHoldMode.HOLD && (
-                    <div data-testid="approval-hold-detail">
-                      <CreateWaveVotingThresholdTime
-                        thresholdTimeMs={approvalThresholdTimeMs}
-                        errorMessage={approvalThresholdTimeErrorMessage}
-                        usesTimeWeightedScore={timeWeighted.enabled}
-                        setThresholdTimeMs={onApprovalThresholdTimeChange}
-                      />
-                    </div>
+                  {!chainDecision && (
+                    <TimeWeightedVoting
+                      decisionEditor={isCompetition}
+                      config={timeWeighted}
+                      errorMessage={timeWeightedErrorMessage}
+                      onChange={onTimeWeightedChange}
+                    />
                   )}
+
+                  {!chainDecision && (
+                    <CreateWaveApprovalHold
+                      selectedMode={approvalHoldMode}
+                      onModeChange={onApprovalHoldModeChange}
+                    />
+                  )}
+
+                  {!chainDecision &&
+                    approvalHoldMode === CreateWaveApprovalHoldMode.HOLD && (
+                      <div data-testid="approval-hold-detail">
+                        <CreateWaveVotingThresholdTime
+                          thresholdTimeMs={approvalThresholdTimeMs}
+                          errorMessage={approvalThresholdTimeErrorMessage}
+                          usesTimeWeightedScore={timeWeighted.enabled}
+                          setThresholdTimeMs={onApprovalThresholdTimeChange}
+                        />
+                      </div>
+                    )}
 
                   <NegativeVotingToggle
                     decisionEditor={isCompetition}

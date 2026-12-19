@@ -513,10 +513,18 @@ export const E2EE_MESSAGES = {
     "{name} added a new device: {devices}. Wallet {wallet} signed it, and that wallet isn’t verified for {owner} on this device",
   "e2ee.notice.deviceAddedNamedUnverified.other":
     "{name} added {count} new devices: {devices}. Wallet {wallet} signed them, and that wallet isn’t verified for {owner} on this device",
+  "e2ee.notice.deviceAddedNamedUnverifiedFor.one":
+    "{name} added a new device for {owner}: {devices}. Wallet {wallet} signed it, and that wallet isn’t verified for {owner} on this device",
+  "e2ee.notice.deviceAddedNamedUnverifiedFor.other":
+    "{name} added {count} new devices for {owner}: {devices}. Wallet {wallet} signed them, and that wallet isn’t verified for {owner} on this device",
+  "e2ee.notice.deviceAddedNamedUnverifiedForNoWallet.one":
+    "{name} added a new device for {owner}: {devices}. It isn’t verified for {owner} on this device",
+  "e2ee.notice.deviceAddedNamedUnverifiedForNoWallet.other":
+    "{name} added {count} new devices for {owner}: {devices}. They aren’t verified for {owner} on this device",
   "e2ee.notice.deviceAddedNamedUnverifiedNoWallet.one":
-    "{name} added a new device that isn’t verified for {owner} on this device: {devices}",
+    "{name} added a new device: {devices}. It isn’t verified for {owner} on this device",
   "e2ee.notice.deviceAddedNamedUnverifiedNoWallet.other":
-    "{name} added {count} new devices that aren’t verified for {owner} on this device: {devices}",
+    "{name} added {count} new devices: {devices}. They aren’t verified for {owner} on this device",
   "e2ee.notice.deviceRemovedNamed.one": "{name} removed a device: {devices}",
   "e2ee.notice.deviceRemovedNamed.other":
     "{name} removed {count} devices: {devices}",
@@ -774,6 +782,9 @@ export const E2EE_MESSAGES = {
   "e2ee.legacy.file.edited": "edited",
   "e2ee.legacy.file.media": "Files",
   "e2ee.legacy.file.unknownAuthor": "Unknown",
+  "e2ee.backupLine.label": "Encrypted backup: {status}",
+  "e2ee.backupLine.elsewhere": "not restored here",
+  "e2ee.backupLine.notApplicable": "N/A",
   "e2ee.deviceStatus.proofLine": "Signed Posts: {status}",
   "e2ee.deviceStatus.encryptionLine": "Encrypted DMs: {status}",
   "e2ee.deviceStatus.enableBoth": "Turn on signed posts and encrypted DMs",

@@ -1,0 +1,171 @@
+"use client";
+
+import type { ApiIdentity } from "@/generated/models/ApiIdentity";
+import { ProfileHeaderMetaItem } from "@/components/user/user-page-header/name/UserPageHeaderName";
+import { formatUserProfileHeaderValidatorSince } from "@/components/user/user-page-header/user-page-header.messages";
+import { DEFAULT_LOCALE } from "@/i18n/locales";
+import { t } from "@/i18n/messages";
+import "@/i18n/namespaces/identity-page";
+import { useHasHydrated } from "@/hooks/useHasHydrated";
+import Link from "next/link";
+import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { formatInteger } from "@/i18n/format";
+import { toProfileIdentitySegment } from "@/helpers/profile-identity-segment";
+import { shortWallet } from "./shortWallet";
+import {
+  primaryWalletOf,
+  readsChain,
+  useChainIdentityOf,
+  useChainSince,
+  useIdentityValidators,
+  walletsOf,
+} from "./useIdentityChain";
+
+/**
+ * The identity as the 6529 chain holds it: its wallets, the wallet that
+ * stands for it and its validators. 6529.io's wallets fill in until the
+ * chain answers, and where the identity has none on the chain.
+ *
+ * The server draws the page without the chain's answers, so they are used
+ * only once the browser has hydrated it ("ready"): an answer another part
+ * of the page already fetched would otherwise change what hydrates.
+ */
+export function useIdentityChainSummary(profile: ApiIdentity) {
+  const ready = useHasHydrated();
+  const identity = useChainIdentityOf(profile);
+  const chainIdentity = ready ? (identity.data ?? null) : null;
+  const wallets =
+    chainIdentity && chainIdentity.wallets.length > 0
+      ? chainIdentity.wallets.map((wallet) => wallet.toLowerCase())
+      : walletsOf(profile);
+  const canRead = ready && (!identity.isPending || !wallets.length);
+  const validators = useIdentityValidators(
+    chainIdentity,
+    canRead ? profile.chain_id : null
+  );
+  const validatorRead =
+    canRead && !validators.isError ? validators.data : undefined;
+  const primary =
+    chainIdentity?.primary.toLowerCase() ?? primaryWalletOf(profile);
+  const count = validatorRead?.validators.length ?? 0;
+  return {
+    ready,
+    identity,
+    chainIdentity,
+    validators,
+    wallets,
+    primary,
+    standsFor: validatorRead?.standsFor ?? null,
+    validatorCount: count,
+    runsValidator: count > 0,
+  };
+}
+
+// Reserve the date's footprint while the creation block is loading.
+const DATE_WIDTH = "tw-w-[19em] tw-max-w-full";
+
+export function ChainSinceLine({ profile }: { readonly profile: ApiIdentity }) {
+  const { ready, identity, chainIdentity } = useIdentityChainSummary(profile);
+  const since = useChainSince(chainIdentity);
+  if (typeof since.data === "number") {
+    return (
+      // The wrapper draws no box, so the item sits in the row as the others do.
+      <div className="tw-contents" data-chain-since="">
+        <ProfileHeaderMetaItem>
+          <span className={`tw-inline-block ${DATE_WIDTH}`}>
+            {t(DEFAULT_LOCALE, "identityPage.header.onChainSince", {
+              date: formatUserProfileHeaderValidatorSince(since.data),
+            })}
+          </span>
+        </ProfileHeaderMetaItem>
+      </div>
+    );
+  }
+  const mayAnswer =
+    readsChain() &&
+    walletsOf(profile).length > 0 &&
+    (!ready ||
+      identity.isLoading ||
+      (chainIdentity !== null && since.isLoading));
+  if (!mayAnswer) {
+    return null;
+  }
+  return (
+    <div
+      className="tw-contents"
+      aria-hidden="true"
+      data-chain-since-placeholder=""
+    >
+      <ProfileHeaderMetaItem hiddenFromScreenReaders>
+        {/* A bar inside one text line's height, as wide as the line. */}
+        <span
+          className={`tw-my-0.5 tw-block tw-h-3 tw-rounded tw-bg-iron-800 motion-safe:tw-animate-pulse ${DATE_WIDTH}`}
+        />
+      </ProfileHeaderMetaItem>
+    </div>
+  );
+}
+
+/** A count links to the full list, including wallets beyond the first eight. */
+export function IdentityNetworkLinks({
+  profile,
+  handle,
+}: {
+  readonly profile: ApiIdentity;
+  readonly handle: string;
+}) {
+  const locale = useBrowserLocale();
+  const { wallets, validatorCount, standsFor } =
+    useIdentityChainSummary(profile);
+  const segment = toProfileIdentitySegment(handle);
+  if (!segment || (!wallets.length && !validatorCount)) return null;
+  const walletsLabel = t(
+    locale,
+    wallets.length === 1
+      ? "identityPage.ring.wallets.one"
+      : "identityPage.ring.wallets.other",
+    { count: formatInteger(locale, wallets.length) }
+  );
+  const count = formatInteger(locale, validatorCount);
+  const validatorsLabel = t(
+    locale,
+    validatorCount === 1
+      ? "identityPage.ring.validators.one"
+      : "identityPage.ring.validators.other",
+    { count }
+  );
+  const runnerLabel =
+    validatorCount === 1
+      ? "identityPage.ring.runner.one"
+      : "identityPage.ring.runner.other";
+  const runner = standsFor
+    ? t(locale, runnerLabel, { wallet: shortWallet(standsFor), count })
+    : undefined;
+  return (
+    <div
+      data-network-links=""
+      className="tw-mt-1 tw-flex tw-flex-wrap tw-gap-x-4 tw-text-[13px] tw-font-medium tw-leading-6"
+    >
+      {wallets.length > 0 && (
+        <Link
+          className="tw-text-primary-300 tw-no-underline hover:tw-underline"
+          href={`/${segment}/wallets`}
+        >
+          {walletsLabel}
+          <span aria-hidden="true"> ›</span>
+        </Link>
+      )}
+      {validatorCount > 0 && (
+        <Link
+          className="tw-text-primary-300 tw-no-underline hover:tw-underline"
+          title={runner}
+          aria-description={runner}
+          href={`/${segment}/validators`}
+        >
+          {validatorsLabel}
+          <span aria-hidden="true"> ›</span>
+        </Link>
+      )}
+    </div>
+  );
+}

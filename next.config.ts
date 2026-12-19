@@ -435,6 +435,7 @@ interface PublicEnv {
   FARCASTER_WARPCAST_API_BASE?: string;
   FARCASTER_WARPCAST_API_KEY?: string;
   DROP_FORGE_TESTNET?: boolean;
+  STREAM_ENABLED?: boolean;
   NEXT_PUBLIC_E2EE_DM_ENABLED?: string;
 }
 
@@ -559,6 +560,11 @@ function sharedConfig(publicEnv: PublicEnv, assetPrefix: string): NextConfig {
         {
           source: "/ai/download/:path*",
           destination: "https://6529.io/ai/download/:path*",
+          permanent: false,
+        },
+        {
+          source: "/tools/api/:path*",
+          destination: "https://6529.io/tools/api/:path*",
           permanent: false,
         },
         {
@@ -780,6 +786,10 @@ const nextConfigFactory = (phase: string): NextConfig => {
           publicEnv.DROP_FORGE_TESTNET === undefined
             ? undefined
             : String(publicEnv.DROP_FORGE_TESTNET),
+        STREAM_ENABLED:
+          publicEnv.STREAM_ENABLED === undefined
+            ? undefined
+            : String(publicEnv.STREAM_ENABLED),
       },
       async generateBuildId() {
         return VERSION;

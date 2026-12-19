@@ -1,9 +1,11 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatInteger } from "@/i18n/format";
 import { DEFAULT_LOCALE } from "@/i18n/locales";
 import { t, tRich } from "@/i18n/messages";
 import "@/i18n/namespaces/museum-catalogue";
 import "@/i18n/namespaces/museum-onchain";
+import { museumRoutes } from "@/lib/museum/catalogue/routes";
 import type { CatalogueSource } from "@/lib/museum/catalogue/types";
 import { ONCHAIN_MUSEUM_NETWORK } from "@/lib/museum/onchain/constants";
 import { registryAddressUrl, registryBlockUrl, shortenValue } from "./explorer";
@@ -135,8 +137,8 @@ export function MuseumFooter({
               />
             )}
             {origin === null ? null : <p className="tw-m-0">{origin}</p>}
-            {source.registryAddress === null ? null : (
-              <p className="tw-m-0">
+            <p className="tw-m-0 tw-flex tw-flex-wrap tw-gap-x-6 tw-gap-y-1">
+              {source.registryAddress === null ? null : (
                 <a
                   href={registryAddressUrl(source.registryAddress)}
                   rel="noreferrer"
@@ -146,8 +148,18 @@ export function MuseumFooter({
                     explorer: ONCHAIN_MUSEUM_NETWORK.explorerName,
                   })}
                 </a>
-              </p>
-            )}
+              )}
+              <Link href="/provenance" prefetch={false} className={TEXT_LINK}>
+                {t(locale, "museum.catalogue.shell.footer.provenanceLink")}
+              </Link>
+              <Link
+                href={museumRoutes.faq}
+                prefetch={false}
+                className={TEXT_LINK}
+              >
+                {t(locale, "museum.catalogue.shell.footer.faqLink")}
+              </Link>
+            </p>
           </>
         )}
         {freeze === null ? null : <FreezeNotice freeze={freeze} />}

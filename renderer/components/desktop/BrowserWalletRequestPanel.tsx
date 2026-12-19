@@ -23,9 +23,9 @@ import {
   type WalletResult,
 } from "@/lib/desktop/wallet-forwarding";
 import { shortWalletPayloadHash } from "@/lib/desktop/walletRequestContext";
-import {
-  type WalletRequestDescription,
-  type WalletRequestRefusal,
+import type {
+  WalletRequestDescription,
+  WalletRequestRefusal,
 } from "@/lib/desktop/walletRequestDescribe";
 import {
   BUTTON_CLASS,
@@ -35,12 +35,21 @@ import {
   SECONDARY_BUTTON_CLASS,
   WalletGate,
 } from "./BrowserWalletGate";
+import { ALERT_BOX_CLASS } from "./BrowserWalletNetworkNotices";
 import BrowserWalletNetworkView, {
-  ALERT_BOX_CLASS,
   networkTitle,
 } from "./BrowserWalletNetworkView";
 import BrowserWalletRequestContent from "./BrowserWalletRequestContent";
-import { useNetworkFeeCurrency } from "./useNetworkNames";
+import {
+  useArchiveGuard,
+  useDecisionAdminCheck,
+} from "./useDecisionAdminCheck";
+import {
+  useNetworkFeeCurrency,
+  useTransferRecipient,
+  useWaitingChangeCheck,
+  useWavePolicyCheck,
+} from "./useNetworkNames";
 import {
   useExpired,
   useVerifiedRequest,
@@ -347,6 +356,8 @@ function displayedRefusal(
     : verified.refusal;
 }
 
+const hasExpired = (endsAt: number) => endsAt <= Date.now();
+
 /**
  * Runs in the system browser, opened by 6529 Desktop with a wallet request
  * in the fragment. Shows what the request signs, asks the browser wallet to
@@ -367,9 +378,61 @@ export default function BrowserWalletRequestPanel({
   const { signTypedDataAsync } = useSignTypedData();
   const { sendTransactionAsync } = useSendTransaction();
   const [step, setStep] = useState<Step>({ kind: "idle" });
+  // The join (request id and joining wallet) the user ticked "I control
+  // this wallet" for; a new or changed join starts unticked.
+  const [joinConfirmedFor, setJoinConfirmedFor] = useState<string | null>(null);
   const feeCurrency = useNetworkFeeCurrency(
     verified.kind === "ready" && verified.description.kind === "network"
   );
+  // A transfer is offered only once its recipient is confirmed as the
+  // identity this wallet belongs to.
+  const transferRecipient = useTransferRecipient(
+    verified.kind === "ready" ? verified.fragment.request.address : null,
+    verified.kind === "ready" && verified.description.kind === "network"
+      ? verified.description.network.recipient
+      : null
+  );
+
+  // A 6529 Network change is offered only once the fee token is confirmed,
+  // a transfer only once its recipient is too, a join only once the user
+  // ticks that they control the wallet, a wave settings change only once
+  // it is checked against the wave and shows what it changes, a cancel
+  // only once the change it names is found waiting and the cancel ends in
+  // time, and a decision's pause, resume or archive only once its check
+  // against the decision finds nothing the 6529 Network would refuse. The
+  // Sign button is disabled while any of these holds, and sign() refuses as
+  // well.
+  const networkChange =
+    verified.kind === "ready" && verified.description.kind === "network"
+      ? verified.description.network
+      : null;
+  const wavePolicy = useWavePolicyCheck(networkChange?.wave ?? null);
+  const waitingChange = useWaitingChangeCheck(networkChange);
+  const decisionAdmin = useDecisionAdminCheck(networkChange);
+  const feeBlocked =
+    (networkChange?.maxFee ?? null) !== null && feeCurrency.state !== "same";
+  const recipientBlocked = transferRecipient.state !== "same";
+  const joinKey =
+    verified.kind === "ready" && networkChange?.joining
+      ? `${verified.fragment.envelope.id}:${networkChange.joining}`
+      : null;
+  const joinConfirmed = joinKey !== null && joinConfirmedFor === joinKey;
+  const setJoinConfirmed = (confirmed: boolean) =>
+    setJoinConfirmedFor(confirmed ? joinKey : null);
+  const joinBlocked = joinKey !== null && !joinConfirmed;
+  const waveBlocked =
+    wavePolicy.state !== "none" && wavePolicy.state !== "changes";
+  const cancelBlocked =
+    waitingChange.state !== "none" && waitingChange.state !== "waiting";
+  const decisionBlocked =
+    decisionAdmin.state !== "none" && decisionAdmin.state !== "ok";
+  const networkBlocked =
+    feeBlocked ||
+    recipientBlocked ||
+    joinBlocked ||
+    waveBlocked ||
+    cancelBlocked ||
+    decisionBlocked;
 
   const fragment =
     verified.kind === "refused" || verified.kind === "ready"
@@ -432,41 +495,58 @@ export default function BrowserWalletRequestPanel({
     alertRef.current?.scrollIntoView({ block: "center" });
   };
 
-  const sign = async () => {
-    if (verified.kind !== "ready" || expired || answered.current) return;
+  const archiveReady = useArchiveGuard(
+    decisionAdmin.recheckArchive,
+    hash,
+    live.address,
+    live.chainId
+  );
+
+  const currentRequest = () => {
+    if (verified.kind !== "ready" || expired || answered.current) return null;
+    if (networkBlocked) return null;
     const { request, envelope } = verified.fragment;
     // The gate shows the button only for this account; check again here.
     if (
       live.address?.toLowerCase() !== request.address.toLowerCase() ||
       needsNetwork(request, live.chainId)
     ) {
-      return;
+      return null;
     }
-    // Never open a wallet prompt for a request (or 6529 Network change)
-    // that has already run out.
     const endsAt = requestExpiresAt ?? envelope.expiresAt;
-    if (endsAt <= Date.now()) {
+    if (hasExpired(endsAt)) {
       setStep({ kind: "idle" });
-      return;
+      return null;
     }
+    return { request, envelope, endsAt };
+  };
+
+  const sign = async () => {
+    const ready = currentRequest();
+    if (!ready) return;
+    const { request, envelope, endsAt } = ready;
     attempt.current += 1;
     const current = attempt.current;
     const stillCurrent = () => current === attempt.current && !answered.current;
     setStep({ kind: "signing" });
     try {
+      const allowed = !archiveReady || (await archiveReady(endsAt));
+      if (!stillCurrent()) return;
+      if (!allowed) {
+        setStep({ kind: "idle" });
+        return;
+      }
       const value = await signRequest(request, {
         signMessage: signMessageAsync,
         signTypedData: signTypedDataAsync,
         sendTransaction: sendTransactionAsync,
       });
       const isTransaction = request.method === "eth_sendTransaction";
-      // A sent transaction is on its way whatever happens here: its hash
-      // always goes back (6529 Desktop checks late ones on chain). This page
-      // serves one request; the link carries its id, and the shell takes
-      // one answer per id and checks a later one as a late transaction.
+      // Always return the hash of a sent transaction. Desktop uses the
+      // request ID to check late transactions on chain.
       if (!isTransaction && !stillCurrent()) return;
       // A signature that ran out while the wallet waited is refused by the app.
-      if (!isTransaction && endsAt <= Date.now()) {
+      if (!isTransaction && hasExpired(endsAt)) {
         setStep({ kind: "idle" });
         return;
       }
@@ -606,13 +686,13 @@ export default function BrowserWalletRequestPanel({
   ) {
     const { request } = verified.fragment;
     const { description } = verified;
-    // A 6529 Network change is offered only once the fee token is confirmed.
-    const networkBlocked =
-      description.kind === "network" &&
-      description.network.maxFee !== null &&
-      feeCurrency.state !== "same";
     // Known to be wrong or not checkable: nothing to sign, so no Sign button.
-    const feeRefused = networkBlocked && feeCurrency.state !== "checking";
+    const feeRefused =
+      (feeBlocked && feeCurrency.state !== "checking") ||
+      (recipientBlocked && transferRecipient.state !== "checking") ||
+      (waveBlocked && wavePolicy.state !== "checking") ||
+      (cancelBlocked && waitingChange.state !== "checking") ||
+      (decisionBlocked && decisionAdmin.state !== "checking");
     content = (
       <>
         <p className="tw-m-0 tw-text-sm [overflow-wrap:anywhere]">
@@ -627,6 +707,16 @@ export default function BrowserWalletRequestPanel({
             details={description.details}
             feeCurrency={feeCurrency.state}
             onRetryFeeCurrency={feeCurrency.retry}
+            recipient={transferRecipient.state}
+            onRetryRecipient={transferRecipient.retry}
+            joinConfirmed={joinConfirmed}
+            onJoinConfirmedChange={setJoinConfirmed}
+            wavePolicy={wavePolicy}
+            onRetryWavePolicy={wavePolicy.retry}
+            waitingChange={waitingChange}
+            onRetryWaitingChange={waitingChange.retry}
+            decisionAdmin={decisionAdmin}
+            onRetryDecisionAdmin={decisionAdmin.retry}
           />
         ) : (
           <>

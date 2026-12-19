@@ -7,12 +7,20 @@ created: 2026-06-19
 
 # 6529 Help Bot Knowledge Index
 
+The `stream.collection` record covers creating a Sepolia work, choosing
+storage, checking a pinned image and linking its address after the sale starts.
+It explains when an image fits only on IPFS, when retrying a pin can reuse
+the upload and how to retry publication on the open page after a sale starts.
+
 The `waves.leaderboard` record covers phone action placement. Approval rules sits
 beside the first status row, and the footer holds the available create and My
 submissions actions. Rank and Curation group these actions above the view and
 sort controls, with Filters at the right on Curation waves.
 It also describes the QUORUM proposal sheet, pinned steps and navigation,
 proposal card preview, and discard confirmation.
+
+The `stream.collection` record describes how to find works waiting for a sale,
+finish storing the art and check a pending transaction before trying again.
 
 The Waves record covers touch pinning with the visible row button or a right
 swipe. Move below the threshold before release to cancel the swipe. The record
@@ -29,6 +37,10 @@ media, visible Worth Checking Out edges and minimum artwork tint, full-height Ac
 Votes artwork, wrapping metrics and neutral zero-submission status without a
 decorative count marker. Discovery
 links, eligibility and pagination retain their existing behavior.
+
+The `stream.collection` record distinguishes a credit from a wallet payment.
+It covers the current date for each auction, the r13 minimum waiting period,
+settlement, unsold works and the effects of a wallet or registry change.
 
 The `profiles.collected-tab` record explains that Complete my set and Manage
 orders are personal shortcuts shown only on the signed-in owner's own profile,
@@ -83,6 +95,18 @@ Unrevealed entries bypass account blocks to prevent author identification;
 related author notifications also bypass account blocks and identity mutes
 until that entry wins. Explicit drop hiding, platform moderation, and ordinary
 notification filters remain effective.
+
+The `profiles.network-identity` record maps owner actions to the Identity,
+Wallets and Control tabs. It explains when `/network/identity` redirects to
+those tabs and when it stays open to create or join an identity.
+It separates the public History tab's network transactions from the Activity
+Log and explains that past rating changes can differ from current REP.
+It covers read-only Network identities before the site profile is available,
+block replacement, automatic refresh for a matching site profile, and why a
+missing or conflicting identity cannot be used to manage a profile.
+It describes retrying a network read and locating direction filters on
+narrow screens. It distinguishes running validators from daily selection,
+settled awards from vesting and missing records from missed signing days.
 
 The `profiles.identity-tab` record covers the existing-category Rep editor,
 its desktop inline panel and mobile sheet, pinned You contribution, owner Given
@@ -403,11 +427,9 @@ with the content while only the create action remains fixed. Desktop keeps the
 summary beside the action. Create Wave uses the matching mobile summary card
 in the form's scroll flow. The top summary appears only for a selected group.
 Both identity tabs omit repeated empty-selection and import messages, and the
-bottom summary retains the combined counts. The xTDH grant
-search shows Clear filters only when a collection name or grantor is set;
-clearing preserves the active status tab without removing a selected grant.
-On mobile, grant search fields and cards share one scroll area, with Load more
-after the last loaded card and sheet navigation and the bottom action accessible. Desktop retains
+bottom summary retains the combined counts. New groups count TDH alone. The
+editor preserves existing xTDH rules until the user removes the grant
+rule or converts a limit to TDH. Desktop retains
 the left-side criteria list, and saving still creates and applies a new group.
 
 The `the-memes.list-sorting` record explains the phone's sticky, horizontally
@@ -479,6 +501,9 @@ The record distinguishes canceling a wallet request, which retains the open
 draft, from closing the submission modal, which discards it. Wallet layout and
 classification vary; failed typed signing does not trigger a text-signature
 fallback.
+
+The Stream creation guide describes the additional wallet transaction for
+records or edition sales after each batch of sale starts is confirmed.
 
 The Stream review record includes its four current entry guides and the
 **All topics** navigation. Its collector and code-review guide links refer to

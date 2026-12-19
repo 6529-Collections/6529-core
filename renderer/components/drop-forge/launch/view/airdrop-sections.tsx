@@ -1,6 +1,11 @@
+import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { formatInteger } from "@/i18n/format";
+import { t } from "@/i18n/messages";
+import "@/i18n/namespaces/drop-forge";
 import DropForgeFieldBox from "@/components/drop-forge/DropForgeFieldBox";
 import {
   DropForgeInlineStatus,
+  getLaunchResearchStatus,
   type getLaunchInlineStatuses,
 } from "@/components/drop-forge/launch/DropForgeInlineStatus";
 import type { ComponentProps } from "react";
@@ -47,6 +52,7 @@ function DropForgeAirdropSummaryActionRow({
   onActionToggle: (action: string, completed: boolean) => Promise<void>;
   inlineStatus?: ComponentProps<typeof DropForgeInlineStatus>["status"];
 }>) {
+  const locale = useBrowserLocale();
   const isCompleted = action?.completed ?? false;
   const isActionToggleDisabled =
     !isInitialized || claimWritePending || actionPending !== null;
@@ -65,7 +71,7 @@ function DropForgeAirdropSummaryActionRow({
         <DropForgeFieldBox label="Address Count / Total Airdrops">
           {loading
             ? "loading / loading"
-            : `${summary.addresses.toLocaleString()} / ${summary.totalAirdrops.toLocaleString()}`}
+            : `${formatInteger(locale, summary.addresses)} / ${formatInteger(locale, summary.totalAirdrops)}`}
         </DropForgeFieldBox>
         <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-4 lg:tw-self-end">
           <button
@@ -116,6 +122,7 @@ export function DropForgePhase0AirdropsSection({
     completed: boolean
   ) => Promise<void>;
 }>) {
+  const locale = useBrowserLocale();
   if (!visible) {
     return null;
   }
@@ -156,7 +163,7 @@ export function DropForgePhase0AirdropsSection({
           phase0AirdropsLoading ||
           artistAirdropSummary.totalAirdrops <= 0
         }
-        buttonLabel={`Airdrop Artist x${artistAirdropSummary.totalAirdrops.toLocaleString()}`}
+        buttonLabel={`Airdrop Artist x${formatInteger(locale, artistAirdropSummary.totalAirdrops)}`}
         onClick={() =>
           runAirdropWrite({
             entries: artistAirdrops,
@@ -182,7 +189,7 @@ export function DropForgePhase0AirdropsSection({
           phase0AirdropsLoading ||
           teamAirdropSummary.totalAirdrops <= 0
         }
-        buttonLabel={`Airdrop Team x${teamAirdropSummary.totalAirdrops.toLocaleString()}`}
+        buttonLabel={`Airdrop Team x${formatInteger(locale, teamAirdropSummary.totalAirdrops)}`}
         onClick={() =>
           runAirdropWrite({
             entries: teamAirdrops,
@@ -221,6 +228,7 @@ export function DropForgeSubscriptionAirdropSections({
     completed: boolean
   ) => Promise<void>;
 }>) {
+  const locale = useBrowserLocale();
   if (sections.length === 0) {
     return null;
   }
@@ -239,7 +247,7 @@ export function DropForgeSubscriptionAirdropSections({
           : null;
         const buttonLabel =
           section.airdropCount > 0
-            ? `Airdrop Subscriptions x${section.airdropCount.toLocaleString()}`
+            ? `Airdrop Subscriptions x${formatInteger(locale, section.airdropCount)}`
             : "Airdrop Subscriptions";
         return (
           <div key={section.phaseKey} className="tw-space-y-5">
@@ -347,6 +355,7 @@ export function DropForgeResearchAirdropSection({
   researchAirdropCount,
   runResearchAirdropWrite,
   researchAction,
+  automationLaunch,
   mintingClaimActionPending,
   onMintingClaimActionToggle,
 }: Readonly<{
@@ -359,35 +368,46 @@ export function DropForgeResearchAirdropSection({
   researchAirdropCount: number;
   runResearchAirdropWrite: (mintingClaimAction: string | null) => void;
   researchAction?: ApiMintingClaimAction | null;
+  automationLaunch?: Parameters<typeof getLaunchResearchStatus>[0];
   mintingClaimActionPending: string | null;
   onMintingClaimActionToggle: (
     action: string,
     completed: boolean
   ) => Promise<void>;
 }>) {
+  const locale = useBrowserLocale();
   const isCompleted = researchAction?.completed ?? false;
   const isActionToggleDisabled =
     !isInitialized || claimWritePending || mintingClaimActionPending !== null;
   const researchActionName = researchAction?.action ?? null;
-  const researchButtonCountSuffix =
+  const researchButtonLabel =
     researchAirdropCount > 0
-      ? ` x${researchAirdropCount.toLocaleString()}`
-      : "";
+      ? t(locale, "dropForge.research.airdropCount", {
+          count: formatInteger(locale, researchAirdropCount),
+        })
+      : t(locale, "dropForge.research.airdrop");
 
   return (
     <div className="tw-space-y-5 tw-pt-4">
       <DropForgeSectionTitleWithToggle
-        title="Research Airdrop"
+        title={t(locale, "dropForge.research.heading")}
+        status={
+          <DropForgeInlineStatus
+            status={getLaunchResearchStatus(automationLaunch)}
+          />
+        }
         action={researchAction}
         toggleDisabled={isActionToggleDisabled}
-        toggleAriaLabel="Research airdrop completed"
+        toggleAriaLabel={t(locale, "dropForge.research.completed")}
         onActionToggle={onMintingClaimActionToggle}
       />
       <div className="tw-grid tw-grid-cols-1 tw-gap-4 lg:tw-grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:tw-items-start lg:tw-gap-x-5">
-        <DropForgeFieldBox label="Total Minted">
-          {totalMinted.toLocaleString()}
+        <DropForgeFieldBox label={t(locale, "dropForge.research.totalMinted")}>
+          {formatInteger(locale, totalMinted)}
         </DropForgeFieldBox>
-        <DropForgeFieldBox label="Target Edition Size">
+        <DropForgeFieldBox
+          label={t(locale, "dropForge.research.targetEditionSize")}
+        >
           <input
             type="number"
             inputMode="numeric"
@@ -413,8 +433,8 @@ export function DropForgeResearchAirdropSection({
             className={BTN_SUBSCRIPTIONS_AIRDROP}
           >
             {claimWritePending
-              ? "Processing..."
-              : `Airdrop to Research${researchButtonCountSuffix}`}
+              ? t(locale, "dropForge.research.processing")
+              : researchButtonLabel}
           </button>
         </div>
       </div>

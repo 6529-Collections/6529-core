@@ -6,6 +6,7 @@ import {
   to6529ResolverUrl,
 } from "@/lib/media/decentralized-media";
 import { getConfiguredIpfsGatewayHost } from "@/lib/media/ipfs-gateways";
+import { toLoadableImageUrl } from "@/lib/media/loadable-image-url";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { isElectron } from "../../helpers";
 import IpfsService from "./IPFSService";
@@ -215,7 +216,7 @@ function rewriteGatewayUrl(url: string, gatewayBase: string): string | null {
 function resolveViaMediaResolver(url: string): string {
   const parsed = parseDecentralizedMediaRef(url);
   if (!parsed) {
-    return url;
+    return toLoadableImageUrl(url) ?? url;
   }
 
   return to6529ResolverUrl(parsed, publicEnv.MEDIA_RESOLVER_ENDPOINT);

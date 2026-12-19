@@ -81,7 +81,6 @@ test.describe("Network, Open Data, and public API read-only coverage @surface @m
     ).toBeVisible();
     for (const card of [
       "Network TDH",
-      "xTDH Granted",
       "Active Identities",
       "Consolidations Formed",
     ]) {
@@ -89,6 +88,9 @@ test.describe("Network, Open Data, and public API read-only coverage @surface @m
         timeout: RESPONSE_TIMEOUT_MS,
       });
     }
+    await expect(page.getByText("xTDH Granted", { exact: true })).toHaveCount(
+      0
+    );
   });
 
   test("Open Data index exposes public download categories", async ({
@@ -144,33 +146,6 @@ test.describe("Network, Open Data, and public API read-only coverage @surface @m
         /noopener noreferrer/
       );
     }
-  });
-
-  test("API documentation remains readable without executing examples", async ({
-    page,
-  }) => {
-    await gotoReady(page, "/tools/api");
-
-    await expect(page).toHaveTitle("API | Tools");
-    await expect(
-      page.getByRole("heading", { level: 1, name: "6529.io API" })
-    ).toBeVisible();
-    for (const section of [
-      "Introduction",
-      "Key terminology",
-      "Authentication quickstart",
-      "Creating drops with embedded media",
-    ]) {
-      await expect(
-        page.getByRole("heading", { level: 2, name: section })
-      ).toBeVisible();
-    }
-    await expect(
-      page.getByRole("link", { name: "https://api.6529.io/docs" })
-    ).toHaveAttribute("href", "https://api.6529.io/docs/");
-    await expect(
-      page.getByRole("link", { name: "https://api.6529.io/docs" })
-    ).toHaveAttribute("rel", /noopener noreferrer/);
   });
 
   test("Restricted route remains fail-closed", async ({ page }) => {

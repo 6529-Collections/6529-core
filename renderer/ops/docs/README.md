@@ -50,6 +50,8 @@ March 19, 2026.
 - Open NextGen collection, token, mint, and admin routes:
   [NextGen](nextgen/README.md)
 - Download datasets and exports: [Open Data](open-data/README.md)
+- Read a provenance registry, or deploy one for a museum, a collection or an
+  artist catalogue: [6529 Provenance](provenance/README.md)
 - Check app shell navigation and mobile handoff:
   [Navigation](navigation/README.md)
 - Use direct utility routes under `/tools/*`, including the secondary `/tools`
@@ -89,7 +91,7 @@ March 19, 2026.
 - [6529 Desktop Download Page](desktop-download-page.md): unlinked
   `/desktop`, `/desktop/guide`, `/desktop/known-issues`, `/desktop/releases`;
   public `/desktop/releases.json` and `/desktop/releases.json.sig`
-- [Network](network/README.md): `/network/*`, `/network/xtdh`, `/xtdh`
+- [Network](network/README.md): `/network/*`
 - [Safe Collecting](delegation/README.md): `/safe-collecting` and `/safe-collecting/{param+}`
 - [NextGen](nextgen/README.md): `/nextgen` and `/nextgen/{param*}`
 - [API Tool](api-tool/README.md): `/tools`, `/tools/api`, `/tools/block-finder`,
@@ -99,7 +101,9 @@ March 19, 2026.
 - [EMMA](emma/README.md): `/emma`, `/emma/plans`, `/emma/plans/{planId}`
 - [Open Data](open-data/README.md): `/open-data`, `/open-data/6529bot`,
   `/open-data/meme-subscriptions`, `/open-data/network-metrics`,
-  `/open-data/rememes`, `/open-data/royalties`, `/open-data/team`
+  `/open-data/rememes`, `/open-data/royalties`, `/open-data/team`, and the
+  xTDH grants file links `/open-data/xtdh-grants.csv` and
+  `/open-data/xtdh-grants/{day}.csv`
 - [Network Museum](museum/README.md): `/museum/network` and
   `/museum/network/{param*}`
 - [Education](education/README.md): `/education`, its Tweetstorms and Podcasts
@@ -124,7 +128,8 @@ Route patterns use normalized placeholders: `{param}` for one segment,
 - Profiles:
   `/{user}`, `/{user}/brain`, `/{user}/collected`, `/{user}/followers`,
   `/{user}/groups`, `/{user}/identity`, `/{user}/proxy`,
-  `/{user}/subscriptions`, `/{user}/waves`, `/{user}/xtdh`,
+  `/{user}/subscriptions`, `/{user}/waves`, `/{user}/xtdh` (redirects to
+  `/{user}`),
   `/{user}/cms/builder` for the website studio when enabled, custom published
   pages such as `/{user}/studio`,
   `/about/primary-address`
@@ -134,8 +139,43 @@ Route patterns use normalized placeholders: `{param}` for one segment,
   `/meme-lab`, `/meme-lab/collection/{collection}`, `/meme-lab/{id}`,
   `/meme-lab/{id}/distribution`, `/rememes`, `/rememes/add`,
   `/rememes/{contract}/{id}`, `/meme-calendar`
-- 6529 Stream rebuild notice: `/stream`. Former `/reviews/6529-stream`
-  links redirect there.
+- 6529 Stream on Sepolia: `/stream`, `/stream/works`, `/stream/editions`,
+  `/stream/about`, `/stream/developers`. Former `/reviews/6529-stream` links
+  redirect to `/stream`.
+  At `/stream/developers/tools/me`, withdraw credits separately for each
+  auction. The date beside a credit is the earliest time someone can send
+  its oldest part to the network under the current rules. On r13 the
+  network can reduce the original 180 days to 30 days, including for
+  credits you already have. A withdrawal pays your wallet.
+  Under **Your 1/1 bids**, each restart of an Independent auction has its
+  own bid history. Earlier rounds show your highest bid for that round.
+  Only the current round can show a top bid or a win. If the auction and
+  its history disagree, check again shortly. The available amount is your
+  current credit across 1/1 auctions. Earlier bids can include credits you
+  already withdrew or that expired.
+  Under **Your edition bids**, each claim receipt shows a direct refund to
+  the selected address or a credit to the bidder. The credit shown in bid
+  history can include amounts already withdrawn or expired.
+  See `/stream/about` for how settlement and delivery differ, and what
+  happens if an Independent Stream work gets no bids.
+  Stream opens on r13 unless you chose an older
+  instance in this browser. If a work link offers **See it on r12**, use
+  that button to open the work in the developer tools. Choose **Back to r13**
+  to return. In an r13 edition sale with a zero margin, the edition count
+  that raises the most ETH wins. The largest count wins a tie.
+  To create a test work, open `/stream/developers/tools/create`. For PNG,
+  JPEG, GIF or WebP, choose **On IPFS** or **On chain**. SVG uses on-chain
+  storage. Sign in with a 6529 profile to pin an image. The site removes
+  hidden details such as photo locations and checks the published file
+  before you sign. Review the remaining signatures and transactions in
+  your wallet. Sales can start together. After the token IDs are confirmed,
+  your wallet may ask for a separate transaction to finish records or open
+  edition sales. If confirmation is delayed, use **Continue** to check again.
+  After the sale starts, use **Link the art** to record its
+  IPFS address. If someone else starts the sale, open the work with the
+  artist wallet to finish linking the art. If the gateway cannot read the
+  file yet, use **Try again** to check the same address without uploading
+  the image again. You can link the art once the size and hash match.
 - Encrypted messages, on builds with the encrypted-messages flag (on in
   staging and production): `/messages/encrypted`, `/messages/encrypted/new`,
   `/messages/encrypted/{chat}`; `/messages/encrypted/devices` redirects to
@@ -147,10 +187,11 @@ Route patterns use normalized placeholders: `{param}` for one segment,
   `/notifications`, `/preferences`, `/content-preferences`,
   `/content-moderation`, `/nft-activity`
 - Network:
-  `/network`, `/network/activity`, `/network/definitions`,
+  `/network`, `/network/activity`, `/network/approvals`,
+  `/network/definitions`,
   `/network/health`, `/network/health/network-tdh`, `/network/levels`,
   `/network/nerd/{param*}`, `/network/tdh`,
-  `/network/tdh/historic-boosts`, `/network/xtdh`, `/xtdh`
+  `/network/tdh/historic-boosts`
 - Safe Collecting:
   `/safe-collecting` and `/safe-collecting/{param+}`
 - NextGen:
@@ -166,7 +207,8 @@ Route patterns use normalized placeholders: `{param}` for one segment,
   `/open-data`,
   `/open-data/6529bot`, `/open-data/meme-subscriptions`,
   `/open-data/network-metrics`, `/open-data/rememes`,
-  `/open-data/royalties`, `/open-data/team`
+  `/open-data/royalties`, `/open-data/team`,
+  `/open-data/xtdh-grants.csv`, `/open-data/xtdh-grants/{day}.csv`
 - Shared app-shell behavior:
   [Navigation](navigation/README.md) and [Shared](shared/README.md),
   including `/open-mobile` and `/about/6529-apps`

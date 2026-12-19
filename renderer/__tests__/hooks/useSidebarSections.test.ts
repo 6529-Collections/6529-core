@@ -1,7 +1,18 @@
 import { renderHook } from "@testing-library/react";
 import { useSidebarSections } from "@/hooks/useSidebarSections";
 
+let mockIsCapacitor = false;
+
+jest.mock("@/hooks/useCapacitor", () => ({
+  __esModule: true,
+  default: () => ({ isCapacitor: mockIsCapacitor }),
+}));
+
 describe("useSidebarSections", () => {
+  beforeEach(() => {
+    mockIsCapacitor = false;
+  });
+
   it("returns the menu groups with the Museum and desktop navigation", () => {
     const ipfsUrl = "http://127.0.0.1:5001/webui";
     const { result } = renderHook(() => useSidebarSections(false, false, ipfsUrl));
@@ -128,8 +139,7 @@ describe("useSidebarSections", () => {
       { name: "Identities", href: "/network" },
       { name: "Activity", href: "/network/activity" },
       { name: "TDH", href: "/network/tdh" },
-      { name: "xTDH Overview", href: "/network/xtdh" },
-      { name: "xTDH Allocations Dashboard", href: "/xtdh" },
+      { name: "Proxy TDH", href: "/network/proxy-tdh" },
       { name: "Wave Score", href: "/network/wave-score" },
       {
         name: "REP Categories",
@@ -153,6 +163,7 @@ describe("useSidebarSections", () => {
         name: "Wallet Consolidation",
         href: "/network/tdh/consolidation",
       },
+      { name: "6529 Approvals", href: "/network/approvals" },
     ]);
     expect(aboutSection?.subsections[3]?.items).toEqual([
       { name: "Safe Collecting", href: "/safe-collecting" },
@@ -178,6 +189,11 @@ describe("useSidebarSections", () => {
       { name: "Memes Accounting", href: "/meme-accounting" },
       { name: "Memes Gas", href: "/meme-gas" },
       { name: "API", href: "/tools/api" },
+      {
+        name: "6529 Provenance",
+        href: "/provenance",
+        activePathPrefixes: ["/provenance/"],
+      },
       { name: "EMMA", href: "/emma" },
       { name: "Block Finder", href: "/tools/block-finder" },
       { name: "World Time Zones", href: "/tools/time-zones" },
@@ -222,6 +238,23 @@ describe("useSidebarSections", () => {
         }),
       ])
     );
+  });
+
+  it("lists the API docs in a browser and leaves them out in the 6529 Mobile app", () => {
+    const apiDocsHrefs = () =>
+      renderHook(() => useSidebarSections(false, false))
+        .result.current.flatMap((section) => [
+          ...section.items,
+          ...(section.subsections ?? []).flatMap(
+            (subsection) => subsection.items
+          ),
+        ])
+        .filter((item) => item.href === "/tools/api");
+
+    expect(apiDocsHrefs()).toHaveLength(1);
+
+    mockIsCapacitor = true;
+    expect(apiDocsHrefs()).toHaveLength(0);
   });
 
   it("hides Collect and subscription-gated links for restricted iOS users", () => {

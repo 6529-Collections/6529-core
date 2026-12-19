@@ -31,8 +31,8 @@ import {
 import { AboutSigners } from "./AboutSigners";
 import {
   CHECK_SECTION,
-  HELD_SECTION,
   IMAGES_SECTION,
+  isHeldSection,
   linkedPages,
   statementLayout,
   TAKE_PART_SECTION,
@@ -306,8 +306,11 @@ function DraftAbout({
   catalogue,
   safe,
 }: Readonly<{ catalogue: Catalogue | null; safe: Address | null }>) {
-  // The section is left out when the records file no text it can link.
-  const worksGroups = catalogue === null ? [] : howTheMuseumWorks(catalogue);
+  // The Questions line needs no records, so the section shows even when the
+  // registry could not be read.
+  const worksGroups = howTheMuseumWorks(
+    catalogue ?? { aboutTexts: [], policies: [] }
+  );
   return (
     <>
       <header className="tw-max-w-3xl">
@@ -333,23 +336,34 @@ function DraftAbout({
       <IdeaSection
         id="museum-of-the-network"
         heading="museum.catalogue.about.page.museum.heading"
-        paragraphs={["museum.catalogue.about.page.museum.p1"]}
+        paragraphs={[
+          "museum.catalogue.about.page.museum.p1",
+          "museum.catalogue.about.page.museum.p2",
+        ]}
       />
       <IdeaSection
         id="chosen"
         heading="museum.catalogue.about.page.chosen.heading"
-        paragraphs={["museum.catalogue.about.page.chosen.p1"]}
+        paragraphs={[
+          "museum.catalogue.about.page.chosen.p1",
+          "museum.catalogue.about.page.chosen.p2",
+        ]}
       />
       <IdeaSection
         id="paid-for"
         heading="museum.catalogue.about.page.paid.heading"
-        paragraphs={["museum.catalogue.about.page.paid.p1"]}
+        paragraphs={[
+          "museum.catalogue.about.page.paid.p1",
+          "museum.catalogue.about.page.paid.p2",
+        ]}
       />
       <IdeaSection
         id="held"
         heading="museum.catalogue.about.page.held.heading"
         paragraphs={[
           "museum.catalogue.about.page.held.p1",
+          "museum.catalogue.about.page.held.oneWay",
+          "museum.catalogue.about.page.held.heritage",
           "museum.catalogue.about.page.held.p2",
         ]}
       >
@@ -361,10 +375,14 @@ function DraftAbout({
         paragraphs={
           ONCHAIN_MUSEUM_NETWORK.testnet
             ? [
+                "museum.catalogue.about.page.kept.meaning",
                 "museum.catalogue.about.page.kept.p1",
                 "museum.catalogue.about.page.kept.p2",
               ]
-            : ["museum.catalogue.about.page.kept.p1"]
+            : [
+                "museum.catalogue.about.page.kept.meaning",
+                "museum.catalogue.about.page.kept.p1",
+              ]
         }
         params={{ network: ONCHAIN_MUSEUM_NETWORK.name }}
       />
@@ -668,7 +686,7 @@ function StatementAbout({
             className={IDEA_MARKDOWN}
             reading={reading}
           />
-          {section.id === HELD_SECTION ? <Signers safe={safe} /> : null}
+          {isHeldSection(section.id) ? <Signers safe={safe} /> : null}
         </IdeaFrame>
       ))}
       {layout.invitation === null ? null : (

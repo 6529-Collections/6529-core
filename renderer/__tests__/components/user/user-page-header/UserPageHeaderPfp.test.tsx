@@ -6,6 +6,7 @@ import { publicEnv } from "@/config/env";
 import UserPageHeaderPfp from "@/components/user/user-page-header/pfp/UserPageHeaderPfp";
 import { E2eeAvatar } from "@/components/e2ee/ui/E2eeAvatar";
 import * as ipfs from "@/components/ipfs/IPFSContext";
+import type { ContentImageView } from "@/components/user/identity-page/useIdentityContent";
 
 const cid = "QmZ41GvrNSPUpSs4mfQy4jxUNudcLM6CXUTFwqtVd2m2XP";
 const source = `https://media.6529.io/ipfs/${cid}`;
@@ -113,6 +114,54 @@ describe("UserPageHeaderPfp", () => {
       "sm:tw-h-28",
       "sm:tw-w-28"
     );
+  });
+
+  describe("with the identity's profile document", () => {
+    const withContent = (content: ContentImageView) => (
+      <ImageConfigContext.Provider
+        value={{
+          ...imageConfigDefault,
+          remotePatterns: [
+            { protocol: "https", hostname: "media.6529.io", port: "" },
+          ],
+        }}
+      >
+        <UserPageHeaderPfp
+          profile={{ pfp: source } as ApiIdentity}
+          profileLabel="Alice"
+          defaultBanner1="#1f3a8a"
+          defaultBanner2="#0f766e"
+          content={content}
+        />
+      </ImageConfigContext.Provider>
+    );
+
+    it("shows the document's checked picture instead of 6529.io's", () => {
+      render(withContent({ kind: "shown", src: "blob:picture" }));
+      expect(
+        screen.getByRole("img", { name: "Alice's profile picture" })
+      ).toHaveAttribute("src", "blob:picture");
+    });
+
+    it("says a blocked picture isn't shown, and shows no picture", () => {
+      render(withContent({ kind: "blocked" }));
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      expect(screen.getByText("This picture isn't shown.")).toBeVisible();
+    });
+
+    it("keeps 6529.io's picture where it is null", () => {
+      render(withContent(null));
+      expect(screen.getByRole("img")).toHaveAttribute(
+        "src",
+        expect.stringContaining("/_next/image")
+      );
+    });
+
+    it("shows no picture, not 6529.io's, where the holder's document names none", () => {
+      const { container } = render(withContent({ kind: "none" }));
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      expect(container.querySelector('[aria-hidden="true"]')).not.toBeNull();
+    });
   });
 });
 

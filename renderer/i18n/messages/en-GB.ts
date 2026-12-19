@@ -21,6 +21,8 @@ import type { MessageKey } from "@/i18n/messages/en-US.complete";
 import profileCmsStudioMessages from "@/i18n/messages/profileCmsStudio.en-GB.json";
 
 export const EN_GB_MESSAGES = {
+  "desktop.home.playArtwork": "Play artwork",
+  "desktop.home.stopArtwork": "Stop artwork",
   "waves.drops.searchModal.result.emoji": "Emoji {shortcode}",
   "waves.historyGap.load": "Load more messages",
   "waves.historyGap.loaded": "More messages loaded",
@@ -277,6 +279,13 @@ export const EN_GB_MESSAGES = {
   "media.download": "Download",
   "media.downloading": "Downloading",
   "media.saveOrShareMedia": "Save or share media",
+  "media.saveToPhotos": "Save to Photos",
+  "media.savedToPhotos": "Saved to Photos.",
+  "media.photosAccessDenied":
+    "Allow Photos access in iOS Settings to save this file.",
+  "media.photosSaveFailed":
+    "Couldn’t save this file to Photos. Try again or use Save to Files.",
+  "media.photosDismiss": "OK",
   "saveToDevice.share": "Share",
   "saveToDevice.shareNamed": "Share {name}",
   "saveToDevice.shareMedia": "Share media",

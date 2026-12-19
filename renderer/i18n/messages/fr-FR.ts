@@ -32,6 +32,8 @@ import profileCmsStudioMessages from "@/i18n/messages/profileCmsStudio.fr-FR.jso
 const LOADING_LABEL = "Chargement…";
 
 export const FR_FR_MESSAGES = {
+  "desktop.home.playArtwork": "Lire l’œuvre",
+  "desktop.home.stopArtwork": "Arrêter l’œuvre",
   "rep.categories.validation.unavailable":
     "Ce nom de catégorie ne peut pas être utilisé. Essayez un autre nom.",
   "waves.drops.searchModal.result.emoji": "Émoji {shortcode}",
@@ -300,6 +302,13 @@ export const FR_FR_MESSAGES = {
   "media.download": "Télécharger",
   "media.downloading": "Téléchargement en cours",
   "media.saveOrShareMedia": "Enregistrer ou partager le média",
+  "media.saveToPhotos": "Enregistrer dans Photos",
+  "media.savedToPhotos": "Enregistré dans Photos.",
+  "media.photosAccessDenied":
+    "Autorisez l’accès à Photos dans les réglages iOS pour enregistrer ce fichier.",
+  "media.photosSaveFailed":
+    "Impossible d’enregistrer ce fichier dans Photos. Réessayez ou choisissez « Enregistrer dans Fichiers ».",
+  "media.photosDismiss": "OK",
   "saveToDevice.share": "Partager",
   "saveToDevice.shareNamed": "Partager {name}",
   "saveToDevice.shareMedia": "Partager le média",

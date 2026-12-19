@@ -324,6 +324,14 @@ export const baseRules = deepFreezeRuleConfig({
           message:
             "Bootstrap is banned; style with Tailwind (tw-*). See ops/standards/frontend-design-ui-ux.md.",
         },
+        // The wallet opens only for a draft checkedDraft.ts checked and
+        // marked (lib/chain-transactions/checkedRegistry.ts).
+        {
+          regex: "(^|/)checkedRegistry$",
+          importNames: ["markChecked"],
+          message:
+            "Only lib/chain-transactions/checkedDraft.ts marks a draft checked.",
+        },
       ],
     },
   ],
@@ -515,6 +523,7 @@ export const baseGlobalIgnores = Object.freeze([
   ".claude/**",
   ".codex/**",
   ".deepsec/**",
+  "standalone/api-docs/**",
 ]);
 
 export const typeCheckedFileIgnores = Object.freeze([
@@ -682,6 +691,15 @@ export const createEslintConfig = ({
       ],
       rules: {
         "no-restricted-syntax": "off",
+      },
+    },
+
+    // The one module that marks a draft checked. It renders nothing, and the
+    // bootstrap_imports metric still covers it.
+    {
+      files: ["lib/chain-transactions/checkedDraft.ts"],
+      rules: {
+        "no-restricted-imports": "off",
       },
     },
 

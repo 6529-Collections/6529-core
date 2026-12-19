@@ -30,6 +30,8 @@ import type { MessageKey } from "@/i18n/messages/en-US.complete";
 import profileCmsStudioMessages from "@/i18n/messages/profileCmsStudio.es-ES.json";
 
 export const ES_ES_MESSAGES = {
+  "desktop.home.playArtwork": "Reproducir obra",
+  "desktop.home.stopArtwork": "Detener obra",
   "rep.categories.validation.unavailable":
     "Este nombre de categoría no está disponible. Prueba con otro nombre.",
   "waves.drops.searchModal.result.emoji": "Emoji {shortcode}",
@@ -293,6 +295,13 @@ export const ES_ES_MESSAGES = {
   "media.download": "Descargar",
   "media.downloading": "Descargando",
   "media.saveOrShareMedia": "Guardar o compartir multimedia",
+  "media.saveToPhotos": "Guardar en Fotos",
+  "media.savedToPhotos": "Guardado en Fotos.",
+  "media.photosAccessDenied":
+    "Permite el acceso a Fotos en los ajustes de iOS para guardar este archivo.",
+  "media.photosSaveFailed":
+    "No se pudo guardar este archivo en Fotos. Inténtalo de nuevo o elige «Guardar en Archivos».",
+  "media.photosDismiss": "Aceptar",
   "saveToDevice.share": "Compartir",
   "saveToDevice.shareNamed": "Compartir {name}",
   "saveToDevice.shareMedia": "Compartir multimedia",

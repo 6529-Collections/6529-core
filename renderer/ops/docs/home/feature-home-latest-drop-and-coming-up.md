@@ -62,6 +62,10 @@ Use this page for visibility rules, state switches, and route targets.
      grace period after its scheduled end, or when no next winner is available.
    - `Next Drop` when the current mint is complete, its grace period has
      elapsed, and a next winner exists.
+
+     A placeholder fills the artwork frame until a still or resized animation
+     of the uploaded GIF loads. The still stays visible if the animation is
+     unavailable or reduced motion is enabled. `View original` loads the full GIF.
 4. `Latest Drop` groups its details beside the artwork: title and artist;
    stats with `Edition Details` directly below; `Your allowance` when a wallet is
    connected; subscription awareness; then the countdown and mint action.
@@ -225,8 +229,15 @@ provides another future result. It describes the voting result, not minting.
   `Connect to Subscribe`; it opens wallet connection and
   then routes to profile subscriptions once connected.
 - In countdown error state, the `Next drop ...` status strip is not shown.
-- On touch devices, interactive HTML media can require `Tap to load` before
-  playback.
+- In the 6529 Desktop app, Latest Drop shows a still preview of interactive
+  HTML artwork. Select `Play artwork` in the lower right to start it. Use
+  `Stop artwork` in the same corner to return to the preview. You can use
+  Enter or Space when the control has keyboard focus.
+- Playing artwork can continue using power when you scroll away. Stop it
+  when you finish viewing. A different Latest Drop starts with its own
+  preview.
+- On touch devices outside the Desktop app, interactive HTML media can
+  require `Tap to load` before playback.
 - Until app settings include `memes_wave_id`, `Coming up` stays hidden.
 
 ## Failure and Recovery
@@ -283,6 +294,9 @@ provides another future result. It describes the voting result, not minting.
 - The artwork error, retry labels, Coming Up labels and loading status, and
   unavailable mint stats use the `en-US` fallback in partial `en-GB`, `de-DE`,
   `es-ES`, and `fr-FR` dictionaries.
+- In touch browsers, the Latest Drop preview in `NowMintingArtwork` still
+  shows `Tap to load` and announces `Load interactive artwork` in English.
+  The Desktop Play and Stop controls use the selected language.
 - Non-English visitors may see these short messages in English. Frontend i18n
   follow-up should add reviewed translations for `home.latestDrop.*`,
   `home.comingUp.*`, and `home.nowMinting.stats.unavailable` and check their

@@ -32,9 +32,13 @@ const source: CatalogueSource = {
   custodyAccount: null,
 };
 
-function statement(title: string): CatalogueSignedStatement {
+function statement(
+  title: string,
+  instrument = "signed_statement"
+): CatalogueSignedStatement {
   return {
     title,
+    instrument,
     message: deed.message_utf8,
     signature: deed.signature as `0x${string}`,
     scheme: "eip191",
@@ -73,7 +77,7 @@ function acquisition(
 }
 
 const agentStatement = statement("Purchasing agent's statement");
-const deedStatement = statement(deed.instrument);
+const deedStatement = statement(deed.instrument, "deed_of_gift");
 
 describe("signedStatementLink", () => {
   it("names the deed of gift's signer, checksummed, with its acquisition", () => {
@@ -103,9 +107,40 @@ describe("signedStatementLink", () => {
     });
     expect(signedStatementLink([], [])).toBeNull();
   });
+
+  it("finds the deed by its record's instrument, not by words in its title", () => {
+    // A donor's statement whose title names a deed of gift does not move
+    // title; a deed whose title does not say so still does.
+    const named = statement("Donor, Deed of Gift reference");
+    const untitled = statement("Transfer of title", "deed_of_gift");
+    expect(
+      signedStatementLink(
+        [named, untitled],
+        [
+          acquisition("named", "6529NM.2026.001", [named]),
+          acquisition("untitled", "6529NM.2026.002", [untitled]),
+        ]
+      )
+    ).toEqual({
+      href: "/museum/network/acquisitions/untitled#statements",
+      deedSigner: DONOR,
+    });
+  });
 });
 
 describe("HomeProvenance", () => {
+  it("names Ethereum as the registry's network, with no test-network status", () => {
+    render(<HomeProvenance source={source} statements={[]} acquisitions={[]} />);
+    expect(
+      screen.getByText(
+        "The Museum's pages are built from its records on the 6529 Provenance registry, a contract on Ethereum, and from their bytes and images on IPFS."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/test network|Sepolia/u)).toBeNull();
+    // The Today and Next status names the move to mainnet, so it is gone.
+    expect(screen.queryByLabelText("Status")).toBeNull();
+  });
+
   it("says who signed the deed of gift, and nothing the records do not tie to it", () => {
     render(
       <HomeProvenance

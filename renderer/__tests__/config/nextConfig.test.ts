@@ -50,6 +50,12 @@ describe("shared Next config", () => {
     expect(sharedConfig(publicEnv, "").experimental?.agentUpgrade).toBe(false);
   });
 
+  it("leaves out the client router filter, which only the Pages Router reads", () => {
+    expect(
+      sharedConfig(publicEnv, "").experimental?.clientRouterFilter
+    ).toBe(false);
+  });
+
   it("does not publish production browser source maps by default", () => {
     expect(
       sharedConfig(publicEnv, "").productionBrowserSourceMaps
@@ -68,6 +74,20 @@ describe("shared Next config", () => {
     expect(await sharedConfig(publicEnv, "").redirects?.()).toContainEqual({
       source: "/network/prenodes",
       destination: "/validator",
+      permanent: true,
+    });
+  });
+
+  it("sends the removed xTDH pages to the TDH page", async () => {
+    const redirects = await sharedConfig(publicEnv, "").redirects?.();
+    expect(redirects).toContainEqual({
+      source: "/xtdh",
+      destination: "/network/tdh",
+      permanent: true,
+    });
+    expect(redirects).toContainEqual({
+      source: "/network/xtdh",
+      destination: "/network/tdh",
       permanent: true,
     });
   });

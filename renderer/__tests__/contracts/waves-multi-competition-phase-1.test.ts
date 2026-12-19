@@ -18,10 +18,12 @@ const phaseZeroRoot = path.join(
 
 type JsonObject = Record<string, any>;
 
+// GET /drops/{dropId} was retired with these on 4 December 2026 and served
+// again from 17 December (backend #2932) for outside clients; it is checked
+// against its Phase 0 contract like the other active reads.
 const retiredDropGets = new Set([
   "/boosted-drops/",
   "/curated-profile-wave-drops",
-  "/drops/{dropId}",
   "/drops/{dropId}/boosts",
 ]);
 
@@ -97,6 +99,7 @@ describe("waves multi-competition Phase 1 frontend contract", () => {
   it("compiles the approved native model without exposing routing internals", () => {
     const competition: ApiCompetition = {
       id: "10000000-0000-4000-8000-000000000001",
+      chain_id: null,
       wave_id: "wave-hub",
       type: ApiCompetitionType.Rank,
       title: "Competition",

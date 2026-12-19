@@ -32,6 +32,8 @@ import profileCmsStudioMessages from "@/i18n/messages/profileCmsStudio.de-DE.jso
 const RETRY_LABEL = "Erneut versuchen";
 
 export const DE_DE_MESSAGES = {
+  "desktop.home.playArtwork": "Kunstwerk abspielen",
+  "desktop.home.stopArtwork": "Kunstwerk stoppen",
   "rep.categories.validation.unavailable":
     "Dieser Kategoriename ist nicht verfügbar. Versuche es mit einem anderen Namen.",
   "waves.drops.searchModal.result.emoji": "Emoji {shortcode}",
@@ -301,6 +303,13 @@ export const DE_DE_MESSAGES = {
   "media.download": "Herunterladen",
   "media.downloading": "Wird heruntergeladen",
   "media.saveOrShareMedia": "Medien speichern oder teilen",
+  "media.saveToPhotos": "In Fotos sichern",
+  "media.savedToPhotos": "In Fotos gesichert.",
+  "media.photosAccessDenied":
+    "Erlaube den Zugriff auf Fotos in den iOS-Einstellungen, um diese Datei zu sichern.",
+  "media.photosSaveFailed":
+    "Diese Datei konnte nicht in Fotos gesichert werden. Versuche es erneut oder wähle „In Dateien sichern“.",
+  "media.photosDismiss": "OK",
   "saveToDevice.share": "Teilen",
   "saveToDevice.shareNamed": "Teilen: {name}",
   "saveToDevice.shareMedia": "Medien teilen",

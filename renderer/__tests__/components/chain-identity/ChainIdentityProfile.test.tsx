@@ -1,24 +1,53 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { requestDrip } from "@/lib/chain-identity/drip";
+import { profileWalletShort } from "@/components/chain-identity/ProfileFeeRequest";
+import { pinImage } from "@/lib/identity-content/publication";
 import type { Config } from "wagmi";
 import ChainIdentityProfile from "@/components/chain-identity/ChainIdentityProfile";
 import {
+  chainGateway,
   ChainGatewayError,
   type ChainIdentity,
+  type ChainTxStatus,
 } from "@/lib/chain-identity/gateway";
 import {
   prepareProfileReplace,
   readCurrentProfile,
 } from "@/lib/chain-identity/profileSave";
 
+jest.mock("@/lib/chain-identity/drip", () => ({ requestDrip: jest.fn() }));
+let mockRule = 6;
+
 // Rule version 6: an identity pays for the changes signed for it.
 jest.mock("@/components/chain-identity/chainRuleVersion", () => ({
   ...jest.requireActual("@/components/chain-identity/chainRuleVersion"),
-  useChainRuleVersion: () => 6,
+  useChainRuleVersion: () => mockRule,
 }));
 jest.mock("@/lib/chain-identity/profileSave", () => ({
   ...jest.requireActual("@/lib/chain-identity/profileSave"),
   readCurrentProfile: jest.fn(),
   prepareProfileReplace: jest.fn(),
+}));
+
+jest.mock("@/lib/identity-content/publication", () => ({
+  profileCapabilities: async () => ({ images: true, documents: true }),
+  checkCurrentProfile: jest.fn(),
+  pinProfile: jest.fn(),
+  pinImage: jest.fn(),
+}));
+jest.mock("@/lib/identity-content/prepareImage", () => ({
+  prepareImage: async () => ({
+    arrayBuffer: async () => new Uint8Array([42]).buffer,
+  }),
+}));
+jest.mock("@/hooks/useObjectUrl", () => ({
+  useObjectUrl: (blob: Blob | null) => (blob ? "blob:fixture" : null),
 }));
 
 const WALLET = "0x00000000000000000000000000000000000000aa" as const;
@@ -47,15 +76,15 @@ beforeEach(() => jest.clearAllMocks());
 it.each([
   [
     "import_running",
-    "The 6529 Network is still importing identities. You can change your profile once that is done.",
+    "The 6529 Network is still importing identities. You can change your details once that is done.",
   ],
   [
     "imported_doc_missing",
-    "Your imported profile isn't in 6529's document store yet, so it can't be changed. Try again later.",
+    "Your imported details aren't in 6529's document store yet, so they can't be changed. Try again later.",
   ],
   [
     "http_502",
-    "Your current profile couldn't be read, so it can't be changed yet. Try again in a minute.",
+    "Your current details couldn't be read, so they can't be changed yet. Try again in a minute.",
   ],
 ])("says why it can't save (%s) and keeps save off", async (code, text) => {
   (readCurrentProfile as jest.Mock).mockRejectedValue(
@@ -65,7 +94,7 @@ it.each([
   expect(
     await screen.findByText(text, {}, { timeout: 5_000 })
   ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save details" })).toBeDisabled();
 });
 
 it("sends only the edited field over the current document", async () => {
@@ -88,7 +117,7 @@ it("sends only the edited field over the current document", async () => {
   const website = await screen.findByLabelText("Website");
   await waitFor(() => expect(website).toHaveValue("https://a.test"));
   fireEvent.change(website, { target: { value: " https://b.test " } });
-  fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save details" }));
   await waitFor(() => expect(prepareProfileReplace).toHaveBeenCalled());
   const fields = (prepareProfileReplace as jest.Mock).mock.calls[0][1] as Map<
     string,
@@ -98,6 +127,99 @@ it("sends only the edited field over the current document", async () => {
     bio: "gm\n",
     website: "https://b.test",
   });
+});
+
+it("picks the banner colours with a colour picker, the hex kept only as its value", async () => {
+  (readCurrentProfile as jest.Mock).mockResolvedValue({
+    doc: {
+      principal: identity.principalId,
+      version: 3,
+      prev: "0x",
+      fields: new Map([["banner1", "#1F3A8A"]]),
+    },
+    unreadable: false,
+  });
+  (prepareProfileReplace as jest.Mock).mockImplementation(
+    () => new Promise(() => undefined)
+  );
+  renderProfile();
+  const first = await screen.findByLabelText("Banner color 1");
+  const second = screen.getByLabelText("Banner color 2");
+  await waitFor(() => expect(first).toHaveValue("#1f3a8a"));
+  expect(first).toHaveAttribute("type", "color");
+  expect(second).toHaveAttribute("type", "color");
+  // No hex as text on the form; the unset colour says so.
+  expect(screen.queryByText(/#1f3a8a/i)).not.toBeInTheDocument();
+  expect(second).toHaveAccessibleDescription("Not set");
+  const save = screen.getByRole("button", { name: "Save details" });
+  // The saved colour picked again is no change.
+  fireEvent.change(first, { target: { value: "#1f3a8a" } });
+  expect(save).toBeDisabled();
+  fireEvent.change(second, { target: { value: "#223344" } });
+  expect(save).toBeEnabled();
+  expect(second).not.toHaveAccessibleDescription();
+  fireEvent.click(save);
+  await waitFor(() => expect(prepareProfileReplace).toHaveBeenCalled());
+  const fields = (prepareProfileReplace as jest.Mock).mock.calls[0][1] as Map<
+    string,
+    string
+  >;
+  expect(Object.fromEntries(fields)).toEqual({
+    banner1: "#1F3A8A",
+    banner2: "#223344",
+  });
+});
+
+it("takes a banner colour off with Clear, and saves the field empty", async () => {
+  (readCurrentProfile as jest.Mock).mockResolvedValue({
+    doc: {
+      principal: identity.principalId,
+      version: 3,
+      prev: "0x",
+      fields: new Map([["banner1", "#1F3A8A"]]),
+    },
+    unreadable: false,
+  });
+  (prepareProfileReplace as jest.Mock).mockImplementation(
+    () => new Promise(() => undefined)
+  );
+  renderProfile();
+  const first = await screen.findByLabelText("Banner color 1");
+  const second = screen.getByLabelText("Banner color 2");
+  await waitFor(() => expect(first).toHaveValue("#1f3a8a"));
+  const save = screen.getByRole("button", { name: "Save details" });
+  // Only a colour that is set has Clear.
+  expect(
+    screen.queryByRole("button", { name: "Clear banner color 2" })
+  ).not.toBeInTheDocument();
+  // A colour picked here and cleared again is no change.
+  fireEvent.change(second, { target: { value: "#223344" } });
+  expect(save).toBeEnabled();
+  // A missing Clear fails as a count, not as a throw.
+  expect(
+    screen.queryAllByRole("button", { name: "Clear banner color 2" })
+  ).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Clear banner color 2" }));
+  expect(second).toHaveAccessibleDescription("Not set");
+  // Clear goes away with the colour, so focus moves to its swatch.
+  expect(second).toHaveFocus();
+  expect(save).toBeDisabled();
+  const clear = screen.getByRole("button", { name: "Clear banner color 1" });
+  expect(clear).toHaveTextContent("Clear");
+  fireEvent.click(clear);
+  expect(first).toHaveAccessibleDescription("Not set");
+  expect(first).toHaveFocus();
+  expect(
+    screen.queryByRole("button", { name: "Clear banner color 1" })
+  ).not.toBeInTheDocument();
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  await waitFor(() => expect(prepareProfileReplace).toHaveBeenCalled());
+  const fields = (prepareProfileReplace as jest.Mock).mock.calls[0][1] as Map<
+    string,
+    string
+  >;
+  expect(Object.fromEntries(fields)).toEqual({ banner1: "" });
 });
 
 it("keeps save off until a field differs from the saved profile: it would still cost a fee", async () => {
@@ -113,13 +235,19 @@ it("keeps save off until a field differs from the saved profile: it would still 
   renderProfile();
   const website = await screen.findByLabelText("Website");
   await waitFor(() => expect(website).toHaveValue("https://a.test"));
-  const save = screen.getByRole("button", { name: "Save profile" });
+  const save = screen.getByRole("button", { name: "Save details" });
   expect(save).toBeDisabled();
   fireEvent.change(website, { target: { value: "https://b.test" } });
   expect(save).toBeEnabled();
   // Typed back to what is saved: nothing to save again.
   fireEvent.change(website, { target: { value: "https://a.test" } });
   expect(save).toBeDisabled();
+  // The save trims each edit, so spaces alone are no change either. These
+  // fail as a value, not as a bare "not disabled".
+  fireEvent.change(website, { target: { value: " https://a.test " } });
+  expect(save).toHaveProperty("disabled", true);
+  fireEvent.change(screen.getByLabelText("About"), { target: { value: "  " } });
+  expect(save).toHaveProperty("disabled", true);
 });
 
 it("says the wallet signs when the fee is above what this browser's key signs on its own", async () => {
@@ -149,7 +277,7 @@ it("says the wallet signs when the fee is above what this browser's key signs on
   const website = await screen.findByLabelText("Website");
   await waitFor(() => expect(website).toHaveValue("https://a.test"));
   fireEvent.change(website, { target: { value: "https://b.test" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save details" }));
   expect(
     await screen.findByText(
       "The fee is more than this browser's key signs on its own, so your wallet signs this change."
@@ -163,4 +291,332 @@ it("says the wallet signs when the fee is above what this browser's key signs on
   expect(
     screen.getByRole("button", { name: "Sign with wallet" })
   ).toBeInTheDocument();
+});
+
+it("preserves unedited statements and requires separate opt-in to pin", async () => {
+  (readCurrentProfile as jest.Mock).mockResolvedValue({
+    doc: {
+      principal: identity.principalId,
+      version: 3,
+      fields: new Map([
+        ["statement.CONTACT.EMAIL.0", "alice@example.test"],
+        ["statement.CONTACT.EMAIL.0.comment", "work"],
+        ["statement.NFT_ACCOUNTS.LINK.2", "art.example"],
+        ["cms.archive", "archive"],
+      ]),
+    },
+    unreadable: false,
+  });
+  renderProfile();
+  const pin = await screen.findByRole("checkbox", { name: /Also pin/ });
+  expect(pin).not.toBeChecked();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Remove alice@example.test" })
+  );
+  fireEvent.change(screen.getByLabelText("Account or link"), {
+    target: { value: "northlight" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add to draft" }));
+  expect(prepareProfileReplace).not.toHaveBeenCalled();
+  fireEvent.click(pin);
+  fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+  await waitFor(() => expect(prepareProfileReplace).toHaveBeenCalled());
+  const [, fields, options] = (prepareProfileReplace as jest.Mock).mock
+    .calls[0];
+  expect(Object.fromEntries(fields)).toEqual({
+    "statement.CONTACT.EMAIL.0": "",
+    "statement.CONTACT.EMAIL.0.comment": "",
+    "statement.NFT_ACCOUNTS.LINK.2": "art.example",
+    "cms.archive": "archive",
+    "statement.SOCIAL_MEDIA_ACCOUNT.X.0": "northlight",
+  });
+  expect(options.pin).toEqual(expect.any(Function));
+});
+
+it("never overwrites an unreadable document", async () => {
+  (readCurrentProfile as jest.Mock).mockResolvedValue({
+    doc: null,
+    unreadable: true,
+  });
+  renderProfile();
+  expect(await screen.findByText(/could not be verified/)).toBeVisible();
+  expect(screen.getByLabelText("About")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save details" })).toBeDisabled();
+});
+
+it("does not sign or store an invalid website", async () => {
+  (readCurrentProfile as jest.Mock).mockResolvedValue({
+    doc: null,
+    unreadable: false,
+  });
+  renderProfile();
+  const website = screen.getByLabelText("Website");
+  await waitFor(() => expect(website).toBeEnabled());
+  fireEvent.change(website, { target: { value: "javascript:alert(1)" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("Enter an http");
+  expect(screen.getByRole("button", { name: "Save details" })).toBeDisabled();
+  expect(prepareProfileReplace).not.toHaveBeenCalled();
+});
+
+it("locks both image selectors and saving throughout an upload", async () => {
+  (readCurrentProfile as jest.Mock).mockResolvedValue({
+    doc: null,
+    unreadable: false,
+  });
+  let finish!: (cid: string) => void;
+  const upload = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  jest
+    .mocked(pinImage)
+    .mockImplementationOnce((ctx) => upload.finally(ctx.onStoreEnd));
+  renderProfile();
+  const avatar = await screen.findByLabelText("Identity picture");
+  const banner = screen.getByLabelText("Banner image");
+  fireEvent.change(screen.getByLabelText("About"), {
+    target: { value: "hello" },
+  });
+  fireEvent.change(avatar, { target: { files: [new File([], "test.png")] } });
+  const publish = await screen.findByRole("button", {
+    name: "Upload picture to IPFS",
+  });
+  expect(pinImage).not.toHaveBeenCalled();
+  fireEvent.click(publish);
+  await waitFor(() => expect(pinImage).toHaveBeenCalledTimes(1));
+  expect(avatar).toBeDisabled();
+  expect(banner).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save details" })).toBeDisabled();
+  await act(async () => {
+    finish("cid");
+    await upload;
+  });
+  expect(avatar).toBeDisabled();
+  expect(banner).toBeDisabled();
+  expect(screen.getByText(/Wait 10 seconds between uploads/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save details" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Also pin/ }));
+  expect(screen.getByRole("button", { name: "Save details" })).toBeDisabled();
+  expect(prepareProfileReplace).not.toHaveBeenCalled();
+});
+
+const HELP = "Get $fake6529";
+const refreshBalance = jest.fn();
+const txId = `0x${"f1".repeat(32)}` as const;
+const owner = { ...identity, wallets: [WALLET], anchor: WALLET };
+const refused = (detail: string) =>
+  new ChainGatewayError(422, "inadmissible", "0x0305 FEE_UNCOVERED" + detail);
+
+function editing(principal = owner) {
+  return (
+    <ChainIdentityProfile
+      wallet={WALLET}
+      config={{} as Config}
+      identity={principal}
+      sessionKey={null}
+      onChanged={jest.fn()}
+      refreshFeeBalance={refreshBalance}
+    />
+  );
+}
+
+async function refusedSave() {
+  (readCurrentProfile as jest.Mock).mockResolvedValue({
+    doc: null,
+    unreadable: false,
+  });
+  (prepareProfileReplace as jest.Mock).mockRejectedValue(refused(", detail 0"));
+  const page = render(editing());
+  const website = await screen.findByLabelText("Website");
+  await waitFor(() => expect(website).toBeEnabled());
+  fireEvent.change(website, { target: { value: "https://new.test" } });
+  const input = screen.getByLabelText("Identity picture");
+  fireEvent.change(input, { target: { files: [new File([], "preview.png")] } });
+  await screen.findByRole("button", { name: "Upload picture to IPFS" });
+  const save = screen.getByRole("button", { name: "Save details" });
+  fireEvent.click(save);
+  const request = await screen.findByRole("button", { name: HELP });
+  expect(requestDrip).not.toHaveBeenCalled();
+  return { page, input, website, request, save };
+}
+
+describe("a profile save short of wallet funds", () => {
+  beforeEach(() => {
+    mockRule = 17;
+  });
+  afterEach(() => {
+    mockRule = 6;
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it("offers only an explicit balance refusal for this signing wallet", () => {
+    const shortage = refused(", detail 0: fee not covered");
+    const other = { ...owner, anchor: "0x01" as const };
+    expect(profileWalletShort(shortage, 17, owner.anchor, owner, true)).toBe(
+      true
+    );
+    expect(profileWalletShort(shortage, 17, owner.anchor, other, true)).toBe(
+      false
+    );
+    expect(profileWalletShort(shortage, 17, owner.anchor, other, false)).toBe(
+      true
+    );
+    expect(profileWalletShort(shortage, null, WALLET, owner, false)).toBe(
+      false
+    );
+    expect(profileWalletShort(shortage, 6, WALLET, owner, false)).toBe(false);
+    expect(
+      profileWalletShort(shortage, 17, WALLET, { ...owner, wallets: [] }, false)
+    ).toBe(false);
+    expect(profileWalletShort(shortage, 17, WALLET, {}, false)).toBe(false);
+    expect(
+      profileWalletShort(shortage, 17, WALLET, { wallets: [WALLET] }, true)
+    ).toBe(false);
+    for (const detail of [
+      "",
+      ", detail 1",
+      ", detail 17104896",
+      ", detail 17629184",
+    ]) {
+      expect(
+        profileWalletShort(refused(detail), 17, WALLET, owner, false)
+      ).toBe(false);
+    }
+  });
+
+  it("keeps the edits and preview through inclusion, rollback, then finality", async () => {
+    jest.mocked(requestDrip).mockResolvedValue({ kind: "sent", txId });
+    const tx = jest
+      .spyOn(chainGateway, "getTx")
+      .mockResolvedValueOnce({ status: "in_block", height: 20, block: txId })
+      .mockResolvedValueOnce({
+        status: "in_block",
+        height: 20,
+        block: `0x${"21".repeat(32)}`,
+      })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ status: "final", height: 21, block: txId });
+    const { website, input, request, save } = await refusedSave();
+    jest.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(request);
+    });
+    expect(requestDrip).toHaveBeenCalledWith(
+      {},
+      WALLET,
+      expect.any(AbortSignal)
+    );
+    expect(screen.getByText(/block includes the transfer/)).toBeVisible();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(15_000);
+    });
+    expect(refreshBalance).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(15_000);
+    });
+    expect(screen.queryByText(/block includes the transfer/)).toBeNull();
+    expect(screen.getByText(/Waiting for a block/)).toBeVisible();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(30_000);
+    });
+    expect(screen.getByText(/transfer is final/)).toBeVisible();
+    expect(tx).toHaveBeenCalledTimes(4);
+    expect(refreshBalance).toHaveBeenCalledTimes(4);
+    expect(website).toHaveValue("https://new.test");
+    expect(
+      screen.getByLabelText("Identity picture", { selector: "input" })
+    ).toBe(input);
+    expect(screen.getByRole("img", { name: "Identity picture" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Upload picture to IPFS" })
+    ).toBeVisible();
+    expect(pinImage).not.toHaveBeenCalled();
+    expect(prepareProfileReplace).toHaveBeenCalledTimes(1);
+    expect(requestDrip).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      fireEvent.click(save);
+    });
+    expect(prepareProfileReplace).toHaveBeenCalledTimes(2);
+    expect(requestDrip).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["already", "limited", "unavailable"] as const)(
+    "keeps the editor open on %s",
+    async (kind) => {
+      jest.mocked(requestDrip).mockResolvedValue({ kind });
+      const { website, request } = await refusedSave();
+      await act(async () => {
+        fireEvent.click(request);
+      });
+      expect(screen.queryByRole("button", { name: HELP })).toBeNull();
+      expect(document.activeElement).toHaveAttribute("role", "status");
+      expect(website).toHaveValue("https://new.test");
+      expect(requestDrip).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("leaves refusal and retry under the user's control after a declined signature", async () => {
+    jest.mocked(requestDrip).mockRejectedValue({ code: 4001 });
+    const { website, request } = await refusedSave();
+    fireEvent.click(request);
+    expect(
+      await screen.findByText(/You declined in your wallet/)
+    ).toBeVisible();
+    expect(website).toHaveValue("https://new.test");
+    expect(request).toBeEnabled();
+    expect(requestDrip).toHaveBeenCalledTimes(1);
+    expect(prepareProfileReplace).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a network failure distinct from a wallet decline", async () => {
+    jest.mocked(requestDrip).mockRejectedValue(new TypeError("fetch failed"));
+    const { request } = await refusedSave();
+    request.focus();
+    fireEvent.click(request);
+    expect(await screen.findByText(/Something went wrong/)).toHaveFocus();
+    expect(screen.queryByText(/You declined in your wallet/)).toBeNull();
+    expect(request).toBeEnabled();
+  });
+
+  it.each<[ChainTxStatus, RegExp]>([
+    [{ status: "failed", final: false }, /Waiting for a block/],
+    [{ status: "failed", final: true }, /The transfer failed/],
+    [{ status: "final", height: 42 }, /confirm the transfer/],
+    [{ status: "pending" }, /Waiting for a block/],
+  ])("does not present %j as included", async (result, expected) => {
+    jest.mocked(requestDrip).mockResolvedValue({ kind: "sent", txId });
+    jest.spyOn(chainGateway, "getTx").mockResolvedValue(result);
+    const { request } = await refusedSave();
+    request.focus();
+    await act(async () => {
+      fireEvent.click(request);
+    });
+    expect(screen.getByText(expected)).toHaveFocus();
+    expect(screen.queryByText(/block includes the transfer/)).toBeNull();
+    expect(refreshBalance).not.toHaveBeenCalled();
+  });
+
+  it("discards a late response on an identity switch", async () => {
+    let finish!: () => void;
+    jest.mocked(requestDrip).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ kind: "sent", txId });
+        })
+    );
+    const tx = jest.spyOn(chainGateway, "getTx").mockResolvedValue(null);
+    const { page, request } = await refusedSave();
+    request.focus();
+    fireEvent.click(request);
+    expect(screen.getByText("Check your wallet.")).toHaveFocus();
+    const signal = jest.mocked(requestDrip).mock.calls[0]?.[2];
+    page.rerender(editing({ ...owner, principalId: "0x1234" }));
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      finish();
+    });
+    expect(tx).not.toHaveBeenCalled();
+    expect(screen.queryByText(/https:\/\/new.test/)).toBeNull();
+    expect(screen.queryByDisplayValue("https://new.test")).toBeNull();
+  });
 });
